@@ -182,15 +182,21 @@ fn text_whitespace_is_collapsed() {
 }
 
 #[test]
-fn only_first_text_node_is_taken() {
+fn all_text_nodes_are_taken() {
     let t = tags("<p>Hello <b>World</b> again</p>");
-    assert_eq!(get(&t, "p"), vec!["Hello"]);
+    assert_eq!(get(&t, "p"), vec!["Hello World again"]);
 }
 
 #[test]
-fn element_starting_with_child_takes_childs_text() {
+fn element_starting_with_child_takes_all_text() {
     let t = tags("<li><a href='https://x.com'>Link</a> tail</li>");
-    assert_eq!(get(&t, "li"), vec!["Link"]);
+    assert_eq!(get(&t, "li"), vec!["Link tail"]);
+}
+
+#[test]
+fn element_starting_with_whitespace_before_child_is_kept() {
+    let t = tags("<p> <strong>Important</strong> sentence</p>");
+    assert_eq!(get(&t, "p"), vec!["Important sentence"]);
 }
 
 #[test]

@@ -130,7 +130,7 @@ pub fn extract_tag_data(document: &Html) -> AHashMap<String, Vec<String>> {
 /// * `selector` - Elements to read.
 /// * `tag` - Tag name, used as key.
 /// * `keyword` - What to read.
-///     * 'text' - First text node, key is `tag`.
+///     * 'text' - All text of the element, whitespace collapsed, key is `tag`.
 ///     * 'meta_name' / 'meta_property' - 'name=content', key is `tag`.
 ///     * Anything else - Attribute value, only valid URLs, unique, key is '`tag`_`keyword`'.
 /// * `add_slash` - Add '/' to the end of URLs.
@@ -152,11 +152,15 @@ fn extract_data(
     let data: Vec<String> = document
         .select(selector)
         .filter_map(|element| match keyword {
-            "text" => element
-                .text()
-                .next()
-                .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
-                .filter(|cleaned| !cleaned.is_empty()), // Extract inner text from element
+            "text" => {
+                // All text nodes of the element (also inside <b>, <a>...), whitespace collapsed
+                let cleaned = element
+                    .text()
+                    .flat_map(str::split_whitespace)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                (!cleaned.is_empty()).then_some(cleaned)
+            } // Extract inner text from element
             "meta_name" => {
                 if let Some(content) = element.value().attr("content")
                     && let Some(name) = element.value().attr("name")

@@ -688,10 +688,9 @@ pub async fn run_json(
 
     results.sort_by_key(other_lang);
 
-    if intent == QueryIntent::Navigational
-        && let Some(pos) = results
-            .iter()
-            .position(|doc| ranking::hand::navigational_match(&doc.url, query))
+    if let Some(pos) = results
+        .iter()
+        .position(|doc| ranking::hand::navigational_match(&doc.url, query))
     {
         let homepage = results.remove(pos);
         results.insert(0, homepage);

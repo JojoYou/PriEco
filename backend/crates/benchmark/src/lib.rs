@@ -8,4 +8,5 @@
 
 pub mod constants;
 pub mod download;
+pub mod eval;
 pub mod msmarco;

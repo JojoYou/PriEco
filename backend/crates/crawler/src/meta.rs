@@ -4,9 +4,9 @@
 //!
 //! ## Architecture
 //!
-//! 1. [**Title**:][extract_title] og:site_name, then title, then first h1..h6.
+//! 1. [**Title**:][extract_title] title, then og:site_name, then first h1..h6.
 //!     * Cut to 60 characters.
-//! 2. [**Description**:][extract_description] og:description, then meta description, then first p.
+//! 2. [**Description**:][extract_description] og:description, then meta description, then first real p.
 //!     * Cut to 160 characters.
 //! 3. **Text:** First 500 characters of h2-h6 and p.
 //! 4. **Keywords, favicon, first image.**
@@ -215,13 +215,26 @@ pub fn extract_metadata(
     ] {
         if let Some(texts) = result.tag_data.get(tag) {
             for text in texts {
-                if !text.is_empty() {
-                    if combined_text.len() + text.len() > 199 {
-                        break 'outer;
-                    }
-                    combined_text.push_str(text);
-                    combined_text.push(' ');
+                if text.is_empty() {
+                    continue;
                 }
+
+                let room = 199usize.saturating_sub(combined_text.len());
+                if text.len() > room {
+                    if combined_text.is_empty() {
+                        let end = text
+                            .char_indices()
+                            .map(|(i, c)| i + c.len_utf8())
+                            .take_while(|end| *end <= room)
+                            .last()
+                            .unwrap_or(0);
+                        combined_text.push_str(&text[..end]);
+                    }
+                    break 'outer;
+                }
+
+                combined_text.push_str(text);
+                combined_text.push(' ');
             }
         }
     }
@@ -237,7 +250,7 @@ pub fn extract_metadata(
 
 /// Gets page title.
 ///
-/// Order: og:site_name, title tag, first h1..h6.
+/// Order: title tag, og:site_name, first non-empty h1..h6.
 ///
 /// # Returns
 ///
@@ -248,34 +261,31 @@ fn extract_title(
     title_selector: &Selector,
     h_selectors: &[Selector],
 ) -> String {
-    // Site specified title
+    // <title> tag
+    if let Some(title_element) = document.select(title_selector).next() {
+        let title = clean_text(&title_element.text().collect::<Vec<_>>().join(" "));
+        if !title.is_empty() {
+            return title;
+        }
+    }
+
+    // Site name
     if let Some(og_site_name_element) = document.select(og_selector).next()
         && let Some(content) = og_site_name_element.value().attr("content")
     {
-        return content.to_string();
-    }
-
-    // <title> tag
-    if let Some(title_element) = document.select(title_selector).next() {
-        return title_element
-            .text()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .trim()
-            .to_string();
+        let content = clean_text(content);
+        if !content.is_empty() {
+            return content;
+        }
     }
 
     // <h1..6> tags
-    for i in 0..6 {
-        if let Some(h_selector) = h_selectors.get(i)
-            && let Some(h_element) = document.select(h_selector).next()
-        {
-            return h_element
-                .text()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .trim()
-                .to_string();
+    for h_selector in h_selectors.iter().take(6) {
+        if let Some(h_element) = document.select(h_selector).next() {
+            let heading = clean_text(&h_element.text().collect::<Vec<_>>().join(" "));
+            if !heading.is_empty() {
+                return heading;
+            }
         }
     }
 
@@ -284,8 +294,7 @@ fn extract_title(
 
 /// Gets page description.
 ///
-/// Order: og:description, meta description, first p.
-/// Candidates equal to `title` are skipped.
+/// Order: og:description, meta description, first paragraph longer than 30 characters
 ///
 /// # Returns
 ///
@@ -297,35 +306,40 @@ fn extract_description(
     p_selector: &Selector,
     title: &str,
 ) -> String {
-    // Site specified description
-    if let Some(og_description_element) = document.select(og_selector).next()
-        && let Some(content) = og_description_element.value().attr("content")
-        && content != title
-    {
-        return content.to_string();
-    }
-
-    if let Some(description_element) = document.select(meta_selector).next()
-        && let Some(content) = description_element.value().attr("content")
-        && content != title
-    {
-        return content.to_string();
+    // Site specified description, then <meta name="description">
+    for selector in [og_selector, meta_selector] {
+        if let Some(element) = document.select(selector).next()
+            && let Some(content) = element.value().attr("content")
+        {
+            let content = clean_text(content);
+            if !content.is_empty() && content != title.trim() {
+                return content;
+            }
+        }
     }
 
     // Get description from <p> tag
-    if let Some(p_element) = document.select(p_selector).next() {
-        let content = p_element
-            .text()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .trim()
-            .to_string();
-        if content != title {
+    let nav_labels = [
+        "contents",
+        "history",
+        "references",
+        "external links",
+        "navigation",
+    ];
+    for p_element in document.select(p_selector) {
+        let content = clean_text(&p_element.text().collect::<Vec<_>>().join(" "));
+        let is_nav = nav_labels.contains(&content.to_lowercase().as_str());
+        if content.chars().count() > 30 && content != title && !is_nav {
             return content;
         }
     }
 
     String::new()
+}
+
+/// Collapses all whitespace (also newlines) to single spaces and trims.
+fn clean_text(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Gets country of the server hosting `url`.

@@ -93,13 +93,31 @@ pub async fn run(embedding_service: &EmbeddingService) {
         }
 
         let set_start = Instant::now();
-        let queries = msmarco::load_queries(queries_file, qrels_file);
+        let queries: Vec<(
+            String, // qid
+            String, // query
+        )> = match msmarco::read_queries(queries_file, qrels_file) {
+            Ok(queries) => queries,
+            Err(e) => {
+                eprintln!(
+                    "{}{}: Failed to load {}: {}{}",
+                    icons::BENCHMARK,
+                    colors::RED,
+                    queries_file,
+                    e,
+                    colors::RESET,
+                );
+                Vec::new()
+            }
+        };
 
-        // Search every query
+        // Search queries
         let mut results: Vec<(String, Vec<(String, f32)>)> = Vec::with_capacity(queries.len());
         let mut stage_results: HashMap<&'static str, Vec<(String, Vec<(String, f32)>)>> =
             HashMap::new();
         for (qid, query) in queries {
+            println!("Query: {}", query);
+
             let mut trace: StageTrace = Vec::new();
             let docs = search_db::run_json(
                 &query,
@@ -144,7 +162,9 @@ pub async fn run(embedding_service: &EmbeddingService) {
             results.push((qid, ranked));
         }
 
+        // Write run
         msmarco::write_run(name, &results, &docids);
+        // Write individual stage files
         for (stage, ranked) in &stage_results {
             msmarco::write_run(&format!("{}.{}", name, stage), ranked, &docids);
         }

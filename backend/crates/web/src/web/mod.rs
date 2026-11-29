@@ -12,6 +12,9 @@ pub mod routes {
     pub mod assets;
     pub mod mcp;
     pub mod pages;
+
+    /// Search Quality Benchmark
+    pub mod benchmark_r;
 }
 
 /// Settings shared by pages.

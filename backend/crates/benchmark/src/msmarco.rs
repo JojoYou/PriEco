@@ -34,7 +34,7 @@
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
-    fs::{File, create_dir_all, read_dir, read_to_string, remove_dir_all, write},
+    fs::{File, create_dir_all, read_dir, read_to_string, remove_dir_all, rename, write},
     io::{BufRead, BufReader, BufWriter, Read, Write},
     path::Path,
     sync::Arc,
@@ -107,7 +107,7 @@ const EMBED_TOKENS: usize = 64;
 /// Run name in TREC run files.
 const RUN_TAG: &str = "prieco";
 
-/// TREC DL query: name, queries file, qrels file
+/// QUERY SETS: name, queries file, qrels file
 pub const QUERY_SETS: &[(&str, &str, &str)] = &[
     (
         "trec_dl_2019",
@@ -184,45 +184,6 @@ pub async fn prepare(service: &EmbeddingService) -> Option<Arc<PriecoIndex>> {
                 colors::RESET,
             );
             None
-        }
-    }
-}
-
-/// Loads the queries of a query set that have relevance judgments.
-///
-/// TREC (Text REtrieval Conference) is NIST's yearly search evaluation.
-/// Its Deep Learning (DL) track reuses MS MARCO with human graded judgments.
-///
-/// TREC DL has 200 test queries per year, but only ~45 are judged.
-/// Unjudged queries can't be scored, so they are skipped.
-///
-/// # Arguments
-///
-/// * `queries_file` - 'qid \t query' '.tsv.gz' in [MSMARCO_DIR].
-/// * `qrels_file` - 'qid Q0 docid relevance' file in [MSMARCO_DIR].
-///
-/// # Returns
-///
-/// Vector of (qid, query).
-///
-/// An empty vector when a file can't be read, the error is printed.
-///
-/// # Panics
-///
-/// Only if system runs out of memory.
-pub fn load_queries(queries_file: &str, qrels_file: &str) -> Vec<(String, String)> {
-    match read_queries(queries_file, qrels_file) {
-        Ok(queries) => queries,
-        Err(e) => {
-            eprintln!(
-                "{}{}: Failed to load {}: {}{}",
-                icons::BENCHMARK,
-                colors::RED,
-                queries_file,
-                e,
-                colors::RESET,
-            );
-            Vec::new()
         }
     }
 }
@@ -304,17 +265,67 @@ pub fn write_run(
 ) {
     let path = format!("{}/run_{}.trec", MSMARCO_DIR, name);
 
-    if let Err(e) = write_run_file(&path, results, docids) {
+    // Atomic swap
+    let tmp_path = format!("{}.tmp", path);
+    let mut out = BufWriter::new(match File::create(&tmp_path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!(
+                "{}{}: atomic swap:{} {}",
+                icons::BENCHMARK,
+                colors::RED,
+                colors::RESET,
+                e
+            );
+            return;
+        }
+    });
+
+    // Write to file
+    for (qid, ranked) in results {
+        let mut seen: HashSet<&str> = HashSet::with_capacity(ranked.len());
+        let mut rank: usize = 0;
+
+        for (url, score) in ranked {
+            let Some(docid) = docids.get(&url_to_id(url)) else {
+                continue;
+            };
+            if !seen.insert(docid.as_str()) {
+                continue;
+            }
+
+            rank += 1;
+            if let Err(e) = writeln!(out, "{} Q0 {} {} {} {}", qid, docid, rank, score, RUN_TAG) {
+                eprintln!(
+                    "{}{}: weteln:{} {}",
+                    icons::BENCHMARK,
+                    colors::RED,
+                    colors::RESET,
+                    e
+                );
+            };
+        }
+    }
+    if let Err(e) = out.flush() {
         eprintln!(
-            "{}{}: Failed to write {}: {}{}",
+            "{}{}: flush:{} {}",
             icons::BENCHMARK,
             colors::RED,
-            path,
-            e,
             colors::RESET,
+            e
         );
-        return;
-    }
+    };
+
+    // Swap
+    if let Err(e) = rename(&tmp_path, &path) {
+        eprintln!(
+            "{}{}: rename:{} {}",
+            icons::BENCHMARK,
+            colors::RED,
+            colors::RESET,
+            e
+        );
+    };
 
     println!(
         "{}{}: Wrote {}!{}",
@@ -344,7 +355,7 @@ pub fn write_run(
 /// # Errors
 ///
 /// If a file can't be read.
-fn read_queries(
+pub fn read_queries(
     queries_file: &str,
     qrels_file: &str,
 ) -> Result<Vec<(String, String)>, Box<dyn Error + Send + Sync>> {
@@ -376,48 +387,6 @@ fn read_queries(
     }
 
     Ok(queries)
-}
-
-/// Writes TREC run file, 'qid Q0 docid rank score prieco' per line.
-///
-/// 'Q0' is a fixed legacy column, ignored by scorers.
-/// Scorers sort by score, not rank, so higher score must mean more relevant.
-///
-/// Results without MS MARCO docid are skipped, every docid once per query.
-/// Written to '.tmp' first, then renamed.
-///
-/// # Errors
-///
-/// If file can't be written.
-fn write_run_file(
-    path: &str,
-    results: &[(String, Vec<(String, f32)>)],
-    docids: &HashMap<u64, String>,
-) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let tmp_path = format!("{}.tmp", path);
-    let mut out = BufWriter::new(File::create(&tmp_path)?);
-
-    for (qid, ranked) in results {
-        let mut seen: HashSet<&str> = HashSet::with_capacity(ranked.len());
-        let mut rank: usize = 0;
-
-        for (url, score) in ranked {
-            let Some(docid) = docids.get(&url_to_id(url)) else {
-                continue;
-            };
-            if !seen.insert(docid.as_str()) {
-                continue;
-            }
-
-            rank += 1;
-            writeln!(out, "{} Q0 {} {} {} {}", qid, docid, rank, score, RUN_TAG)?;
-        }
-    }
-
-    out.flush()?;
-    std::fs::rename(&tmp_path, path)?;
-
-    Ok(())
 }
 
 /// Converts the corpus and inserts it into the benchmark index.

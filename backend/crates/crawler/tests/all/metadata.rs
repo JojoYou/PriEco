@@ -68,12 +68,43 @@ fn tag_data_is_copied_into_result() {
 /* ───────────────────────────── title ───────────────────────────── */
 
 #[test]
-fn title_prefers_og_site_name() {
+fn title_prefers_title_tag_over_og_site_name() {
+    // og:site_name is the whole site's name: every YouTube video would be titled "YouTube"
     let m = meta(&page(
         "<meta property='og:site_name' content='Site Name'><title>Page Title</title>",
         "",
     ));
+    assert_eq!(m.title, "Page Title");
+}
+
+#[test]
+fn title_uses_og_site_name_without_title_tag() {
+    let m = meta(&page(
+        "<meta property='og:site_name' content='Site Name'>",
+        "<h1>Heading</h1>",
+    ));
     assert_eq!(m.title, "Site Name");
+}
+
+#[test]
+fn title_empty_og_site_name_falls_back() {
+    let m = meta(&page(
+        "<meta property='og:site_name' content=''>",
+        "<h2>Heading</h2>",
+    ));
+    assert_eq!(m.title, "Heading");
+}
+
+#[test]
+fn title_empty_title_tag_falls_back() {
+    let m = meta(&page("<title>   </title>", "<h1>Heading</h1>"));
+    assert_eq!(m.title, "Heading");
+}
+
+#[test]
+fn title_newlines_are_collapsed() {
+    let m = meta(&page("<title>Line one\n  Line two</title>", ""));
+    assert_eq!(m.title, "Line one Line two");
 }
 
 #[test]
@@ -172,18 +203,42 @@ fn description_from_meta_description() {
 fn description_falls_back_to_first_paragraph() {
     let m = meta(&page(
         "<title>T</title>",
-        "<p>  First para  </p><p>Second</p>",
+        "<p>  First paragraph with enough words in it  </p><p>Second paragraph, also long enough</p>",
     ));
-    assert_eq!(m.description, "First para");
+    assert_eq!(m.description, "First paragraph with enough words in it");
+}
+
+#[test]
+fn description_skips_short_and_navigation_paragraphs() {
+    let m = meta(&page(
+        "<title>T</title>",
+        "<p>Contents</p><p>Short</p><p>This is the real first paragraph of the article.</p>",
+    ));
+    assert_eq!(
+        m.description,
+        "This is the real first paragraph of the article."
+    );
+}
+
+#[test]
+fn description_empty_og_description_falls_back() {
+    let m = meta(&page(
+        "<meta property='og:description' content='  '><meta name='description' content='Meta desc'>",
+        "",
+    ));
+    assert_eq!(m.description, "Meta desc");
 }
 
 #[test]
 fn description_equal_to_title_is_skipped() {
     let m = meta(&page(
         "<title>Same</title><meta property='og:description' content='Same'>",
-        "<p>Other</p>",
+        "<p>Other paragraph that is long enough to be used</p>",
     ));
-    assert_eq!(m.description, "Other");
+    assert_eq!(
+        m.description,
+        "Other paragraph that is long enough to be used"
+    );
 }
 
 #[test]
@@ -352,6 +407,19 @@ fn german_page_is_detected() {
         "<p>Dies ist ein langer deutscher Satz über Suchmaschinen und den Datenschutz im Internet.</p>",
     ));
     assert_eq!(m.language, "de");
+}
+
+#[test]
+fn language_detected_when_first_text_is_long() {
+    let long_english = "This is a long English paragraph about the weather, the city, the people and the river. \
+        It keeps going for a while so that it is clearly longer than two hundred bytes of text in total, \
+        which is very common for normal articles on the web.";
+    assert!(long_english.len() > 200);
+    let m = meta(&page(
+        "<title>T</title>",
+        &format!("<p>{}</p>", long_english),
+    ));
+    assert_eq!(m.language, "en");
 }
 
 #[test]

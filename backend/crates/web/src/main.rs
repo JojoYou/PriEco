@@ -97,6 +97,7 @@ use crate::web::{
     routes::{
         apis::*,
         assets::*,
+        benchmark_r::benchmark_r,
         mcp::{mcp, mcp_get},
         pages::*,
     },
@@ -452,6 +453,8 @@ async fn main() -> Result<(), rocket::Error> {
                     // Proxy
                     proxy_get,
                     proxy_post,
+                    // Benchmark
+                    benchmark_r,
                     // Extension
                     ext_privacy,
                     // Roadmap

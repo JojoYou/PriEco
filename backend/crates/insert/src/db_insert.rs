@@ -71,7 +71,7 @@ use prieco_core::{
 /// Vectors held in RAM before they are written to staging files.
 pub const MAX_VECTORS_IN_RAM: usize = 250_000;
 /// Vectors sent to [VECTOR_CENTROPOIDS] in one assign call.
-const BATCH_SIZE_FOR_GPU: usize = 1_500;
+const BATCH_SIZE_FOR_GPU: usize = 500;
 /// Threads merging staging files into buckets.
 const MERGE_THREADS: usize = 2;
 /// Compression level of '.bin.zst' buckets.
@@ -377,12 +377,12 @@ pub fn run_in(
                         vector_idx_buffer.len()
                     );
 
-                    vector_process(&mut vector_idx_buffer, &index.vector_path)?;
+                    vector_process_retry(&mut vector_idx_buffer, &index.vector_path)?;
                     println!("{}: Vector idx commited", icons::DB_INSERT);
                 }
             }
 
-            vector_process(&mut vector_idx_buffer, &index.vector_path)?;
+            vector_process_retry(&mut vector_idx_buffer, &index.vector_path)?;
             println!("{}: Vector idx commited", icons::DB_INSERT);
         }
 
@@ -449,6 +449,25 @@ pub fn run_in(
     }
 
     Ok(())
+}
+
+fn vector_process_retry(
+    chunk_buffer: &mut HashMap<u64, Vec<f32>>,
+    vector_path: &str,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
+    loop {
+        match vector_process(chunk_buffer, vector_path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                println!(
+                    "{}: Vector process failed ({}), retry!",
+                    icons::DB_INSERT,
+                    e,
+                );
+                std::thread::sleep(std::time::Duration::from_secs(30));
+            }
+        }
+    }
 }
 
 /// Assigns buffered vectors to IVF buckets and appends them to staging files.
