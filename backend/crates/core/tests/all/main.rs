@@ -11,3 +11,4 @@ mod latency;
 mod pagerank_mmap;
 mod text_data;
 mod types_and_constants;
+mod work;

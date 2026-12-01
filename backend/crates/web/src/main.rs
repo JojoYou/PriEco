@@ -41,7 +41,8 @@ use tokio::{
 };
 #[cfg(not(target_env = "msvc"))]
 #[global_allocator]
-static GLOBAL: Jemalloc = Jemalloc;
+static GLOBAL: prieco_core::work::CountingAlloc<Jemalloc> =
+    prieco_core::work::CountingAlloc(Jemalloc);
 
 /*
   Import system libraries

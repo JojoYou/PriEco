@@ -46,7 +46,7 @@ use std::{
         Arc,
         atomic::{AtomicI64, Ordering},
     },
-    time::Duration as stdDuration,
+    time::{Duration as stdDuration, Instant},
 };
 
 /*
@@ -87,7 +87,7 @@ use rocket::{
 use serde::{Deserialize, Serialize};
 use symspell::{SymSpell, UnicodeStringStrategy};
 use tantivy::{
-    Index, IndexReader, IndexWriter, ReloadPolicy,
+    Executor, Index, IndexReader, IndexWriter, ReloadPolicy,
     directory::MmapDirectory,
     query::QueryParser,
     schema::{
@@ -109,6 +109,7 @@ use crate::{ID_SIZE, RECORD_SIZE};
 /*
   Import own libraries
 */
+use crate::work::{self, Work, WorkMeter};
 use crate::{
     BGE_MODEL, DAILY_SALT_FILE, STATIC_DIR,
     helpers::{normalize_url, url_to_id},
@@ -431,6 +432,7 @@ impl EmbeddingService {
     /// # Arguments
     ///
     /// * `query` - Text.
+    /// * `meter` - Counts tokens and GPU time, only for benchmark indexes.
     ///
     /// # Returns
     ///
@@ -442,6 +444,7 @@ impl EmbeddingService {
     pub async fn embed_query(
         &self,
         query: &str,
+        meter: Option<Arc<WorkMeter>>,
     ) -> Result<Vec<f32>, Box<dyn std::error::Error + Send + Sync>> {
         let query = query.to_string();
         let tokenizer = self.tokenizer.clone();
@@ -466,6 +469,7 @@ impl EmbeddingService {
                     encoding.get_type_ids().iter().map(|&v| v as i64).collect();
 
                 let shape = [1, token_ids.len()];
+                work::add(meter.as_deref(), Work::EmbedTokens, token_ids.len() as u64);
                 let cow_input_ids = CowArray::from(
                     Array::from_shape_vec(IxDyn(&shape), token_ids)
                         .map_err(|e| format!("Failed to create input_ids array: {}", e))?,
@@ -492,6 +496,7 @@ impl EmbeddingService {
                     ort::Value::from_array(embedder.allocator(), &cow_type_ids)
                         .map_err(|e| format!("Failed to create type_ids tensor: {}", e))?;
 
+                let gpu_start = Instant::now();
                 let outputs: Vec<ort::Value<'static>> = embedder
                     .run(vec![
                         input_tensor_ids,
@@ -499,6 +504,11 @@ impl EmbeddingService {
                         input_tensor_type_ids,
                     ])
                     .map_err(|e| format!("Model inference failed: {}", e))?;
+                work::add(
+                    meter.as_deref(),
+                    Work::GpuNs,
+                    gpu_start.elapsed().as_nanos() as u64,
+                );
 
                 let tensor: OrtOwnedTensor<f32, _> = outputs[0]
                     .try_extract()
@@ -919,7 +929,7 @@ fn load_query_parser(index: &Index) -> QueryParser {
     let content_field = schema.get_field("content").unwrap();
     let keywords_field = schema.get_field("keywords").unwrap();
 
-    let parser = QueryParser::for_index(
+    let mut parser = QueryParser::for_index(
         index,
         vec![
             title_field,
@@ -928,6 +938,10 @@ fn load_query_parser(index: &Index) -> QueryParser {
             keywords_field,
         ],
     );
+
+    parser.set_field_boost(title_field, 3.0);
+    parser.set_field_boost(keywords_field, 2.0);
+    parser.set_field_boost(description_field, 1.5);
 
     // parser.set_conjunction_by_default();// AND
 
@@ -953,12 +967,16 @@ pub struct PriecoIndex {
 
     /// IVF buckets directory.
     pub vector_path: String,
+
+    /// Work counters, only benchmark indexes have them.
+    pub meter: Option<Arc<WorkMeter>>,
 }
 impl PriecoIndex {
     /// Opens or creates an index in its own directory.
     ///
     /// Uses `dir/tantivy`, `dir/meta` and `dir/vectors`, with the same
     /// schema and settings as the official index.
+    /// Searches on one thread and has a [WorkMeter], so its work can be counted.
     ///
     /// # Arguments
     ///
@@ -980,7 +998,9 @@ impl PriecoIndex {
         create_dir_all(&vector_path).expect("Failed to create vector directory");
 
         // Tantivy
-        let tantivy = Arc::new(load_tantivy(&tantivy_path));
+        let mut tantivy_index = load_tantivy(&tantivy_path);
+        tantivy_index.set_executor(Executor::single_thread());
+        let tantivy = Arc::new(tantivy_index);
         let reader = Arc::new(load_tantivy_reader(&tantivy));
         let query_parser = load_query_parser(&tantivy);
 
@@ -997,6 +1017,8 @@ impl PriecoIndex {
             meta_ks,
 
             vector_path,
+
+            meter: Some(Arc::new(WorkMeter::default())),
         }
     }
 }
@@ -1012,6 +1034,8 @@ pub static PRIECO_INDEX: Lazy<Arc<PriecoIndex>> = Lazy::new(|| {
         meta_ks: PRIECO_META.meta_ks.clone(),
 
         vector_path: PRIECO_CONFIG.vector_path.clone(),
+
+        meter: None,
     })
 });
 
@@ -1327,6 +1351,7 @@ extern "C" __global__ void topk_argmax(
     /// * `n` - Max results, 0 means all.
     /// * `t` - Buckets to read, max 32.
     /// * `vector_path` - Directory with buckets.
+    /// * `meter` - Counts the work, only for benchmark indexes.
     ///
     /// # Returns
     ///
@@ -1345,8 +1370,10 @@ extern "C" __global__ void topk_argmax(
         n: usize,
         t: usize,
         vector_path: &str,
+        meter: Option<&WorkMeter>,
     ) -> Result<Vec<(u64, f32)>, Box<dyn std::error::Error>> {
         assert!(t <= 32, "t must be <=32");
+        let gpu_start = Instant::now();
         let dims = self.dims;
 
         // Upload + normalize query on GPU
@@ -1415,6 +1442,7 @@ extern "C" __global__ void topk_argmax(
         let mut topk_cpu = vec![0i32; t];
         self.stream.memcpy_dtoh(&topk_gpu, &mut topk_cpu)?;
         let centroid_ids: Vec<usize> = topk_cpu.into_iter().map(|x| x as usize).collect();
+        work::add(meter, Work::GpuNs, gpu_start.elapsed().as_nanos() as u64);
 
         // Normalize query on CPU for cosine scan
         let norm: f32 = query.iter().map(|x| x * x).sum::<f32>().sqrt().max(1e-10);
@@ -1424,6 +1452,7 @@ extern "C" __global__ void topk_argmax(
         let all: Vec<Vec<(u64, f32)>> = centroid_ids
             .par_iter()
             .filter_map(|&cid| {
+                let _work = work::span(meter);
                 let zst_path = format!("{}/bucket_{:06}.bin.zst", vector_path, cid);
                 if !Path::new(&zst_path).exists() {
                     return None;
@@ -1440,6 +1469,8 @@ extern "C" __global__ void topk_argmax(
                 let compressed = std::fs::read(&zst_path).ok()?;
                 let data = decode_all(compressed.as_slice()).ok()?;
                 let count = data.len() / RECORD_SIZE;
+                work::add(meter, Work::IvfBytes, compressed.len() as u64);
+                work::add(meter, Work::IvfVectors, count as u64);
                 let mut results = Vec::with_capacity(count);
 
                 for i in 0..count {
@@ -1461,6 +1492,7 @@ extern "C" __global__ void topk_argmax(
             })
             .collect();
 
+        let _work = work::span(meter);
         // Flatten, dedup, sort, truncate
         let mut candidates: Vec<(u64, f32)> = all.into_iter().flatten().collect();
         candidates.sort_unstable_by_key(|(id, _)| *id);
@@ -1507,6 +1539,7 @@ impl CentroidIndex {
         _: usize,
         _: usize,
         _: &str,
+        _: Option<&WorkMeter>,
     ) -> Result<Vec<(u64, f32)>, Box<dyn std::error::Error>> {
         Err("CUDA feature not enabled".into())
     }
@@ -1670,6 +1703,7 @@ impl Reranker {
     ///
     /// * `query` - Query.
     /// * `passages` - Texts to score.
+    /// * `meter` - Counts tokens and GPU time, only for benchmark indexes.
     ///
     /// # Returns
     ///
@@ -1682,6 +1716,7 @@ impl Reranker {
         &self,
         query: &str,
         passages: &[String],
+        meter: Option<Arc<WorkMeter>>,
     ) -> Result<Vec<f32>, Box<dyn std::error::Error + Send + Sync>> {
         if passages.is_empty() {
             return Ok(Vec::new());
@@ -1727,7 +1762,18 @@ impl Reranker {
                 let attention_mask_val =
                     Value::from_array(session.allocator(), &attention_mask).unwrap();
 
+                work::add(
+                    meter.as_deref(),
+                    Work::RerankTokens,
+                    (batch_size * seq_len) as u64,
+                );
+                let gpu_start = Instant::now();
                 let outputs = session.run(vec![input_ids_val, attention_mask_val])?;
+                work::add(
+                    meter.as_deref(),
+                    Work::GpuNs,
+                    gpu_start.elapsed().as_nanos() as u64,
+                );
 
                 let scores_tensor = outputs[0].try_extract::<f32>()?;
                 let view = scores_tensor.view();

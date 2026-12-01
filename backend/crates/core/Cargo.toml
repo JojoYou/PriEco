@@ -25,6 +25,7 @@ parking_lot = { workspace = true }
 tantivy = { workspace = true }
 tokenizers = { workspace = true }
 rayon = { workspace = true }
+libc = { workspace = true }
 dashmap = { workspace = true }
 zstd = { workspace = true }
 tokio = { workspace = true }

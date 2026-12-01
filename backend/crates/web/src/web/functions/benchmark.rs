@@ -12,6 +12,8 @@
 //!     * Ranking after every pipeline stage is recorded too.
 //! 3. [**Run file**:][msmarco::write_run] TREC run file per query set for scoring.
 //!     * 'run_<set>.trec' is the final ranking, 'run_<set>.<stage>.trec' one per stage.
+//! 4. [**Work**:][write_work] Counted work per query, compared to a baseline.
+//!     * 'work_<set>.tsv', copy it to 'work_<set>.baseline.tsv' to compare later runs.
 //!
 //! ## Metadata
 //!
@@ -27,14 +29,22 @@
 /*
   Import system libraries
 */
-use std::{collections::HashMap, fs::read_to_string, time::Instant};
+use std::{
+    collections::HashMap,
+    fs::{read_to_string, write},
+    time::Instant,
+};
 
 /*
   Import own libraries
 */
 use crate::web::functions::search_db::{self, StageTrace};
-use prieco_benchmark::msmarco;
-use prieco_core::{EmbeddingService, colors, globals::icons};
+use prieco_benchmark::{constants::MSMARCO_DIR, msmarco};
+use prieco_core::{
+    EmbeddingService, colors,
+    globals::icons,
+    work::{WORK_KINDS, Work},
+};
 
 /*
   Constants
@@ -115,10 +125,15 @@ pub async fn run(embedding_service: &EmbeddingService) {
         let mut results: Vec<(String, Vec<(String, f32)>)> = Vec::with_capacity(queries.len());
         let mut stage_results: HashMap<&'static str, Vec<(String, Vec<(String, f32)>)>> =
             HashMap::new();
+        let mut works: Vec<(
+            String,            // qid
+            [u64; WORK_KINDS], // work, [Work::ALL] order
+        )> = Vec::with_capacity(queries.len());
         for (qid, query) in queries {
             println!("Query: {}", query);
 
             let mut trace: StageTrace = Vec::new();
+            let work_before = index.meter.as_ref().map(|meter| meter.snapshot());
             let docs = search_db::run_json(
                 &query,
                 LANG,
@@ -134,6 +149,13 @@ pub async fn run(embedding_service: &EmbeddingService) {
                 Some(&mut trace),
             )
             .await;
+
+            if let (Some(meter), Some(before)) = (index.meter.as_ref(), work_before) {
+                let after = meter.snapshot();
+                let work: [u64; WORK_KINDS] =
+                    std::array::from_fn(|i| after[i].saturating_sub(before[i]));
+                works.push((qid.clone(), work));
+            }
 
             // Ranked (url, score) per stage
             for (stage, urls) in trace {
@@ -168,6 +190,7 @@ pub async fn run(embedding_service: &EmbeddingService) {
         for (stage, ranked) in &stage_results {
             msmarco::write_run(&format!("{}.{}", name, stage), ranked, &docids);
         }
+        write_work(name, &works);
 
         println!(
             "{}: {} took {:.3}s for {} queries",
@@ -185,4 +208,101 @@ pub async fn run(embedding_service: &EmbeddingService) {
         start.elapsed().as_secs_f64(),
         colors::RESET,
     );
+}
+
+/// Writes 'work_<set>.tsv' and prints work per query, compared to 'work_<set>.baseline.tsv' if it exists.
+///
+/// Comparison is the sum over queries in both files, current / baseline, under 1 is less work.
+///
+/// # Arguments
+///
+/// * `name` - Query set.
+/// * `works` - (qid, work in [Work::ALL] order).
+///
+/// # Returns
+///
+/// None. Errors and results are printed.
+fn write_work(name: &str, works: &[(String, [u64; WORK_KINDS])]) {
+    let path = format!("{}/work_{}.tsv", MSMARCO_DIR, name);
+    let keys: Vec<&str> = Work::ALL.iter().map(|work| work.key()).collect();
+    let mut text = format!("qid\t{}\n", keys.join("\t"));
+    for (qid, values) in works {
+        let cols: Vec<String> = values.iter().map(u64::to_string).collect();
+        text.push_str(&format!("{}\t{}\n", qid, cols.join("\t")));
+    }
+    if let Err(e) = write(&path, text) {
+        eprintln!(
+            "{}{}: Failed to write {}: {}{}",
+            icons::BENCHMARK,
+            colors::RED,
+            path,
+            e,
+            colors::RESET,
+        );
+    }
+
+    let baseline_path = format!("{}/work_{}.baseline.tsv", MSMARCO_DIR, name);
+    let baseline = read_to_string(&baseline_path)
+        .map(|text| parse_work(&text))
+        .unwrap_or_default();
+
+    println!(
+        "{}: {} work per query, {} queries",
+        icons::BENCHMARK,
+        name,
+        works.len()
+    );
+    for (i, work) in Work::ALL.iter().enumerate() {
+        let mean = works.iter().map(|(_, values)| values[i]).sum::<u64>() as f64
+            / works.len().max(1) as f64;
+
+        let mut current_sum = 0u64;
+        let mut baseline_sum = 0u64;
+        let mut paired = 0usize;
+        for (qid, values) in works {
+            if let Some(base) = baseline.get(qid).and_then(|row| row.get(work.key())) {
+                current_sum += values[i];
+                baseline_sum += base;
+                paired += 1;
+            }
+        }
+        let compared = match (paired, baseline_sum) {
+            (0, _) => String::new(),
+            (_, 0) if current_sum == 0 => "same as baseline".to_string(),
+            (_, 0) => "baseline had none".to_string(),
+            _ => format!("{:.2}× baseline", current_sum as f64 / baseline_sum as f64),
+        };
+
+        println!("    {:<14} {:>16.0}  {}", work.key(), mean, compared);
+    }
+}
+
+/// Reads a 'work_<set>.tsv' file.
+///
+/// # Arguments
+///
+/// * `text` - File content, first line is the header.
+///
+/// # Returns
+///
+/// qid → column name → value.
+fn parse_work(text: &str) -> HashMap<String, HashMap<String, u64>> {
+    let mut lines = text.lines();
+    let Some(header) = lines.next() else {
+        return HashMap::new();
+    };
+    let keys: Vec<&str> = header.split('\t').skip(1).collect();
+
+    lines
+        .filter_map(|line| {
+            let mut cols = line.split('\t');
+            let qid = cols.next()?.to_string();
+            let row: HashMap<String, u64> = keys
+                .iter()
+                .zip(cols)
+                .filter_map(|(key, value)| Some((key.to_string(), value.parse().ok()?)))
+                .collect();
+            Some((qid, row))
+        })
+        .collect()
 }

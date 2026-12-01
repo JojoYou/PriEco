@@ -63,6 +63,7 @@ use prieco_core::{
         EmbeddingService, PAGERANK, RERANKER, SearchResult, VECTOR_CENTROPOIDS, WebDocument, colors,
     },
     url_to_domain_id, url_to_id,
+    work::{self, Work},
 };
 
 /*
@@ -376,7 +377,7 @@ pub async fn run_json(
         };
 
         let embed: Vec<f32> = embedding_manager
-            .embed_query(&contextual_query)
+            .embed_query(&contextual_query, index.meter.clone())
             .await
             .unwrap_or_default();
 
@@ -505,6 +506,7 @@ pub async fn run_json(
         });
 
         let (local_res, dec_res) = tokio::join!(local_task, experts_task);
+        let _rrf_work = work::span(index.meter.as_deref());
 
         let (dir_results, tantivy_results, vector_results, discovery_results) = local_res.unwrap();
         let decentralized_results = dec_res.unwrap();
@@ -584,6 +586,8 @@ pub async fn run_json(
         rrf_results
     };
 
+    let prep_work = work::span(index.meter.as_deref());
+
     // Goggle Discard filter
     results.retain(|doc| {
         let domain_id = url_to_domain_id(&doc.url);
@@ -625,8 +629,9 @@ pub async fn run_json(
                 passage.chars().take(RERANK_CHARS).collect()
             })
             .collect();
+        drop(prep_work);
         let scores = RERANKER
-            .score_batch(query, &passages)
+            .score_batch(query, &passages, index.meter.clone())
             .await
             .unwrap_or_else(|e| {
                 println!("{}Reranker failed: {}{}", colors::RED, e, colors::RESET);
@@ -650,6 +655,7 @@ pub async fn run_json(
         ));
     }
 
+    let _rank_work = work::span(index.meter.as_deref());
     let (reranked, rest) = results.split_at_mut(nn_candidates);
     ranking::hand::run_logits(reranked, query, lang, loc, &intent, &goggles, mobile);
     ranking::hand::run(rest, query, lang, loc, &intent, &goggles, mobile);
@@ -688,9 +694,10 @@ pub async fn run_json(
 
     results.sort_by_key(other_lang);
 
-    if let Some(pos) = results
-        .iter()
-        .position(|doc| ranking::hand::navigational_match(&doc.url, query))
+    if intent == QueryIntent::Navigational
+        && let Some(pos) = results
+            .iter()
+            .position(|doc| ranking::hand::navigational_match(&doc.url, query))
     {
         let homepage = results.remove(pos);
         results.insert(0, homepage);
@@ -819,6 +826,7 @@ pub async fn run_core_search(
     let index_clone = index.clone();
     let tantivy_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
+        let _work = work::span(index_clone.meter.as_deref());
         if (matches!(lang_clone.as_str(), "zh" | "ja" | "ko" | "th")
             && fts_original_query.chars().count() >= 15)
         //|| fts_original_query.split_whitespace().count() >= 8
@@ -861,7 +869,13 @@ pub async fn run_core_search(
             return Vec::new();
         }
         let res: Vec<(u64, f32)> = VECTOR_CENTROPOIDS
-            .search(&embed, 0, NPROBS, &vector_index.vector_path)
+            .search(
+                &embed,
+                0,
+                NPROBS,
+                &vector_index.vector_path,
+                vector_index.meter.as_deref(),
+            )
             .unwrap_or_default();
 
         let final_res: Vec<(u64, f32)> = res.into_iter().take(MAX_IVF).collect();
@@ -1115,6 +1129,7 @@ fn fetch_documents(
                 None => Decompressor::new().unwrap(),
             },
             |decompressor, chunk| {
+                let _work = work::span(index.meter.as_deref());
                 let mut local_docs = Vec::with_capacity(chunk.len());
 
                 for &id in chunk {
@@ -1127,6 +1142,11 @@ fn fetch_documents(
                             continue;
                         }
                     };
+                    work::add(
+                        index.meter.as_deref(),
+                        Work::MetaBytes,
+                        compressed_data.as_ref().len() as u64,
+                    );
 
                     // Decompress
                     let capacity =
