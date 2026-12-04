@@ -43,6 +43,7 @@ use serde_json::Value as Json_Value;
 use tantivy::{
     Term,
     collector::TopDocs,
+    columnar::Column,
     query::{BooleanQuery, Occur, Query, TermQuery, TermSetQuery},
     schema::{IndexRecordOption, Value},
 };
@@ -1055,6 +1056,23 @@ fn search_tantivy(
         .ok()?;
 
     let mut id_score_vec: Vec<(u64, f32)> = Vec::with_capacity(top_docs.len());
+
+    if schema.get_field_entry(doc_id).is_fast() {
+        let mut columns: HashMap<u32, Option<Column<u64>>> = HashMap::new();
+        for (score, doc_address) in top_docs {
+            let column = columns.entry(doc_address.segment_ord).or_insert_with(|| {
+                searcher
+                    .segment_reader(doc_address.segment_ord)
+                    .fast_fields()
+                    .u64("doc_id")
+                    .ok()
+            });
+            if let Some(id) = column.as_ref().and_then(|c| c.first(doc_address.doc_id)) {
+                id_score_vec.push((id, score));
+            }
+        }
+        return Some(id_score_vec);
+    }
 
     for (score, doc_address) in top_docs {
         let retrieved_doc: tantivy::TantivyDocument = match searcher.doc(doc_address) {

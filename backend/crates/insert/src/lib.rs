@@ -4,6 +4,7 @@
 //!
 //! * [db_insert] - Inserts '.zip' files to meta storage, Tantivy and vector index.
 //! * [update] - Applies rules to already indexed pages.
+//! * [reindex] - Rebuilds Tantivy from meta storage, temporary.
 //! * [updates] - The rules.
 
 pub mod db_insert;
@@ -13,3 +14,4 @@ pub mod update;
 pub mod updates {
     pub mod ping;
 }
+pub mod reindex;

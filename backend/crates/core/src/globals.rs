@@ -811,25 +811,10 @@ pub const TANTIVY_HEAP_SIZE: usize = 512_000_000;
 pub const TANTIVY_WRITER_THREADS: usize = 2;
 /// Tantivy index of this node.
 pub static TANTIVY_INDEX: Lazy<Arc<Index>> =
-    Lazy::new(|| Arc::new(load_tantivy(&PRIECO_CONFIG.tantivy_path)));
+    Lazy::new(|| Arc::new(load_tantivy(&PRIECO_CONFIG.tantivy_path, tantivy_schema())));
 
-/// Opens or creates a Tantivy index with the PriEco schema.
-///
-/// Shared by [TANTIVY_INDEX] and [PriecoIndex::open], so every index has the same schema.
-///
-/// # Arguments
-///
-/// * `path` - Directory of the index. Must exist.
-///
-/// # Returns
-///
-/// Index with the multilingual tokenizer registered.
-///
-/// # Panics
-///
-/// If the directory can't be opened or the index is corrupted. Start-up only.
-fn load_tantivy(path: &str) -> Index {
-    // Build schema
+/// Schema of [TANTIVY_INDEX].
+fn tantivy_schema() -> Schema {
     let mut builder = Schema::builder();
 
     builder.add_u64_field("doc_id", STORED | INDEXED);
@@ -852,8 +837,53 @@ fn load_tantivy(path: &str) -> Index {
 
     builder.add_u64_field("intent", INDEXED | FAST);
 
-    let schema = builder.build();
+    builder.build()
+}
 
+/// Schema being tried, used by [PriecoIndex::open] (benchmark) and the reindex.
+///
+/// Becomes [tantivy_schema] after the official index is reindexed with it.
+pub fn next_tantivy_schema() -> Schema {
+    let mut builder = Schema::builder();
+
+    builder.add_u64_field("doc_id", STORED | INDEXED | FAST);
+    builder.add_u64_field("domain_id", INDEXED | FAST);
+
+    let multilingual = TextFieldIndexing::default()
+        .set_tokenizer("multilingual")
+        .set_index_option(IndexRecordOption::WithFreqsAndPositions);
+    let text_opts = TextOptions::default().set_indexing_options(multilingual);
+
+    builder.add_text_field("title", text_opts.clone());
+    builder.add_text_field("description", text_opts.clone());
+    builder.add_text_field("content", text_opts.clone());
+    builder.add_text_field("keywords", text_opts);
+
+    builder.add_text_field("lang", STRING | FAST);
+    builder.add_text_field("loc", STRING | FAST);
+    builder.add_i64_field("date", INDEXED | FAST);
+    builder.add_bool_field("safe_s", INDEXED | FAST);
+
+    builder.add_u64_field("intent", INDEXED | FAST);
+
+    builder.build()
+}
+
+/// Opens or creates a Tantivy index.
+///
+/// # Arguments
+///
+/// * `path` - Directory of the index. Must exist.
+/// * `schema` - [tantivy_schema] or [next_tantivy_schema], must match an existing index.
+///
+/// # Returns
+///
+/// Index with the multilingual tokenizer registered.
+///
+/// # Panics
+///
+/// If the directory can't be opened, the index is corrupted or has another schema. Start-up only.
+fn load_tantivy(path: &str, schema: Schema) -> Index {
     // Open index
     let dir = MmapDirectory::open(Path::new(path)).expect("Failed to open Tantivy V2 directory");
     let mut index =
@@ -998,7 +1028,7 @@ impl PriecoIndex {
         create_dir_all(&vector_path).expect("Failed to create vector directory");
 
         // Tantivy
-        let mut tantivy_index = load_tantivy(&tantivy_path);
+        let mut tantivy_index = load_tantivy(&tantivy_path, next_tantivy_schema());
         tantivy_index.set_executor(Executor::single_thread());
         let tantivy = Arc::new(tantivy_index);
         let reader = Arc::new(load_tantivy_reader(&tantivy));

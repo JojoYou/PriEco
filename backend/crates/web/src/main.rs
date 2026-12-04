@@ -109,7 +109,12 @@ use prieco_core::{
     PRIECO_CONFIG, PRIECO_META, STATIC_DIR, STOP_FILE, TANTIVY_WRITER, TEMPLATES_DIR,
     VECTOR_EMBEDDING_TOKENIZER, colors, icons,
 };
-use prieco_insert::{db_insert, update::UpdateEngine, updates::ping::PingDeadLinksUpdate};
+use prieco_insert::{
+    db_insert,
+    reindex::{self, REINDEX_FILE},
+    update::UpdateEngine,
+    updates::ping::PingDeadLinksUpdate,
+};
 use prieco_mini_crawler::mini_crawler;
 use prieco_pagerank as pagerank;
 
@@ -217,6 +222,7 @@ async fn main() -> Result<(), rocket::Error> {
     env_logger::Builder::from_env(Env::default().default_filter_or("warn"))
         .filter_module("html5ever", log::LevelFilter::Error)
         .filter_module("markup5ever", log::LevelFilter::Error)
+        .filter_module("primp::async_impl::h2_client::pool", log::LevelFilter::Error)
         .init();
 
     // Load .env
@@ -639,7 +645,29 @@ fn thread_manager() {
         None
     };
 
+    // Tantivy reindex, once
+    let reindex_thread = Path::new(REINDEX_FILE).exists().then(|| {
+        spawn(move || {
+            unsafe {
+                libc::syscall(libc::SYS_ioprio_set, 1, 0, (3 << 13) | 7);
+            }
+            match reindex::run(
+                &PRIECO_META.meta_ks,
+                &format!("{}2", &PRIECO_CONFIG.tantivy_path),
+                stop_requested,
+            ) {
+                Ok(()) => {
+                    let _ = std::fs::remove_file(REINDEX_FILE);
+                }
+                Err(e) => println!("{}Reindex failed: {}{}", colors::RED, e, colors::RESET),
+            }
+        })
+    });
+
     if let Some(thread) = blob_thread {
+        let _ = thread.join();
+    }
+    if let Some(thread) = reindex_thread {
         let _ = thread.join();
     }
     if let Some(thread) = insert_thread {
