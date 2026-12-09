@@ -33,7 +33,7 @@ use std::{
 };
 
 use memmap2::MmapOptions;
-use prieco_core::icons;
+use prieco_core_base::icons;
 use zstd::Decoder;
 
 /*

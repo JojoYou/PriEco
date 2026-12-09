@@ -35,13 +35,13 @@ use scraper::{Html, Selector};
 use std::collections::HashSet;
 use std::net::ToSocketAddrs;
 use std::sync::Arc;
-use url::Url;
 
 use regex::Regex;
 use whatlang::{Lang, detect_lang};
 
 use crate::mini_crawler::{HTMLResultData, PARSER_SELECTORS, is_valid_url};
-use prieco_core::GEOIP_READER;
+use prieco_core_base::get_domain;
+use prieco_core_query::GEOIP_READER;
 
 /// Domain → country code. Cleared when over 1 million entries.
 pub static DOMAIN_COUNTRY_CACHE: Lazy<Arc<DashMap<String, String>>> =
@@ -697,36 +697,4 @@ fn nsfw_check(result: &HTMLResultData) -> bool {
 
     // Otherwise, the page is not NSFW
     false
-}
-
-/// Gets domain from URL.
-///
-/// # Arguments
-///
-/// * `url` - URL.
-/// * `remove_www` - Strip 'www.'.
-///
-/// # Returns
-///
-/// Domain or empty string, error is printed.
-pub fn get_domain(url: &str, remove_www: bool) -> String {
-    if url.is_empty() {
-        return String::new();
-    }
-    let parsed_url = Url::parse(url);
-    match parsed_url {
-        Ok(parsed) => {
-            if let Some(domain) = parsed.domain() {
-                if remove_www && domain.starts_with("www.") {
-                    return domain[4..].to_string();
-                }
-                return domain.to_string();
-            }
-            println!("URL has no domain part: {}", url);
-        }
-        Err(err) => {
-            println!("Failed to parse URL {}: {}", url, err);
-        }
-    }
-    String::new()
 }

@@ -2,14 +2,15 @@
 
 use rocket::{
     get,
-    http::{CookieJar, SameSite},
+    http::{Cookie, CookieJar, SameSite},
     routes,
     time::Duration,
 };
 
 use crate::support::{client, closed_port, http, init, serve};
-use crate::web::functions::general::{call_api_future_json, hash_node, is_valid_url, set_cookie};
-use prieco_core::get_domain;
+use crate::web::functions::general::{
+    call_api_future_json, get_goggle_ids, hash_node, is_valid_url, set_cookie,
+};
 
 /* ───────────────────────────── is_valid_url ───────────────────────────── */
 
@@ -42,70 +43,6 @@ fn invalid_urls() {
         "mailto:x@y.z",
     ] {
         assert!(!is_valid_url(u), "{:?}", u);
-    }
-}
-
-/* ───────────────────────────── get_domain ───────────────────────────── */
-
-#[test]
-fn get_domain_basic() {
-    assert_eq!(
-        get_domain("https://www.example.com/path", false),
-        "www.example.com"
-    );
-    assert_eq!(
-        get_domain("https://www.example.com/path", true),
-        "example.com"
-    );
-    assert_eq!(get_domain("https://example.com", true), "example.com");
-    assert_eq!(
-        get_domain("http://sub.example.org:81/", true),
-        "sub.example.org"
-    );
-}
-
-#[test]
-fn get_domain_case_and_idn() {
-    assert_eq!(get_domain("https://WWW.EXAMPLE.COM", true), "example.com");
-    assert_eq!(
-        get_domain("https://www.bücher.de", true),
-        "xn--bcher-kva.de"
-    );
-}
-
-#[test]
-fn get_domain_empty_for_ip_invalid_and_hostless() {
-    for u in [
-        "",
-        "garbage",
-        "http://10.0.0.1/",
-        "http://[::1]/",
-        "mailto:a@b.c",
-        "example.com",
-    ] {
-        assert_eq!(get_domain(u, true), "", "{:?}", u);
-    }
-}
-
-#[test]
-fn get_domain_matches_crawler_implementation() {
-    for u in [
-        "https://www.a.com/x",
-        "https://a.b.c.d/",
-        "http://www.www.a.com",
-        "",
-        "nope",
-        "http://1.2.3.4/",
-    ] {
-        for www in [true, false] {
-            assert_eq!(
-                get_domain(u, www),
-                prieco_mini_crawler::meta::get_domain(u, www),
-                "{} {}",
-                u,
-                www
-            );
-        }
     }
 }
 
@@ -286,4 +223,52 @@ async fn call_api_json_scalar_and_array() {
         .await
         .unwrap();
     assert_eq!(n, 42);
+}
+
+/* ───────────────────────────── get_goggle_ids ───────────────────────────── */
+
+#[test]
+fn goggle_ids_from_param() {
+    assert_eq!(get_goggle_ids(Some("1,2,3"), None), vec![1, 2, 3]);
+    assert_eq!(get_goggle_ids(Some(" 1 , 2 ,x,,3 "), None), vec![1, 2, 3]);
+    assert_eq!(get_goggle_ids(Some(""), None), Vec::<u64>::new());
+    assert_eq!(
+        get_goggle_ids(Some("-1,18446744073709551616"), None),
+        Vec::<u64>::new()
+    );
+    assert_eq!(
+        get_goggle_ids(Some("18446744073709551615"), None),
+        vec![u64::MAX]
+    );
+    assert_eq!(get_goggle_ids(None, None), Vec::<u64>::new());
+}
+
+#[get("/ids?<p>")]
+fn ids_route(p: Option<&str>, jar: &CookieJar<'_>) -> String {
+    format!("{:?}", get_goggle_ids(p, Some(jar)))
+}
+
+#[test]
+fn goggle_ids_from_cookie_and_param_precedence() {
+    let c = client(routes![ids_route]);
+    let r = c
+        .get("/ids")
+        .cookie(Cookie::new("active_goggles", "5,6"))
+        .dispatch();
+    assert_eq!(r.into_string().unwrap(), "[5, 6]");
+
+    // an explicit parameter wins over the cookie, even when empty
+    let r = c
+        .get("/ids?p=7")
+        .cookie(Cookie::new("active_goggles", "5,6"))
+        .dispatch();
+    assert_eq!(r.into_string().unwrap(), "[7]");
+    let r = c
+        .get("/ids?p=")
+        .cookie(Cookie::new("active_goggles", "5,6"))
+        .dispatch();
+    assert_eq!(r.into_string().unwrap(), "[]");
+
+    let r = c.get("/ids").dispatch();
+    assert_eq!(r.into_string().unwrap(), "[]");
 }

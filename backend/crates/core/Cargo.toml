@@ -14,55 +14,13 @@ test = false
 doctest = false
 
 [dependencies]
-serde = { workspace = true }
-serde_json = { workspace = true }
-url = { workspace = true }
-urlencoding = { workspace = true }
-twox-hash = { workspace = true }
-ahash = { workspace = true }
-once_cell = { workspace = true }
-parking_lot = { workspace = true }
-
-tantivy = { workspace = true }
-tokenizers = { workspace = true }
-rayon = { workspace = true }
-libc = { workspace = true }
-dashmap = { workspace = true }
-zstd = { workspace = true }
-tokio = { workspace = true }
-time = { workspace = true }
-ndarray = { workspace = true }
-memmap2 = { workspace = true }
-maxminddb = { workspace = true }
-zip = { workspace = true }
-regex = { workspace = true }
-reqwest = { workspace = true }
-iroh = { workspace = true }
-iroh-gossip = { workspace = true }
-data-encoding = { workspace = true }
-n0-future = { workspace = true }
-symspell = { workspace = true }
-fjall = { workspace = true }
-charabia = { workspace = true }
-aho-corasick = { workspace = true }
-fst = { workspace = true }
-bincode-next = { workspace = true }
-rkyv = { workspace = true }
-primp = { workspace = true }
-rand = { workspace = true }
-bytemuck = { workspace = true }
+prieco_core_base = { workspace = true }
+prieco_core_meta = { workspace = true }
+prieco_core_analytics = { workspace = true }
+prieco_core_index = { workspace = true }
+prieco_core_query = { workspace = true }
+prieco_core_search = { workspace = true }
 
 [features]
 default = []
-cuda = ["dep:cudarc", "ort/cuda"]
-
-[target.'cfg(target_arch = "x86_64")'.dependencies]
-ort = { workspace = true, features = ["load-dynamic"] }
-cudarc = { workspace = true, optional = true, features = [
-    "cublas",
-    "nvrtc",
-    "cuda-version-from-build-system",
-] }
-
-[target.'cfg(not(target_arch = "x86_64"))'.dependencies]
-ort = { workspace = true, features = ["load-dynamic"] }
+cuda = ["prieco_core_index/cuda", "prieco_core_query/cuda"]

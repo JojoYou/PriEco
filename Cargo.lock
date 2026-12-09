@@ -4599,7 +4599,8 @@ dependencies = [
  "fjall",
  "flate2",
  "once_cell",
- "prieco_core",
+ "prieco_core_base",
+ "prieco_core_meta",
  "serde",
  "serde_json",
  "tantivy",
@@ -4612,43 +4613,129 @@ dependencies = [
 name = "prieco_core"
 version = "3.0.0"
 dependencies = [
- "ahash",
- "aho-corasick",
- "bincode-next",
+ "prieco_core_analytics",
+ "prieco_core_base",
+ "prieco_core_index",
+ "prieco_core_meta",
+ "prieco_core_query",
+ "prieco_core_search",
+]
+
+[[package]]
+name = "prieco_core_analytics"
+version = "3.0.0"
+dependencies = [
+ "fjall",
+ "once_cell",
+ "parking_lot",
+ "prieco_core_base",
+ "prieco_core_meta",
+ "rand 0.10.4",
+ "time",
+ "tokio",
+ "twox-hash",
+]
+
+[[package]]
+name = "prieco_core_base"
+version = "3.0.0"
+dependencies = [
+ "dashmap",
+ "libc",
+ "once_cell",
+ "parking_lot",
+ "primp",
+ "serde",
+ "serde_json",
+ "twox-hash",
+ "url",
+ "urlencoding",
+]
+
+[[package]]
+name = "prieco_core_index"
+version = "3.0.0"
+dependencies = [
  "bytemuck",
  "charabia",
  "cudarc",
- "dashmap",
- "data-encoding",
  "fjall",
- "fst",
- "iroh",
- "iroh-gossip",
  "libc",
- "maxminddb",
  "memmap2",
- "n0-future",
+ "once_cell",
+ "parking_lot",
+ "prieco_core_base",
+ "prieco_core_meta",
+ "rayon",
+ "serde_json",
+ "tantivy",
+ "time",
+ "tokio",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "prieco_core_meta"
+version = "3.0.0"
+dependencies = [
+ "dashmap",
+ "fjall",
+ "once_cell",
+ "prieco_core_base",
+ "urlencoding",
+ "zstd",
+]
+
+[[package]]
+name = "prieco_core_query"
+version = "3.0.0"
+dependencies = [
+ "ahash",
+ "aho-corasick",
+ "bincode-next",
+ "fst",
+ "maxminddb",
  "ndarray",
  "once_cell",
  "ort",
  "parking_lot",
- "primp",
- "rand 0.10.4",
- "rayon",
- "regex",
- "reqwest 0.12.28",
+ "prieco_core_base",
  "rkyv",
  "serde",
  "serde_json",
  "symspell",
- "tantivy",
- "time",
  "tokenizers",
  "tokio",
- "twox-hash",
+]
+
+[[package]]
+name = "prieco_core_search"
+version = "3.0.0"
+dependencies = [
+ "ahash",
+ "aho-corasick",
+ "data-encoding",
+ "iroh",
+ "iroh-gossip",
+ "n0-future",
+ "once_cell",
+ "parking_lot",
+ "prieco_core_analytics",
+ "prieco_core_base",
+ "prieco_core_index",
+ "prieco_core_meta",
+ "prieco_core_query",
+ "rayon",
+ "regex",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tantivy",
+ "time",
+ "tokio",
  "url",
  "urlencoding",
- "zip",
  "zstd",
 ]
 
@@ -4665,7 +4752,9 @@ dependencies = [
  "memmap2",
  "once_cell",
  "parking_lot",
- "prieco_core",
+ "prieco_core_base",
+ "prieco_core_index",
+ "prieco_core_meta",
  "rayon",
  "serde",
  "serde_json",
@@ -4686,7 +4775,9 @@ dependencies = [
  "maxminddb",
  "once_cell",
  "parking_lot",
- "prieco_core",
+ "prieco_core_analytics",
+ "prieco_core_base",
+ "prieco_core_query",
  "primp",
  "regex",
  "scraper",
@@ -4703,7 +4794,8 @@ name = "prieco_pagerank"
 version = "3.0.0"
 dependencies = [
  "memmap2",
- "prieco_core",
+ "prieco_core_base",
+ "prieco_core_index",
  "zstd",
 ]
 
@@ -4752,7 +4844,6 @@ dependencies = [
  "parking_lot",
  "prieco_benchmark",
  "prieco_core",
- "prieco_mini_crawler",
  "rand 0.10.4",
  "rayon",
  "regex",

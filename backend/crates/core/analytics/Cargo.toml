@@ -1,0 +1,26 @@
+[package]
+name = "prieco_core_analytics"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+readme.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+prieco_core_base = { workspace = true }
+prieco_core_meta = { workspace = true }
+
+twox-hash = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+tokio = { workspace = true }
+time = { workspace = true }
+fjall = { workspace = true }
+rand = { workspace = true }

@@ -14,7 +14,8 @@ test = false
 doctest = false
 
 [dependencies]
-prieco_core = { workspace = true }
+prieco_core_base = { workspace = true }
+prieco_core_index = { workspace = true }
 memmap2 = "0.9.10"
 zstd = { workspace = true }
 

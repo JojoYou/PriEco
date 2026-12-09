@@ -21,22 +21,40 @@ publish = false # Dont publish to crates.io
 exclude = ["backend/vendor"]
 members = [
     "backend/crates/core",
+
+    "backend/crates/core/base",
+    "backend/crates/core/meta",
+    "backend/crates/core/analytics",
+    "backend/crates/core/index",
+    "backend/crates/core/query",
+    "backend/crates/core/search",
+
     "backend/crates/blob",
     "backend/crates/pagerank",
     "backend/crates/insert",
     "backend/crates/web",
     "backend/crates/crawler",
     "backend/crates/benchmark",
+
     "backend/crates/prieco_rs",
 ]
 default-members = [
     "backend/crates/core",
+
+    "backend/crates/core/base",
+    "backend/crates/core/meta",
+    "backend/crates/core/analytics",
+    "backend/crates/core/index",
+    "backend/crates/core/query",
+    "backend/crates/core/search",
+
     "backend/crates/blob",
     "backend/crates/pagerank",
     "backend/crates/insert",
     "backend/crates/web",
     "backend/crates/crawler",
     "backend/crates/benchmark",
+
     "backend/crates/prieco_rs",
 ]
 resolver = "3"
@@ -86,6 +104,14 @@ opt-level = 3
 [workspace.dependencies]
 # Mapping
 prieco_core = { path = "backend/crates/core" }
+
+prieco_core_base = { path = "backend/crates/core/base" }
+prieco_core_meta = { path = "backend/crates/core/meta" }
+prieco_core_analytics = { path = "backend/crates/core/analytics" }
+prieco_core_index = { path = "backend/crates/core/index" }
+prieco_core_query = { path = "backend/crates/core/query" }
+prieco_core_search = { path = "backend/crates/core/search" }
+
 prieco_blob = { path = "backend/crates/blob" }
 prieco_pagerank = { path = "backend/crates/pagerank" }
 prieco_insert = { path = "backend/crates/insert" }

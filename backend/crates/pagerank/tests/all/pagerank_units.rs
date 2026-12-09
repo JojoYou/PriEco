@@ -11,7 +11,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use prieco_core::{normalize_url, url_to_id};
+use prieco_core_base::{normalize_url, url_to_id};
 use prieco_pagerank::{
     compute::{self, IdMap, read_u64_pair, read_u64_pair_zstd, zstd_reader, zstd_writer},
     import::{hashing, merge, translate},

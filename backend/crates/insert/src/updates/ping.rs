@@ -25,7 +25,7 @@ use std::{thread::sleep, time::Duration};
 
 use dashmap::DashSet;
 use once_cell::sync::Lazy;
-use prieco_core::{PING_CLIENT, WebDocument, icons};
+use prieco_core_base::{PING_CLIENT, WebDocument, icons};
 use url::Url;
 
 use crate::update::{Update, UpdateAction};

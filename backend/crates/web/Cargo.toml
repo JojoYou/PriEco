@@ -49,6 +49,3 @@ maxminddb = { workspace = true }
 
 [features]
 default = []
-
-[dev-dependencies]
-prieco_mini_crawler = { workspace = true }

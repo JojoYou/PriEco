@@ -14,7 +14,9 @@ test = false
 doctest = false
 
 [dependencies]
-prieco_core = { workspace = true }
+prieco_core_base = { workspace = true }
+prieco_core_meta = { workspace = true }
+prieco_core_index = { workspace = true }
 
 ahash = { workspace = true }
 rayon = { workspace = true }
@@ -36,4 +38,4 @@ parking_lot = { workspace = true }
 
 [features]
 default = []
-cuda = ["prieco_core/cuda"]
+cuda = ["prieco_core_index/cuda"]

@@ -42,9 +42,9 @@ use tantivy::{
 /*
   Import own libraries
 */
-use prieco_core::{
-    META_DECODER, Multilingual, WebDocument, icons, next_tantivy_schema, url_to_domain_id,
-};
+use prieco_core_base::{WebDocument, icons, url_to_domain_id};
+use prieco_core_index::{Multilingual, next_tantivy_schema};
+use prieco_core_meta::META_DECODER;
 
 /*
   Constants

@@ -35,7 +35,7 @@ use std::{
     time::Instant,
 };
 
-use prieco_core::icons;
+use prieco_core_base::icons;
 use zstd::{Decoder, Encoder};
 
 /*

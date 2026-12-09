@@ -7,7 +7,7 @@ use std::{
     sync::atomic::{AtomicU32, Ordering},
 };
 
-use prieco_core::WebDocument;
+use prieco_core_base::WebDocument;
 use prieco_insert::{
     update::{Range, Update, UpdateAction, UpdateEngine, UpdateState},
     updates::ping::PingDeadLinksUpdate,

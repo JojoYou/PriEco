@@ -36,10 +36,11 @@ use std::{
 use ahash::RandomState;
 use serde::{Deserialize, Serialize};
 
-use prieco_core::{
-    INDEX_UPDATES_FILE, META_DECODER, META_DICTIONARY, PRIECO_BLOBS, PRIECO_META, SEARCHED_K1,
-    SEARCHED_K2, TANTIVY_INDEX, TANTIVY_WRITER, WebDocument, icons, url_to_domain_id,
+use prieco_core_base::{
+    INDEX_UPDATES_FILE, SEARCHED_K1, SEARCHED_K2, WebDocument, icons, url_to_domain_id,
 };
+use prieco_core_index::{TANTIVY_INDEX, TANTIVY_WRITER};
+use prieco_core_meta::{META_DECODER, META_DICTIONARY, PRIECO_BLOBS, PRIECO_META};
 use tantivy::Term;
 
 // State

@@ -1,7 +1,7 @@
 //! # Index Inserter
 //!
 //! Inserts crawled pages from '.zip' files in [INSERTER_IMPORT_DIR] to [PRIECO_INDEX].
-//! Writing is in [prieco_core::ingest].
+//! Writing is in [prieco_core_index::ingest].
 //!
 //! ## Metadata
 //!
@@ -18,7 +18,7 @@ use std::error::Error;
 /*
   Import own libraries
 */
-use prieco_core::{INSERTER_IMPORT_DIR, PRIECO_INDEX, TANTIVY_WRITER, ingest::run_in};
+use prieco_core_index::{INSERTER_IMPORT_DIR, PRIECO_INDEX, TANTIVY_WRITER, ingest::run_in};
 
 /// Inserts files from [INSERTER_IMPORT_DIR] to the main [PRIECO_INDEX].
 ///

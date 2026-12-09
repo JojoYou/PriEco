@@ -28,7 +28,8 @@
 
 use ahash::AHashMap;
 use once_cell::sync::Lazy;
-use prieco_core::{ANALYTICS, CLIENT, PRIECO_CONFIG, icons};
+use prieco_core_analytics::ANALYTICS;
+use prieco_core_base::{CLIENT, PRIECO_CONFIG, icons};
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use std::io::Write;

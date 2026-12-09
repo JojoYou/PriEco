@@ -33,7 +33,7 @@ use std::{
   Import own libraries
 */
 use crate::compute::{BUFFER_SIZE, IdMap, MERGED_DIR, NODES_DIR, TOTAL_NODES, read_u64_pair};
-use prieco_core::ID_MAP_FILE;
+use prieco_core_base::ID_MAP_FILE;
 
 /// Merges hash shards into [ID_MAP_FILE].
 ///

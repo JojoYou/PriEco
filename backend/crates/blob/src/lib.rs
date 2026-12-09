@@ -4,7 +4,7 @@
 //!
 //! * [insert] - Imports '.tar.gz' files to blob storage.
 //!
-//! Reading a blob is [prieco_core::decode].
+//! Reading a blob is [prieco_core_meta::decode].
 
 pub mod insert;
 pub use insert::run;

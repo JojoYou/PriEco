@@ -15,6 +15,12 @@ ARG FEATURES=cuda
 # Cache
 COPY Cargo.toml Cargo.lock ./
 COPY backend/crates/core/Cargo.toml       backend/crates/core/Cargo.toml
+COPY backend/crates/core/base/Cargo.toml      backend/crates/core/base/Cargo.toml
+COPY backend/crates/core/meta/Cargo.toml      backend/crates/core/meta/Cargo.toml
+COPY backend/crates/core/analytics/Cargo.toml backend/crates/core/analytics/Cargo.toml
+COPY backend/crates/core/index/Cargo.toml     backend/crates/core/index/Cargo.toml
+COPY backend/crates/core/query/Cargo.toml     backend/crates/core/query/Cargo.toml
+COPY backend/crates/core/search/Cargo.toml    backend/crates/core/search/Cargo.toml
 COPY backend/crates/blob/Cargo.toml       backend/crates/blob/Cargo.toml
 COPY backend/crates/pagerank/Cargo.toml   backend/crates/pagerank/Cargo.toml
 COPY backend/crates/insert/Cargo.toml     backend/crates/insert/Cargo.toml
@@ -24,7 +30,7 @@ COPY backend/crates/benchmark/Cargo.toml  backend/crates/benchmark/Cargo.toml
 COPY backend/crates/prieco_rs/Cargo.toml  backend/crates/prieco_rs/Cargo.toml
 COPY backend/vendor/ backend/vendor/
 
-RUN for crate in core blob pagerank insert crawler benchmark web; do \
+RUN for crate in core core/base core/meta core/analytics core/index core/query core/search blob pagerank insert crawler benchmark web; do \
     mkdir -p backend/crates/$crate/src && echo "pub fn stub() {}" > backend/crates/$crate/src/lib.rs; \
     done && \
     mkdir -p backend/crates/prieco_rs/src && echo "fn main() {}" > backend/crates/prieco_rs/src/main.rs

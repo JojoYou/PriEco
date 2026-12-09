@@ -1,0 +1,44 @@
+[package]
+name = "prieco_core_index"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+readme.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+prieco_core_base = { workspace = true }
+prieco_core_meta = { workspace = true }
+
+serde_json = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+tantivy = { workspace = true }
+rayon = { workspace = true }
+libc = { workspace = true }
+zstd = { workspace = true }
+tokio = { workspace = true }
+time = { workspace = true }
+memmap2 = { workspace = true }
+zip = { workspace = true }
+fjall = { workspace = true }
+charabia = { workspace = true }
+bytemuck = { workspace = true }
+
+[features]
+default = []
+cuda = ["dep:cudarc"]
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+cudarc = { workspace = true, optional = true, features = [
+    "cublas",
+    "nvrtc",
+    "cuda-version-from-build-system",
+] }

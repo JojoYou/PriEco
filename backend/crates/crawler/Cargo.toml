@@ -14,7 +14,9 @@ test = false
 doctest = false
 
 [dependencies]
-prieco_core = { workspace = true }
+prieco_core_base = { workspace = true }
+prieco_core_analytics = { workspace = true }
+prieco_core_query = { workspace = true }
 
 tokio = { workspace = true }
 serde = { workspace = true }

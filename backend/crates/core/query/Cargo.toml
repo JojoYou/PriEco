@@ -1,0 +1,42 @@
+[package]
+name = "prieco_core_query"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+readme.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+prieco_core_base = { workspace = true }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+ahash = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
+tokenizers = { workspace = true }
+tokio = { workspace = true }
+ndarray = { workspace = true }
+maxminddb = { workspace = true }
+symspell = { workspace = true }
+aho-corasick = { workspace = true }
+fst = { workspace = true }
+bincode-next = { workspace = true }
+rkyv = { workspace = true }
+
+[features]
+default = []
+cuda = ["ort/cuda"]
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+ort = { workspace = true, features = ["load-dynamic"] }
+
+[target.'cfg(not(target_arch = "x86_64"))'.dependencies]
+ort = { workspace = true, features = ["load-dynamic"] }

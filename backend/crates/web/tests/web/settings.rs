@@ -1,6 +1,6 @@
 //! Tests for src/modules/settings.rs (language/location auto detection, page context)
 //!
-//! Locations come from the GeoLite2 database built into prieco_mini_crawler, so expected
+//! Locations come from the GeoLite2 database built into prieco_core, so expected
 //! countries are read from the same reader instead of being hard-coded per IP.
 
 use std::{collections::HashMap, net::IpAddr};

@@ -1,6 +1,6 @@
 //! # PriEco PageRank
 //!
-//! Computes PageRank from links found by the crawler. Reading scores is in [prieco_core::PageRank].
+//! Computes PageRank from links found by the crawler. Reading scores is in [prieco_core_index::PageRank].
 //!
 //! * [compute] - Runs everything.
 //! * [import] - Adds new links to the graph.
