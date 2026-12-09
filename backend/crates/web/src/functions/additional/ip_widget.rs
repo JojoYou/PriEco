@@ -17,7 +17,7 @@ use std::net::IpAddr;
 
 use maxminddb::geoip2::Country;
 use prieco_core::COUNTRY_TO_LANG;
-use prieco_mini_crawler::meta::GEOIP_READER;
+use prieco_core::GEOIP_READER;
 use serde_json::{Value, json};
 
 /// Queries that show the widget, lowercase.

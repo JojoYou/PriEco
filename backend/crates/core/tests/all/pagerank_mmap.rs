@@ -1,10 +1,9 @@
-//! Tests for the mmapped PageRank reader (prieco_pagerank::PageRank)
+//! Tests for the mmapped PageRank reader (prieco_core::PageRank)
 
 use std::fs;
 
-use crate::pagerank::TmpDir;
-use prieco_core::{normalize_url, url_to_id};
-use prieco_pagerank::PageRank;
+use crate::common::TmpDir;
+use prieco_core::{PageRank, normalize_url, url_to_id};
 
 fn write_id_map(path: &str, pairs: &[(u64, u64)]) {
     let mut bytes = Vec::with_capacity(pairs.len() * 16);
@@ -37,7 +36,7 @@ fn build(tmp: &TmpDir, urls: &[&str], scores: &[f32]) -> PageRank {
 
 #[test]
 fn open_missing_id_map_is_error() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr1");
     let sc = tmp.join_str("scores.bin");
     write_scores(&sc, &[1.0]);
     assert!(PageRank::open(&tmp.join_str("missing.bin"), &sc).is_err());
@@ -45,7 +44,7 @@ fn open_missing_id_map_is_error() {
 
 #[test]
 fn open_missing_scores_is_error() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr2");
     let id = tmp.join_str("id_map.bin");
     write_id_map(&id, &[(1, 0)]);
     assert!(PageRank::open(&id, &tmp.join_str("missing.bin")).is_err());
@@ -53,7 +52,7 @@ fn open_missing_scores_is_error() {
 
 #[test]
 fn pairs_exposes_whole_map() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr3");
     let id = tmp.join_str("id_map.bin");
     let sc = tmp.join_str("scores.bin");
     write_id_map(&id, &[(1, 10), (5, 11), (9, 12)]);
@@ -64,7 +63,7 @@ fn pairs_exposes_whole_map() {
 
 #[test]
 fn lookup_finds_existing_hashes() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr4");
     let id = tmp.join_str("id_map.bin");
     let sc = tmp.join_str("scores.bin");
     write_id_map(&id, &[(1, 10), (5, 11), (9, 12), (u64::MAX, 13)]);
@@ -78,7 +77,7 @@ fn lookup_finds_existing_hashes() {
 
 #[test]
 fn lookup_missing_hashes_is_none() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr5");
     let id = tmp.join_str("id_map.bin");
     let sc = tmp.join_str("scores.bin");
     write_id_map(&id, &[(10, 0), (20, 1)]);
@@ -91,7 +90,7 @@ fn lookup_missing_hashes_is_none() {
 
 #[test]
 fn trailing_partial_record_is_ignored() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr6");
     let id = tmp.join_str("id_map.bin");
     let sc = tmp.join_str("scores.bin");
     let mut bytes = Vec::new();
@@ -107,7 +106,7 @@ fn trailing_partial_record_is_ignored() {
 
 #[test]
 fn get_score_returns_score_of_url() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr7");
     let pr = build(
         &tmp,
         &["https://a.com", "https://b.com/x", "https://c.org"],
@@ -120,7 +119,7 @@ fn get_score_returns_score_of_url() {
 
 #[test]
 fn get_score_unknown_url_is_zero() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr8");
     let pr = build(&tmp, &["https://a.com"], &[0.9]);
     assert_eq!(pr.get_score("https://unknown.example"), 0.0);
     assert_eq!(pr.get_score(""), 0.0);
@@ -128,7 +127,7 @@ fn get_score_unknown_url_is_zero() {
 
 #[test]
 fn get_score_normalizes_and_trims_url() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr9");
     let pr = build(&tmp, &["https://a.com/page"], &[0.75]);
     for variant in [
         "https://a.com/page",
@@ -145,21 +144,21 @@ fn get_score_normalizes_and_trims_url() {
 
 #[test]
 fn get_score_path_is_case_sensitive() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr10");
     let pr = build(&tmp, &["https://a.com/page"], &[0.75]);
     assert_eq!(pr.get_score("https://a.com/PAGE"), 0.0);
 }
 
 #[test]
 fn get_score_scheme_matters() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr11");
     let pr = build(&tmp, &["https://a.com"], &[0.75]);
     assert_eq!(pr.get_score("http://a.com"), 0.0);
 }
 
 #[test]
 fn get_score_bare_domain_maps_to_http() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr12");
     let pr = build(&tmp, &["http://a.com"], &[0.6]);
     assert_eq!(pr.get_score("a.com"), 0.6);
 }
@@ -172,7 +171,7 @@ fn pagerank_is_send_and_sync() {
 
 #[test]
 fn pagerank_can_be_read_from_many_threads() {
-    let tmp = TmpDir::new();
+    let tmp = TmpDir::new("pr13");
     let urls: Vec<String> = (0..500).map(|i| format!("https://site{}.com", i)).collect();
     let refs: Vec<&str> = urls.iter().map(|s| s.as_str()).collect();
     let scores: Vec<f32> = (0..500).map(|i| i as f32 / 500.0).collect();

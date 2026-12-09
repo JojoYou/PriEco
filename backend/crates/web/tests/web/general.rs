@@ -8,9 +8,8 @@ use rocket::{
 };
 
 use crate::support::{client, closed_port, http, init, serve};
-use crate::web::functions::general::{
-    call_api_future_json, get_domain, hash_node, is_valid_url, set_cookie,
-};
+use crate::web::functions::general::{call_api_future_json, hash_node, is_valid_url, set_cookie};
+use prieco_core::get_domain;
 
 /* ───────────────────────────── is_valid_url ───────────────────────────── */
 

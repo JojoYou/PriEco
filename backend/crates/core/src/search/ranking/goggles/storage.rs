@@ -1,6 +1,6 @@
 //! # Goggle Storage
 //!
-//! Goggles in [goggles keyspace][prieco_core::PriecoMetaStorage::goggles_ks], key is goggle id.
+//! Goggles in [goggles keyspace][crate::PriecoMetaStorage::goggles_ks], key is goggle id.
 //! Public list is cached until a goggle changes.
 //!
 //! ## Metadata
@@ -14,9 +14,9 @@
 //!
 //! - [ ] None
 
+use crate::PRIECO_META;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
-use prieco_core::PRIECO_META;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},

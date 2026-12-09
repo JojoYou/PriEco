@@ -4,7 +4,7 @@
 //! Quality factors multiply the score of a result, all together by at most [QUALITY_BOUND].
 //! For reranked results [run_logits] adds their logarithm to the reranker logit instead.
 //! Goggles aren't bounded. Language and navigational queries are hard rules in
-//! [run_json][crate::functions::search_db::run_json].
+//! [run_json][crate::search::search_db::run_json].
 //!
 //! ## Factors
 //!
@@ -36,10 +36,10 @@ use std::path::Path;
 use std::sync::RwLock;
 use std::{fs, sync::Arc};
 
-use prieco_core::{QueryIntent, WEIGHTS_JSON, WEIGHTS_READY, WebDocument, url_to_domain_id};
+use crate::{QueryIntent, WEIGHTS_JSON, WEIGHTS_READY, WebDocument, url_to_domain_id};
 
-use crate::functions::ranking::goggles::GoggleRules;
-use crate::functions::search_db::path_matches;
+use crate::search::ranking::goggles::GoggleRules;
+use crate::search::search_db::path_matches;
 
 /// Multipliers of ranking factors. Over 1 raises, under 1 lowers.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]

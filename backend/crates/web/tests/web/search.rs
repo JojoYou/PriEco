@@ -12,9 +12,9 @@ use crate::support::{client, doc, init};
 use crate::web::functions::{
     additional::discover::discover_and_ping_domains,
     remote_api::{news, yadore},
-    search_db::{QUERY_CACHE, path_matches},
     search_endpoint::{UserQtPrefs, get_user_qt_prefs},
 };
+use prieco_core::search::search_db::{QUERY_CACHE, path_matches};
 
 /* ───────────────────────────── path_matches ───────────────────────────── */
 

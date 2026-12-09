@@ -22,9 +22,9 @@
 //!
 //! - [ ] None
 
+use crate::{EntityType, LOCAL_NO_EXPAND, QueryIntent, TaggedEntity, get_store};
 use ahash::AHashSet;
 use once_cell::sync::Lazy;
-use prieco_core::{EntityType, LOCAL_NO_EXPAND, QueryIntent, TaggedEntity, get_store};
 
 /// English stop words, removed from query.
 static STOPWORDS: Lazy<AHashSet<&'static str>> = Lazy::new(|| {

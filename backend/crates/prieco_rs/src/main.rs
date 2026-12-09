@@ -5,7 +5,7 @@
 //! ## Architecture
 //!
 //! 1. [**Config**:][prieco_core::set_up] Loads config or asks set up questions.
-//! 2. **Decentralization:** Starts Iroh endpoint and gossip, see [prieco_web::functions::decentralized].
+//! 2. **Decentralization:** Starts Iroh endpoint and gossip, see [prieco_core::search::decentralized].
 //! 3. [**Threads**:][thread_manager] Background services, each one can be turned off in config.
 //!     * Blob import every minute.
 //!     * Inserter every minute.
@@ -76,10 +76,15 @@ use tokenizers::{PaddingDirection, PaddingParams, PaddingStrategy, Tokenizer};
 /*
   Import own libraries
 */
+use prieco_benchmark as benchmark;
 use prieco_blob as blob;
 use prieco_core::{
     ANALYTICS, EMBED_MODEL, EmbeddingService, PRIECO_BLOBS, PRIECO_CONFIG, PRIECO_META, STOP_FILE,
     TANTIVY_WRITER, VECTOR_EMBEDDING_TOKENIZER, colors, icons,
+    search::decentralized::{
+        IROH_ENDPOINT, PROFILE_CACHE, SearchProtocol, Ticket, build_node_profile, get_iroh_secret,
+        gossip_sync,
+    },
 };
 use prieco_insert::{
     db_insert,
@@ -90,14 +95,7 @@ use prieco_insert::{
 use prieco_mini_crawler::mini_crawler;
 use prieco_pagerank as pagerank;
 use prieco_web::{
-    functions::{
-        api::manage::{flush, flush_loop},
-        benchmark,
-        decentralized::{
-            IROH_ENDPOINT, PROFILE_CACHE, SearchProtocol, Ticket, build_node_profile,
-            get_iroh_secret, gossip_sync,
-        },
-    },
+    functions::api::manage::{flush, flush_loop},
     server,
 };
 

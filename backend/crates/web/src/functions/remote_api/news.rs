@@ -36,8 +36,8 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 /*
   Import own libraries
 */
-use crate::functions::general::{favicon_url, get_domain};
 use prieco_core::CLIENT;
+use prieco_core::{favicon_url, get_domain};
 
 /*
   Constants

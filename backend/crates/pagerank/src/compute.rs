@@ -45,8 +45,9 @@ use zstd::{Decoder, Encoder};
   Import own libraries
 */
 use crate::import::{hashing, merge, translate};
-use crate::{PAGERANK, PageRank};
-use prieco_core::{FINAL_SCORES, ID_MAP_FILE, colors, icons, read_file, write_file};
+use prieco_core::{
+    FINAL_SCORES, ID_MAP_FILE, PAGERANK, PageRank, colors, icons, read_file, write_file,
+};
 
 /*
   Constants

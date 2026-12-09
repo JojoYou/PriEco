@@ -40,6 +40,10 @@ use std::{
 /*
   Import external libraries
 */
+use crate::{
+    ANALYTICS, IROH_SECRET_FILE, PRIECO_CONFIG, PRIECO_INDEX, Stage, TANTIVY_INDEX, TANTIVY_READER,
+    WebDocument, file_exists, url_to_id, write_file,
+};
 use data_encoding::BASE32_NOPAD;
 use iroh::{
     Endpoint, EndpointAddr, PublicKey, SecretKey,
@@ -50,10 +54,6 @@ use iroh_gossip::{Gossip, TopicId, api::Event};
 use n0_future::StreamExt;
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
-use prieco_core::{
-    ANALYTICS, IROH_SECRET_FILE, PRIECO_CONFIG, PRIECO_INDEX, Stage, TANTIVY_INDEX, TANTIVY_READER,
-    WebDocument, file_exists, url_to_id, write_file,
-};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use tokio::time::interval;
@@ -61,7 +61,7 @@ use tokio::time::interval;
 /*
   Import own libraries
 */
-use crate::functions::{
+use crate::search::{
     ranking::{self, rrf::RRFParams},
     search_db::run_core_search,
 };

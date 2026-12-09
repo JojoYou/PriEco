@@ -1,6 +1,6 @@
 //! # Server
 //!
-//! Rocket web server: [GlobalHeaders], routes, '/static' assets, '/docs' MkDocs and API docs.
+//! Rocket web server: [GlobalHeaders], [UserAgent], routes, '/static' assets, '/docs' MkDocs and API docs.
 //!
 //! ## Metadata
 //!
@@ -17,6 +17,7 @@ use rocket::{
     fairing::{Fairing, Info, Kind},
     fs::{FileServer, Options},
     http::Header,
+    request::{FromRequest, Outcome},
     routes,
 };
 use rocket_dyn_templates::Template;
@@ -37,6 +38,18 @@ use crate::{
 use prieco_core::{
     COUNTRY_TO_LANG, DOCS_DIR, EmbeddingService, PRIECO_CONFIG, STATIC_DIR, TEMPLATES_DIR,
 };
+
+/// Request guard with the User-Agent header, 'unknown' when missing.
+pub struct UserAgent<'r>(pub &'r str);
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for UserAgent<'r> {
+    type Error = ();
+    async fn from_request(req: &'r Request<'_>) -> Outcome<Self, ()> {
+        Outcome::Success(UserAgent(
+            req.headers().get_one("User-Agent").unwrap_or("unknown"),
+        ))
+    }
+}
 
 /*
   Set PriEco web server headers

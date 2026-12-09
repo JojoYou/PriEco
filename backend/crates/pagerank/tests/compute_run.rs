@@ -9,8 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use prieco_core::{FINAL_SCORES, ID_MAP_FILE};
-use prieco_pagerank::PAGERANK;
+use prieco_core::{FINAL_SCORES, ID_MAP_FILE, PAGERANK};
 use prieco_pagerank::compute::{
     CONNECTIONS_DIR, CSR_EDGES, CSR_OFFSETS, DIRS, EDGES_SORTED, IMPORT_ONLY_FILE, IdMap,
     OUT_DEGREE, SCORES_A, TOTAL_NODES,

@@ -4,7 +4,8 @@
 //!
 //! * **Files:** [file_exists], [read_file], [write_file], [get_dir_size].
 //! * **Locks:** [acquire_file_lock], [release_file_lock] for writes from more threads.
-//! * **URLs:** [url_to_id], [url_to_domain_id], [normalize_url], [local_redirect].
+//! * **URLs:** [url_to_id], [url_to_domain_id], [normalize_url], [local_redirect], [get_domain],
+//!   [favicon_url].
 //!
 //! ## Metadata
 //!
@@ -247,4 +248,48 @@ pub fn local_redirect(target: &str) -> String {
     } else {
         "/".to_string()
     }
+}
+
+/// Gets domain from URL.
+///
+/// # Arguments
+///
+/// * `url` - URL.
+/// * `remove_www` - Strip 'www.'.
+///
+/// # Returns
+///
+/// Domain or empty string, error is printed.
+pub fn get_domain(url: &str, remove_www: bool) -> String {
+    if url.is_empty() {
+        return String::new();
+    }
+    let parsed_url = Url::parse(url);
+    match parsed_url {
+        Ok(parsed) => {
+            if let Some(domain) = parsed.domain() {
+                if remove_www && domain.starts_with("www.") {
+                    return domain[4..].to_string();
+                }
+                return domain.to_string();
+            }
+            println!("URL has no domain part: {}", url);
+        }
+        Err(err) => {
+            println!("Failed to parse URL {}: {}", url, err);
+        }
+    }
+    String::new()
+}
+
+/// Proxied DuckDuckGo favicon of URL's domain. Empty string without domain.
+pub fn favicon_url(url: &str) -> String {
+    let domain = get_domain(url, false);
+    if domain.is_empty() {
+        return String::new();
+    }
+    format!(
+        "/proxy?u={}",
+        urlencoding::encode(&format!("https://icons.duckduckgo.com/ip3/{}.ico", domain))
+    )
 }

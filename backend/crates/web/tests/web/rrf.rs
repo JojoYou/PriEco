@@ -1,9 +1,9 @@
-//! Tests for src/functions/ranking/rrf.rs (reciprocal rank fusion)
+//! Tests for crates/core/src/search/ranking/rrf.rs (reciprocal rank fusion)
 
 use prieco_core::{QueryIntent, WebDocument};
 
 use crate::support::{doc, init};
-use crate::web::functions::ranking::rrf::{self, RRFParams};
+use prieco_core::search::ranking::rrf::{self, RRFParams};
 
 const K: f32 = 60.0;
 /// Fixed vector weight, tuned offline on MS MARCO dev.

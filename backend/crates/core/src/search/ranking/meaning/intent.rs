@@ -13,7 +13,7 @@
 //!
 //! - [ ] None
 
-use prieco_core::{MATCHERS, QueryIntent};
+use crate::{MATCHERS, QueryIntent};
 
 /// Classifies query intent.
 ///

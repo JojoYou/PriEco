@@ -32,13 +32,12 @@ use std::{
 /*
   Import external libraries
 */
+use crate::ingest::ingest_peer_documents;
 use iroh::{EndpointAddr, PublicKey};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
-use prieco_insert::db_insert::ingest_peer_documents;
 use rayon::{current_num_threads, iter::ParallelIterator, slice::ParallelSlice};
 use regex::Regex;
-use rocket::{State, serde::json::Json};
 use serde_json::Value as Json_Value;
 use tantivy::{
     Term,
@@ -53,17 +52,17 @@ use zstd::bulk::Decompressor;
 /*
   Import own libraries
 */
-use crate::functions::{
+use crate::search::{
     decentralized::{FedQuery, IROH_ENDPOINT, PROFILE_CACHE},
-    general::{favicon_url, get_domain},
     ranking::{self, goggles::GoggleRules, rrf::RRFParams},
 };
-use prieco_core::{
-    ANALYTICS, EmbeddingService, META_DECODER, PRIECO_INDEX, PriecoIndex, QueryIntent, RERANKER,
-    SearchResult, Stage, VECTOR_CENTROPOIDS, WebDocument, colors, url_to_domain_id, url_to_id,
+use crate::{
+    ANALYTICS, EmbeddingService, META_DECODER, PAGERANK, PRIECO_INDEX, PriecoIndex, QueryIntent,
+    RERANKER, SearchResult, Stage, VECTOR_CENTROPOIDS, WebDocument, colors, url_to_domain_id,
+    url_to_id,
     work::{self, Work},
 };
-use prieco_pagerank::PAGERANK;
+use crate::{favicon_url, get_domain};
 
 /*
   Constants
@@ -103,7 +102,7 @@ pub struct SearchDBParams<'r> {
     /// Prefered location.
     pub loc: &'r str,
     /// Query embedder.
-    pub embedding_service: &'r State<EmbeddingService>,
+    pub embedding_service: &'r EmbeddingService,
     /// Filters.
     pub goggles: Vec<Arc<GoggleRules>>,
     /// Is user using mobile.
@@ -153,7 +152,7 @@ pub async fn run(params: SearchDBParams<'_>) {
     .await;
 
     // Create final results
-    if let Some(arr) = Json(Json_Value::from(local_results)).as_array() {
+    if let Some(arr) = Json_Value::from(local_results).as_array() {
         for item in arr {
             let url = item
                 .get("url")
@@ -725,7 +724,7 @@ pub async fn run_json(
 }
 /// # Runs all index searches at the same time
 ///
-/// Used by [run_json] and by [peers][crate::functions::decentralized::SearchProtocol].
+/// Used by [run_json] and by [peers][crate::search::decentralized::SearchProtocol].
 ///
 /// # Arguments
 ///

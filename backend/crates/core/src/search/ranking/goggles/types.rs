@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 /// Stored goggle, JSON in goggles keyspace.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct Goggle {
-    /// [url_to_id][prieco_core::url_to_id] of source URL.
+    /// [url_to_id][crate::url_to_id] of source URL.
     pub id: u64,
 
     /// '! name:'
@@ -42,7 +42,7 @@ pub struct Goggle {
     pub content_hash: u64,
 }
 
-/// Ranking rules of one goggle. Domains are [domain ids][prieco_core::url_to_domain_id].
+/// Ranking rules of one goggle. Domains are [domain ids][crate::url_to_domain_id].
 ///
 /// Boost value is capped at 3, boost multiplies score by 1 + 0.15 × value, downrank divides it by 1 + value.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]

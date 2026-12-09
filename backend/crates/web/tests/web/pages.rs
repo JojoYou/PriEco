@@ -9,11 +9,11 @@ use rocket::{
 };
 
 use crate::support::client;
-use crate::web::functions::ranking::goggles::{domain_str_to_id, parse_goggle};
 use crate::web::routes::pages::{
     self, ClientIp, apply_goggles, country_info, export_quick_tune, goggles_tint, handle_shortcuts,
     index_head, set_preferences, settings_update, update_qt,
 };
+use prieco_core::search::ranking::goggles::{domain_str_to_id, parse_goggle};
 
 fn location(r: &LocalResponse<'_>) -> String {
     r.headers()

@@ -201,3 +201,12 @@ fn language_codes_used_as_country_codes_map_to_wrong_countries() {
         "\"sl\" is Sierra Leone (English), not Slovenia"
     );
 }
+
+#[test]
+fn geoip_database_is_embedded_and_parses() {
+    assert!(!prieco_core::GEOIP_DB.is_empty());
+    let r = &*prieco_core::GEOIP_READER;
+    let ip: std::net::IpAddr = "8.8.8.8".parse().unwrap();
+    let c: maxminddb::geoip2::Country = r.lookup(ip).unwrap().decode().unwrap().unwrap();
+    assert_eq!(c.country.iso_code, Some("US"));
+}

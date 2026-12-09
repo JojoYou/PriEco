@@ -34,8 +34,6 @@ use once_cell::sync::Lazy;
 use parking_lot::{Condvar, Mutex};
 use primp::redirect::Policy;
 use primp::{Client as PIMP_CLIENT, Impersonate, ImpersonateOS};
-use rocket::Request;
-use rocket::request::{FromRequest, Outcome};
 use serde::{Deserialize, Serialize};
 
 /*
@@ -50,18 +48,6 @@ pub static FILE_LOCKS: Lazy<Arc<FileLocks>> = Lazy::new(|| {
         condvar: Condvar::new(),
     })
 });
-
-/// Request guard with the User-Agent header, 'unknown' when missing.
-pub struct UserAgent<'r>(pub &'r str);
-#[rocket::async_trait]
-impl<'r> FromRequest<'r> for UserAgent<'r> {
-    type Error = ();
-    async fn from_request(req: &'r Request<'_>) -> Outcome<Self, ()> {
-        Outcome::Success(UserAgent(
-            req.headers().get_one("User-Agent").unwrap_or("unknown"),
-        ))
-    }
-}
 
 /*
 PriEco config

@@ -38,7 +38,7 @@ use std::{
 /*
   Import external libraries
 */
-use prieco_blob::decode::decode_blob_to_html_rendered;
+use prieco_core::decode::decode_blob_to_html_rendered;
 use rocket::{
     Request, Response, State,
     form::{Form, FromForm},
@@ -68,17 +68,19 @@ use urlencoding::{decode, encode};
 use crate::{
     functions::{
         additional::ip_widget::get_ip_widget,
-        decentralized::PROFILE_CACHE,
-        general::{get_domain, set_cookie},
-        ranking::goggles::{fetch_and_store, get_goggle_ids, load_goggles, refresh_stale_goggles},
+        general::{get_goggle_ids, set_cookie},
         search_endpoint::{self, EndParams, UserQtPrefs, get_user_qt_prefs},
     },
     modules::settings,
+    server::UserAgent,
 };
 use prieco_core::{
     ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, CSS_VERSION, EmbeddingService, JS_VERSION,
-    LatencySummary, PRIECO_BLOBS, Stage, TANTIVY_INDEX, globals::UserAgent, lat_bucket_ms,
-    local_redirect,
+    LatencySummary, PRIECO_BLOBS, Stage, TANTIVY_INDEX, get_domain, lat_bucket_ms, local_redirect,
+    search::{
+        decentralized::PROFILE_CACHE,
+        ranking::goggles::{fetch_and_store, load_goggles, refresh_stale_goggles},
+    },
 };
 
 /// User IP, used for location and language auto detection.

@@ -41,6 +41,12 @@ use crate::{STATIC_DIR, colors, read_file};
 /*
   Country
 */
+/// GeoLite2 Country database, built in.
+pub static GEOIP_DB: &[u8] = include_bytes!("../../../data/GeoLite2-Country.mmdb");
+/// Reader of [GEOIP_DB].
+pub static GEOIP_READER: Lazy<maxminddb::Reader<&'static [u8]>> =
+    Lazy::new(|| maxminddb::Reader::from_source(GEOIP_DB).expect("Failed to load GeoIP DB"));
+
 /// Country code → main language code. Default language for a location.
 pub static COUNTRY_TO_LANG: Lazy<Arc<AHashMap<&'static str, &'static str>>> = Lazy::new(|| {
     let mut map = AHashMap::with_capacity(200);

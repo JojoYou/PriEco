@@ -24,12 +24,12 @@ use prieco_pagerank::{
 // ── RAII cleanup guard ────────────────────────────────────────────────────────
 // Deletes the temp directory when dropped, even if the test panics.
 
-pub(crate) struct TmpDir(String);
+struct TmpDir(String);
 
 static COUNTER: AtomicU32 = AtomicU32::new(1);
 
 impl TmpDir {
-    pub(crate) fn new() -> Self {
+    fn new() -> Self {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         // Put temp dirs inside target/ so they don't pollute the project root
         // and are ignored by version control.
@@ -40,10 +40,6 @@ impl TmpDir {
 
     fn path(&self) -> &str {
         &self.0
-    }
-
-    pub(crate) fn join_str(&self, name: &str) -> String {
-        format!("{}/{}", self.0, name)
     }
 
     // Create a subdirectory and return its path.

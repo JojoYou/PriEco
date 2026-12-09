@@ -1,4 +1,4 @@
-//! Tests for src/functions/ranking/goggles/* (parse, storage, resolve, fetch safety)
+//! Tests for crates/core/src/search/ranking/goggles/* (parse, storage, resolve, fetch safety)
 
 use std::sync::Arc;
 
@@ -10,9 +10,10 @@ use rocket::{
 };
 
 use crate::support::{client, http, init, serve, serve_on, unique_u64};
-use crate::web::functions::ranking::goggles::{
-    Goggle, GoggleRules, delete, domain_str_to_id, fetch_and_store, get, get_goggle_ids, list_all,
-    list_public, load_goggles, parse_goggle, put, touch_fetched_at,
+use crate::web::functions::general::get_goggle_ids;
+use prieco_core::search::ranking::goggles::{
+    Goggle, GoggleRules, delete, domain_str_to_id, fetch_and_store, get, list_all, list_public,
+    load_goggles, parse_goggle, put, touch_fetched_at,
 };
 
 /* ───────────────────────────── domain_str_to_id ───────────────────────────── */

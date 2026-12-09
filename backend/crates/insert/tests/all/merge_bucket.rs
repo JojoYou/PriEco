@@ -1,4 +1,4 @@
-//! Tests for vector bucket merging in crates/insert/src/db_insert.rs
+//! Tests for vector bucket merging in crates/core/src/ingest.rs
 //!
 //! Runs inside a temp sandbox: PRIECO_CONFIG.vector_path points to a throw away dir.
 //! Each test uses its own bucket ids.
@@ -11,8 +11,8 @@ use std::{
 };
 
 use crate::common::sandbox;
+use prieco_core::ingest::{MAX_VECTORS_IN_RAM, merge_bucket, vector_process};
 use prieco_core::{ID_SIZE, PRIECO_CONFIG, RECORD_SIZE, VECTOR_DIM};
-use prieco_insert::db_insert::{MAX_VECTORS_IN_RAM, merge_bucket, vector_process};
 
 fn record(id: u64, fill: f32) -> Vec<u8> {
     let mut r = Vec::with_capacity(RECORD_SIZE);

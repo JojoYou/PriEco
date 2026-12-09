@@ -53,12 +53,16 @@ use urlencoding::decode;
 */
 use crate::functions::{
     additional::spell_check::spell_check_query,
-    general::get_domain,
-    ranking::goggles::GoggleRules,
     remote_api::{currency::get_fx_widget, img, news, video},
-    search_db::{self, SearchDBParams},
 };
-use prieco_core::{EmbeddingService, QueryIntent, SearchResult, Sitelink, url_to_domain_id};
+use prieco_core::{
+    EmbeddingService, QueryIntent, SearchResult, Sitelink, get_domain,
+    search::{
+        ranking::goggles::GoggleRules,
+        search_db::{self, SearchDBParams},
+    },
+    url_to_domain_id,
+};
 
 /// Input of [run].
 pub struct EndParams<'r> {

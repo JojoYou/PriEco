@@ -22,7 +22,7 @@
 
 use prieco_core::{CLIENT, PRIECO_META, WebDocument, url_to_id};
 
-use crate::functions::general::favicon_url;
+use prieco_core::favicon_url;
 
 /// Pings domains made from query.
 ///

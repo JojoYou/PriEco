@@ -1,6 +1,6 @@
 //! # Benchmark
 //!
-//! Runs the offline benchmarks of [prieco_benchmark] through the normal search pipeline.
+//! Runs the offline benchmarks of this crate through the normal search pipeline.
 //! Started by `make benchmark`, which sends SIGUSR1 to the running PriEco.
 //!
 //! ## Architecture
@@ -38,8 +38,8 @@ use std::{
 /*
   Import own libraries
 */
-use crate::functions::search_db::{self, StageTrace};
-use prieco_benchmark::{constants::MSMARCO_DIR, msmarco};
+use crate::{constants::MSMARCO_DIR, msmarco};
+use prieco_core::search::search_db::{self, StageTrace};
 use prieco_core::{
     EmbeddingService, colors, icons,
     work::{WORK_KINDS, Work},

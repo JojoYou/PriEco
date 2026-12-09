@@ -7,6 +7,7 @@
 //! * [beir] - BEIR, 13 datasets.
 //! * [eval] - Run files against qrels.
 //! * [download] - Dataset download.
+//! * [runner] - Runs benchmarks through the search pipeline, started by `prieco_rs`.
 //! * [constants] - Paths.
 
 pub mod beir;
@@ -15,6 +16,9 @@ pub mod dataset;
 pub mod download;
 pub mod eval;
 pub mod msmarco;
+pub mod runner;
+
+pub use runner::run;
 
 use dataset::Dataset;
 

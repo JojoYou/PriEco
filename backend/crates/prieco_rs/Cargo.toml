@@ -21,6 +21,7 @@ prieco_blob = { workspace = true }
 prieco_insert = { workspace = true }
 prieco_pagerank = { workspace = true }
 prieco_mini_crawler = { workspace = true }
+prieco_benchmark = { workspace = true }
 
 tikv-jemallocator = { workspace = true }
 tokio = { workspace = true }
@@ -40,6 +41,8 @@ libc = { workspace = true }
 [features]
 default = []
 cuda = [
-    "prieco_web/cuda",
+    "prieco_core/cuda",
+    "prieco_insert/cuda",
+    "prieco_pagerank/cuda",
     "ort/cuda",
 ] # Compile:  RUSTFLAGS='-C target-cpu=native' cargo build --release --features cuda

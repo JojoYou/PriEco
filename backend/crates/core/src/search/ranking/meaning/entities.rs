@@ -17,7 +17,7 @@
 //!
 //! - [ ] None
 
-use prieco_core::{EntityType, QU_PIPELINE, QueryIntent, TaggedEntity};
+use crate::{EntityType, QU_PIPELINE, QueryIntent, TaggedEntity};
 
 /// Finds entities and coordinates.
 ///

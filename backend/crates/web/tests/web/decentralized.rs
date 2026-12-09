@@ -1,4 +1,4 @@
-//! Tests for src/functions/decentralized.rs (offline parts: bloom filter, tickets,
+//! Tests for crates/core/src/search/decentralized.rs (offline parts: bloom filter, tickets,
 //! secrets, node profile, wire structs)
 
 use std::{collections::HashSet, fs, str::FromStr};
@@ -8,7 +8,7 @@ use iroh_gossip::TopicId;
 use prieco_core::{PRIECO_CONFIG, url_to_id};
 
 use crate::support::init;
-use crate::web::functions::decentralized::{
+use prieco_core::search::decentralized::{
     FedQuery, KeywordBloom, NodeProfile, Ticket, build_node_profile, get_iroh_secret,
 };
 

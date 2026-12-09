@@ -42,38 +42,6 @@ pub fn is_valid_url(input: &str) -> bool {
     }
 }
 
-/// Gets domain from URL.
-///
-/// # Arguments
-///
-/// * `url` - URL.
-/// * `remove_www` - Strip 'www.'.
-///
-/// # Returns
-///
-/// Domain or empty string, error is printed.
-pub fn get_domain(url: &str, remove_www: bool) -> String {
-    if url.is_empty() {
-        return String::new();
-    }
-    let parsed_url = Url::parse(url);
-    match parsed_url {
-        Ok(parsed) => {
-            if let Some(domain) = parsed.domain() {
-                if remove_www && domain.starts_with("www.") {
-                    return domain[4..].to_string();
-                }
-                return domain.to_string();
-            }
-            println!("URL has no domain part: {}", url);
-        }
-        Err(err) => {
-            println!("Failed to parse URL {}: {}", url, err);
-        }
-    }
-    String::new()
-}
-
 /// Simple call to create a browser cookie. SameSite Lax, path '/'.
 ///
 /// # Arguments
@@ -112,6 +80,19 @@ pub fn set_cookie(
     cookie_jar.add(cookie);
 }
 
+/// Active goggle ids from `param`, otherwise from 'active_goggles' cookie.
+///
+/// Comma separated, invalid ids are skipped.
+pub fn get_goggle_ids(param: Option<&str>, cookie_jar: Option<&CookieJar<'_>>) -> Vec<u64> {
+    let raw = param.map(str::to_string).or_else(|| {
+        cookie_jar
+            .and_then(|jar| jar.get("active_goggles"))
+            .map(|c| c.value().to_string())
+    });
+    raw.map(|s| s.split(',').filter_map(|p| p.trim().parse().ok()).collect())
+        .unwrap_or_default()
+}
+
 /// Hashes text to a number, xxHash64.
 pub fn hash_node(node: &str) -> u64 {
     let mut hasher = XxHash64::default();
@@ -143,16 +124,4 @@ pub async fn call_api_future_json(req: reqwest::RequestBuilder) -> Option<Value>
             None
         }
     }
-}
-
-/// Proxied DuckDuckGo favicon of URL's domain. Empty string without domain.
-pub fn favicon_url(url: &str) -> String {
-    let domain = get_domain(url, false);
-    if domain.is_empty() {
-        return String::new();
-    }
-    format!(
-        "/proxy?u={}",
-        urlencoding::encode(&format!("https://icons.duckduckgo.com/ip3/{}.ico", domain))
-    )
 }

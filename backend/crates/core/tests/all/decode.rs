@@ -1,10 +1,10 @@
-//! Tests for crates/blob/src/decode.rs
+//! Tests for crates/core/src/decode.rs
 //!
 //! Blob format:   [flag: 1 = zstd, anything else = raw] [payload]
 //! Payload:       repeated { [tag byte] { [len][token bytes] }* [FF FF FF FF] }
 //! Tokens of 1..=3 "plain" bytes are inline text, everything else is a dictionary id.
 
-use prieco_blob::decode::{
+use prieco_core::decode::{
     DecodeMode, ResolvedToken, decode_blob_to_html_rendered, decode_blob_to_text, search_word_by_id,
 };
 

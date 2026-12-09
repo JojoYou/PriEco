@@ -4,7 +4,7 @@
 //! DOMAIN_COUNTRY_CACHE, so these tests never touch the network.
 
 use prieco_mini_crawler::{
-    meta::{DOMAIN_COUNTRY_CACHE, GEOIP_DB, GEOIP_READER, extract_metadata},
+    meta::{DOMAIN_COUNTRY_CACHE, extract_metadata},
     mini_crawler::{HTMLResultData, WorkerBatchResponse},
     tag_data::extract_tag_data,
 };
@@ -463,15 +463,6 @@ fn location_uses_domain_cache_without_www() {
         "https://www.prieco-cache-test.example/x",
     );
     assert_eq!(m.location, "sk");
-}
-
-#[test]
-fn geoip_database_is_embedded_and_parses() {
-    assert!(!GEOIP_DB.is_empty());
-    let r = &*GEOIP_READER;
-    let ip: std::net::IpAddr = "8.8.8.8".parse().unwrap();
-    let c: maxminddb::geoip2::Country = r.lookup(ip).unwrap().decode().unwrap().unwrap();
-    assert_eq!(c.country.iso_code, Some("US"));
 }
 
 /* ───────────────────────────── NSFW ───────────────────────────── */

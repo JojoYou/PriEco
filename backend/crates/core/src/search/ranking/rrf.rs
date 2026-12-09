@@ -24,8 +24,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::functions::general::get_domain;
-use prieco_core::{QueryIntent, WebDocument};
+use crate::get_domain;
+use crate::{QueryIntent, WebDocument};
 
 /// Input of [run]. Every result list is sorted, best first.
 pub struct RRFParams<'r> {

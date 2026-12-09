@@ -13,7 +13,7 @@ DOCS_STAMP := $(SITE)/.built
 DOC_SRC := frontend/mkdocs.yml $(shell find frontend/docs backend/crates \
 	-name '*.md' -o -name '*.rs' -o -name '*.css' -o -name 'Cargo.toml')
 
-GEOIP := backend/crates/crawler/src/data/GeoLite2-Country.mmdb
+GEOIP := backend/data/GeoLite2-Country.mmdb
 GEOIP_MAX_DAYS := 30
 
 .PHONY: all help check check-release docs release run demo demo-reset benchmark restart logs clean clean-docs clean-full geoip-check geoip-update release-dev restart-dev

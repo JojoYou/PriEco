@@ -14,7 +14,7 @@
 //! - [ ] None
 
 use super::types::GoggleRules;
-use prieco_core::url_to_domain_id;
+use crate::url_to_domain_id;
 
 /// Domain id of a bare domain like 'example.com'.
 pub fn domain_str_to_id(domain: &str) -> u64 {

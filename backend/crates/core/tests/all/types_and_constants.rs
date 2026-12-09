@@ -8,10 +8,9 @@ use prieco_core::{
     EntityRegistry, EntityType, FINAL_SCORES, GeoCoords, ID_MAP_FILE, ID_SIZE, INDEX_UPDATES_FILE,
     INSERTER_IMPORT_DIR, IROH_SECRET_FILE, ImgResult, JS_VERSION, PriEcoConfig, QueryIntent,
     RECORD_SIZE, SEARCHED_K1, SEARCHED_K2, SKIP_MERGE_FILE, STATIC_DIR, STOP_FILE, SearchResult,
-    TANTIVY_HEAP_SIZE, TEMPLATES_DIR, TaggedEntity, UserAgent, VECTOR_DIM, WEIGHTS_JSON,
-    WEIGHTS_READY, WebDocument, WebScrollResult, ZSTD_DICT, colors, icons,
+    TANTIVY_HEAP_SIZE, TEMPLATES_DIR, TaggedEntity, VECTOR_DIM, WEIGHTS_JSON, WEIGHTS_READY,
+    WebDocument, WebScrollResult, ZSTD_DICT, colors, icons,
 };
-use rocket::{get, http::Header, local::blocking::Client, routes};
 use serde_json::{Value, json};
 
 /* ───────────────────────────── constants ───────────────────────────── */
@@ -560,42 +559,4 @@ fn entity_registry_rkyv_roundtrip_and_validation() {
 fn entity_registry_rkyv_rejects_garbage() {
     let garbage = vec![0xAAu8; 64];
     assert!(rkyv::access::<rkyv::Archived<EntityRegistry>, rkyv::rancor::Error>(&garbage).is_err());
-}
-
-/* ───────────────────────────── UserAgent request guard ───────────────────────────── */
-
-#[get("/ua")]
-fn ua_route(agent: UserAgent<'_>) -> String {
-    agent.0.to_string()
-}
-
-fn ua_client() -> Client {
-    Client::tracked(rocket::build().mount("/", routes![ua_route])).unwrap()
-}
-
-#[test]
-fn user_agent_guard_reads_header() {
-    let client = ua_client();
-    let res = client
-        .get("/ua")
-        .header(Header::new("User-Agent", "Mozilla/5.0 Test"))
-        .dispatch();
-    assert_eq!(res.into_string().unwrap(), "Mozilla/5.0 Test");
-}
-
-#[test]
-fn user_agent_guard_defaults_to_unknown() {
-    let client = ua_client();
-    let res = client.get("/ua").dispatch();
-    assert_eq!(res.into_string().unwrap(), "unknown");
-}
-
-#[test]
-fn user_agent_guard_keeps_empty_header_value() {
-    let client = ua_client();
-    let res = client
-        .get("/ua")
-        .header(Header::new("User-Agent", ""))
-        .dispatch();
-    assert_eq!(res.into_string().unwrap(), "");
 }

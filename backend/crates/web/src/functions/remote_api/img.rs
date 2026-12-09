@@ -33,8 +33,8 @@ use std::{
 };
 use twox_hash::XxHash64;
 
-use crate::functions::general::{favicon_url, get_domain};
 use prieco_core::{CLIENT, IMG_CACHE_DIR, ImgResult, colors, url_to_id};
+use prieco_core::{favicon_url, get_domain};
 
 /// Image results for query, from cache or API.
 ///

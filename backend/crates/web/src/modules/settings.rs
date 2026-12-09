@@ -29,7 +29,7 @@ use std::{
 };
 
 use maxminddb::geoip2::Country;
-use prieco_mini_crawler::meta::GEOIP_READER;
+use prieco_core::GEOIP_READER;
 /*
   Import external libraries
 */
@@ -40,8 +40,9 @@ use serde_json::json;
 /*
   Import own libraries
 */
-use crate::functions::{general::set_cookie, ranking::goggles::list_public};
+use crate::functions::general::set_cookie;
 use prieco_core::COUNTRY_TO_LANG;
+use prieco_core::search::ranking::goggles::list_public;
 
 /// Goggle in settings list.
 #[derive(Serialize)]

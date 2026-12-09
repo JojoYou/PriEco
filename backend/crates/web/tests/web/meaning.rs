@@ -1,9 +1,9 @@
-//! Tests for src/functions/ranking/meaning/{intent, entities, optimize, call}.rs
+//! Tests for crates/core/src/search/ranking/meaning/{intent, entities, optimize, call}.rs
 
 use prieco_core::{EntityType, QU_PIPELINE, QueryIntent, TaggedEntity};
 
 use crate::support::init;
-use crate::web::functions::ranking::meaning::{
+use prieco_core::search::ranking::meaning::{
     call::process_query, entities::scan_entities, intent::intent, optimize::synynyms_and_optimize,
 };
 

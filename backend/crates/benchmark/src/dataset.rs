@@ -57,11 +57,11 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
   Import own libraries
 */
 use crate::download;
+use prieco_core::ingest;
 use prieco_core::{
     EmbeddingService, PriecoIndex, TANTIVY_HEAP_SIZE, TANTIVY_WRITER_THREADS, VECTOR_DIM, colors,
     file_exists, icons, url_to_id,
 };
-use prieco_insert::db_insert;
 
 /*
   Constants
@@ -494,7 +494,7 @@ fn build_index(
     );
 
     // Fill index
-    db_insert::run_in(&dataset.import_dir(), index, &writer)?;
+    ingest::run_in(&dataset.import_dir(), index, &writer)?;
 
     // Mark as done
     write(dataset.indexed_file(), "")?;
@@ -546,7 +546,7 @@ fn merge_index(dataset: &Dataset, index: &PriecoIndex) -> Result<(), BoxError> {
         writer.set_merge_policy(Box::new(NoMergePolicy));
 
         let writer = Mutex::new(writer);
-        db_insert::merge_tantivy(index, &writer);
+        ingest::merge_tantivy(index, &writer);
         writer.into_inner().wait_merging_threads()?;
     }
 
@@ -565,7 +565,7 @@ fn merge_index(dataset: &Dataset, index: &PriecoIndex) -> Result<(), BoxError> {
     }
 
     for (done, bucket_id) in staging.iter().enumerate() {
-        db_insert::merge_bucket(*bucket_id, &index.vector_path)?;
+        ingest::merge_bucket(*bucket_id, &index.vector_path)?;
         if (done + 1).is_multiple_of(100) || done + 1 == staging.len() {
             println!(
                 "{}: Merged {}/{} buckets",

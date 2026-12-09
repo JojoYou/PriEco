@@ -6,7 +6,7 @@
 use std::{collections::HashMap, net::IpAddr};
 
 use maxminddb::geoip2::Country;
-use prieco_mini_crawler::meta::GEOIP_READER;
+use prieco_core::GEOIP_READER;
 
 use rocket::{
     get,
@@ -18,8 +18,8 @@ use rocket::{
 use serde_json::Value;
 
 use crate::support::{client, unique_u64};
-use crate::web::functions::ranking::goggles::{Goggle, put};
 use crate::web::modules::settings;
+use prieco_core::search::ranking::goggles::{Goggle, put};
 
 #[get("/probe?<ip>&<host>")]
 fn probe(

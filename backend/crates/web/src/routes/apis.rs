@@ -53,15 +53,15 @@ use url::Url;
 use crate::{
     functions::{
         api::manage::{API_BILLING_QUEUE, free, paid},
-        general::is_valid_url,
-        ranking::goggles::{get_goggle_ids, load_goggles},
-        search_db,
+        general::{get_goggle_ids, is_valid_url},
     },
     routes::pages::ClientIp,
+    server::UserAgent,
 };
 use prieco_core::{
     ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
-    STATIC_DIR, colors, globals::UserAgent, local_redirect,
+    STATIC_DIR, colors, local_redirect,
+    search::{ranking::goggles::load_goggles, search_db},
 };
 
 /// Where API credits can be bought.

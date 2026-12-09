@@ -1,6 +1,6 @@
-//! # PageRank Reader
+//! # PageRank
 //!
-//! Reads computed PageRank scores from memory mapped files.
+//! Reads PageRank scores computed by the pagerank crate, from memory mapped files.
 //!
 //! ## Metadata
 //!
@@ -24,7 +24,7 @@ use parking_lot::RwLock;
 /*
   Import own libraries
 */
-use prieco_core::{FINAL_SCORES, ID_MAP_FILE, normalize_url, url_to_id};
+use crate::{FINAL_SCORES, ID_MAP_FILE, normalize_url, url_to_id};
 
 /*
   PageRank
@@ -35,8 +35,8 @@ pub static PAGERANK: Lazy<RwLock<Option<Arc<PageRank>>>> =
 
 /// Memory mapped PageRank files.
 ///
-/// * [prieco_core::ID_MAP_FILE] - Sorted (url id, node id) pairs.
-/// * [prieco_core::FINAL_SCORES] - f32 score per node id.
+/// * [crate::ID_MAP_FILE] - Sorted (url id, node id) pairs.
+/// * [crate::FINAL_SCORES] - f32 score per node id.
 pub struct PageRank {
     /// Keeps id map mapped.
     _id_mmap: Mmap,
@@ -96,7 +96,7 @@ impl PageRank {
             .map(|i| pairs[i].1)
     }
 
-    /// PageRank of URL, normalized by [prieco_core::normalize_url]. 0 when unknown.
+    /// PageRank of URL, normalized by [crate::normalize_url]. 0 when unknown.
     pub fn get_score(&self, url: &str) -> f32 {
         let hash = url_to_id(&normalize_url(url.trim()));
         let node_id = match self.lookup(hash) {

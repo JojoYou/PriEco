@@ -21,11 +21,11 @@
 //!
 //! - [ ] None
 
-use crate::functions::ranking::goggles::parse_goggle;
+use crate::search::ranking::goggles::parse_goggle;
 
 use super::storage::{delete, list_all, put, touch_fetched_at};
 use super::types::Goggle;
-use prieco_core::{CLIENT, colors, url_to_id};
+use crate::{CLIENT, colors, url_to_id};
 use time::OffsetDateTime;
 
 /// Downloads goggle from `url` and stores it.

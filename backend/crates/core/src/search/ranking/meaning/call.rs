@@ -17,9 +17,9 @@
 //!
 //! - [ ] None
 
-use prieco_core::QueryIntent;
+use crate::QueryIntent;
 
-use crate::functions::ranking::meaning::{
+use crate::search::ranking::meaning::{
     entities::scan_entities, intent::intent, optimize::synynyms_and_optimize,
 };
 

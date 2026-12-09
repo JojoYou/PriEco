@@ -15,10 +15,6 @@ doctest = false
 
 [dependencies]
 prieco_core = { workspace = true }
-prieco_blob = { workspace = true }
-prieco_pagerank = { workspace = true }
-prieco_insert = { workspace = true }
-prieco_mini_crawler = { workspace = true }
 prieco_benchmark = { workspace = true }
 
 rocket = { workspace = true }
@@ -53,4 +49,6 @@ maxminddb = { workspace = true }
 
 [features]
 default = []
-cuda = ["prieco_insert/cuda", "prieco_pagerank/cuda"]
+
+[dev-dependencies]
+prieco_mini_crawler = { workspace = true }

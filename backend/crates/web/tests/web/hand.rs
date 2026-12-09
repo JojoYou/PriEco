@@ -1,4 +1,4 @@
-//! Tests for src/functions/ranking/hand.rs (hand tuned ranking boosts)
+//! Tests for crates/core/src/search/ranking/hand.rs (hand tuned ranking boosts)
 //!
 //! A "baseline" document gets a boost of exactly 1.0; every test changes one
 //! property and checks the raw quality multiplier against RankingWeights::default().
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use prieco_core::{QueryIntent, WebDocument, url_to_domain_id};
 
 use crate::support::{doc, init};
-use crate::web::functions::ranking::{goggles::GoggleRules, hand};
+use prieco_core::search::ranking::{goggles::GoggleRules, hand};
 
 const W_LOC: f64 = 1.242;
 const W_TLD_LOC: f64 = 1.2;

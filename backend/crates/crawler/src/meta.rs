@@ -41,16 +41,11 @@ use regex::Regex;
 use whatlang::{Lang, detect_lang};
 
 use crate::mini_crawler::{HTMLResultData, PARSER_SELECTORS, is_valid_url};
+use prieco_core::GEOIP_READER;
 
 /// Domain → country code. Cleared when over 1 million entries.
 pub static DOMAIN_COUNTRY_CACHE: Lazy<Arc<DashMap<String, String>>> =
     Lazy::new(|| Arc::new(DashMap::with_capacity(500_000)));
-
-/// GeoLite2 Country database, built in.
-pub static GEOIP_DB: &[u8] = include_bytes!("data/GeoLite2-Country.mmdb");
-/// Reader of [GEOIP_DB].
-pub static GEOIP_READER: Lazy<maxminddb::Reader<&'static [u8]>> =
-    Lazy::new(|| maxminddb::Reader::from_source(GEOIP_DB).expect("Failed to load GeoIP DB"));
 
 /// Extracts everything [HTMLResultData] needs from a parsed page.
 ///

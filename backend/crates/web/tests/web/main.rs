@@ -22,5 +22,6 @@ mod meaning;
 mod pages;
 mod rrf;
 mod search;
+mod server;
 mod settings;
 mod spell_check;
