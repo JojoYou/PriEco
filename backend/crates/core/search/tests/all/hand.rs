@@ -689,3 +689,34 @@ fn logits_quality_only_breaks_near_ties() {
     hand::run_logits(&mut v, "q", "en", "zz", &QueryIntent::Unknown, &[], false);
     assert_eq!(v[0].url, "http://b.xyz/x/y/z");
 }
+
+#[test]
+fn navigational_match_google_homepage() {
+    for url in [
+        "https://www.google.com/",
+        "https://google.com",
+        "http://www.google.com/?hl=en",
+        "https://www.google.com/en/",
+    ] {
+        assert!(hand::navigational_match(url, "google"), "{}", url);
+    }
+    assert!(!hand::navigational_match(
+        "https://blog.google/technology/ads/new-advertising-brands/",
+        "google"
+    ));
+    assert!(!hand::navigational_match(
+        "https://www.google.com/search",
+        "google"
+    ));
+}
+
+#[test]
+fn navigational_match_accepts_every_tld_of_the_name() {
+    for url in [
+        "https://www.google.com/",
+        "https://www.google.org/",
+        "https://www.google.de/",
+    ] {
+        assert!(hand::navigational_match(url, "google"), "{}", url);
+    }
+}

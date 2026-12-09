@@ -694,13 +694,33 @@ pub async fn run_json(
 
     results.sort_by_key(other_lang);
 
-    if intent == QueryIntent::Navigational
-        && let Some(pos) = results
+    if intent == QueryIntent::Navigational {
+        let pr_guard = PAGERANK.read();
+        let pr = |doc: &WebDocument| pr_guard.as_ref().map_or(0.0, |pr| pr.get_score(&doc.url));
+        let com = |doc: &WebDocument| get_domain(&doc.url, true).ends_with(".com");
+        let mut picked: Vec<usize> = results
             .iter()
-            .position(|doc| ranking::hand::navigational_match(&doc.url, query))
-    {
-        let homepage = results.remove(pos);
-        results.insert(0, homepage);
+            .enumerate()
+            .filter(|(_, doc)| ranking::hand::navigational_match(&doc.url, query))
+            .map(|(i, _)| i)
+            .collect();
+        picked.sort_by(|&a, &b| {
+            pr(&results[b])
+                .total_cmp(&pr(&results[a]))
+                .then(com(&results[b]).cmp(&com(&results[a])))
+                .then(a.cmp(&b))
+        });
+        picked.truncate(3);
+        drop(pr_guard);
+
+        let mut by_index = picked.clone();
+        by_index.sort_unstable_by(|a, b| b.cmp(a));
+        let mut removed: HashMap<usize, WebDocument> = by_index
+            .into_iter()
+            .map(|i| (i, results.remove(i)))
+            .collect();
+        let pinned: Vec<WebDocument> = picked.iter().filter_map(|i| removed.remove(i)).collect();
+        results.splice(0..0, pinned);
     }
 
     // Cap result count from a single domain

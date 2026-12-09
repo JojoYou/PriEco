@@ -485,3 +485,24 @@ fn process_query_never_panics_on_odd_input() {
         let _ = process_query(&mut q, "en", "us");
     }
 }
+
+#[test]
+fn single_brand_word_is_navigational() {
+    init();
+    assert_eq!(intent("google", "en"), QueryIntent::Navigational);
+    for loc in ["us", "de", ""] {
+        let mut q = String::from("google");
+        let (i, coords) = process_query(&mut q, "en", loc);
+        assert_eq!(i, QueryIntent::Navigational, "loc {:?}", loc);
+        assert!(coords.is_none());
+    }
+}
+
+#[test]
+fn single_brand_word_has_no_entity_tags() {
+    init();
+    let mut q = String::from("google");
+    let (i, _, tags) = scan_entities(&mut q, QueryIntent::Navigational, "us");
+    assert_eq!(i, QueryIntent::Navigational);
+    assert!(tags.is_empty(), "unexpected tags: {:?}", tags);
+}

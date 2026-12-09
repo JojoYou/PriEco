@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 FROM rust:1.96-bookworm AS builder
 
 # Dependencies
@@ -12,41 +13,19 @@ WORKDIR /build
 
 ARG FEATURES=cuda
 
-# Cache
-COPY Cargo.toml Cargo.lock ./
-COPY backend/crates/core/Cargo.toml       backend/crates/core/Cargo.toml
-COPY backend/crates/core/base/Cargo.toml      backend/crates/core/base/Cargo.toml
-COPY backend/crates/core/meta/Cargo.toml      backend/crates/core/meta/Cargo.toml
-COPY backend/crates/core/analytics/Cargo.toml backend/crates/core/analytics/Cargo.toml
-COPY backend/crates/core/index/Cargo.toml     backend/crates/core/index/Cargo.toml
-COPY backend/crates/core/query/Cargo.toml     backend/crates/core/query/Cargo.toml
-COPY backend/crates/core/search/Cargo.toml    backend/crates/core/search/Cargo.toml
-COPY backend/crates/blob/Cargo.toml       backend/crates/blob/Cargo.toml
-COPY backend/crates/pagerank/Cargo.toml   backend/crates/pagerank/Cargo.toml
-COPY backend/crates/insert/Cargo.toml     backend/crates/insert/Cargo.toml
-COPY backend/crates/web/Cargo.toml        backend/crates/web/Cargo.toml
-COPY backend/crates/crawler/Cargo.toml    backend/crates/crawler/Cargo.toml
-COPY backend/crates/benchmark/Cargo.toml  backend/crates/benchmark/Cargo.toml
-COPY backend/crates/prieco_rs/Cargo.toml  backend/crates/prieco_rs/Cargo.toml
-COPY backend/vendor/ backend/vendor/
+COPY . .
 
-RUN for crate in core core/base core/meta core/analytics core/index core/query core/search blob pagerank insert crawler benchmark web; do \
-    mkdir -p backend/crates/$crate/src && echo "pub fn stub() {}" > backend/crates/$crate/src/lib.rs; \
-    done && \
-    mkdir -p backend/crates/prieco_rs/src && echo "fn main() {}" > backend/crates/prieco_rs/src/main.rs
-
-RUN cargo build --release -p prieco_rs --features ${FEATURES} 2>/dev/null || true
-RUN find target/release -name "*.d" -delete
-
-# Sources
-COPY backend/ backend/
-
-RUN cargo build --release -p prieco_rs --features ${FEATURES}
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/build/target \
+    cargo build --release -p prieco_rs --features ${FEATURES} \
+    && mkdir -p /out \
+    && cp target/release/prieco_rs /out/ \
+    && cp target/release/libonnxruntime*.so* /out/
 
 # Runtime
 FROM nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04 AS runtime
 
-# Install libraries
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libssl3 libzstd1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/*
@@ -55,31 +34,23 @@ RUN useradd -m -u 1001 prieco
 
 WORKDIR /app
 
-RUN chown prieco:prieco /app
-
-COPY --chown=prieco:prieco --from=builder /build/target/release/prieco_rs ./prieco_rs
-COPY --chown=prieco:prieco --from=builder /build/target/release/libonnxruntime*.so* /usr/local/lib/
+COPY --from=builder /out/libonnxruntime*.so* /usr/local/lib/
 RUN ldconfig
 
 ENV ORT_STRATEGY=system
 ENV ORT_DYLIB_PATH=/usr/local/lib/libonnxruntime.so
 
-COPY --chown=prieco:prieco backend/data/bge/model.onnx ./backend/data/bge/model.onnx
-COPY --chown=prieco:prieco backend/data/paraphrase-multilingual-MiniLM-L12-v2_O3.onnx ./backend/data/paraphrase-multilingual-MiniLM-L12-v2_O3.onnx
-COPY --chown=prieco:prieco frontend/templates/ ./frontend/templates/
-COPY --chown=prieco:prieco frontend/static/    ./frontend/static/
+COPY --chown=prieco:prieco --from=builder /out/prieco_rs ./prieco_rs
+COPY --chown=prieco:prieco backend/data/ ./backend/data/
+COPY --chown=prieco:prieco frontend/ ./frontend/
+COPY --chown=prieco:prieco container/entrypoint.sh ./entrypoint.sh
 
-RUN mkdir -p /app/data/tantivy /app/data/blobs /app/data/meta /app/data/vectors \
-             /app/runtime/config /app/frontend/site \
-    && chown -R prieco:prieco /app/data /app/runtime /app/frontend/site
+RUN chmod +x entrypoint.sh \
+    && mkdir -p data/tantivy data/blobs data/meta data/vectors runtime/config frontend/site \
+    && chown -R prieco:prieco data runtime frontend/site \
+    && chown prieco:prieco /app
 
-VOLUME [ \
-  "/app/data/tantivy", "/app/data/blobs", "/app/data/meta", "/app/data/vectors", \
-  "/app/runtime" \
-]
-
-COPY container/entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+VOLUME ["/app/data/tantivy", "/app/data/blobs", "/app/data/meta", "/app/data/vectors", "/app/runtime"]
 
 USER prieco
 ENTRYPOINT ["/app/entrypoint.sh"]
