@@ -169,6 +169,28 @@ async fn main() -> Result<(), rocket::Error> {
     // Load config
     let _ = PRIECO_CONFIG;
 
+    // Vector Embeding
+    let embedding_service = PRIECO_CONFIG.enable_web_server.then(|| EmbeddingService {
+        tokenizer: Arc::new(tokio::sync::Mutex::new(create_tokenizer())),
+        model: Arc::new(tokio::sync::Mutex::new(create_embeder())),
+    });
+
+    if std::env::var("PRIECO_HANDOVER").is_ok_and(|v| v == "1") {
+        Lazy::force(&prieco_core::RERANKER);
+        Lazy::force(&prieco_core::QU_PIPELINE);
+        Lazy::force(&prieco_core::MATCHERS);
+        Lazy::force(&prieco_core::VECTOR_CENTROPOIDS);
+        Lazy::force(&prieco_core::PAGERANK);
+
+        let _ = std::fs::write(HANDOVER_WARM_FILE, "");
+        println!("Warm, waiting for {}", HANDOVER_GO_FILE);
+        while !Path::new(HANDOVER_GO_FILE).exists() {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let _ = std::fs::remove_file(HANDOVER_GO_FILE);
+        let _ = std::fs::remove_file(HANDOVER_WARM_FILE);
+    }
+
     // Decentralization
     let peer_ticket_env = std::env::var("PRIECO_TICKET").unwrap_or_default();
 
@@ -250,14 +272,8 @@ async fn main() -> Result<(), rocket::Error> {
     let topic_shutdown = iroh_topic_id;
     let pub_key_shutdown = pub_key_bytes;
 
-    if PRIECO_CONFIG.enable_web_server {
+    if let Some(embedding_service) = embedding_service {
         let gossip_shutdown = iroh_gossip.clone();
-
-        // Vector Embeding
-        let embedding_service = EmbeddingService {
-            tokenizer: Arc::new(tokio::sync::Mutex::new(create_tokenizer())),
-            model: Arc::new(tokio::sync::Mutex::new(create_embeder())),
-        };
 
         // sends SIGUSR1 to Benchmark on "make benchmark"
         let benchmark_embedding = embedding_service.clone();
@@ -606,6 +622,11 @@ fn create_embeder() -> Session {
         }
     }
 }
+
+/// Written by a `PRIECO_HANDOVER=1` start once models are loaded.
+const HANDOVER_WARM_FILE: &str = "runtime/handover_warm.txt";
+/// Lets a `PRIECO_HANDOVER=1` start open the stores, after the old instance exited.
+const HANDOVER_GO_FILE: &str = "runtime/handover_go.txt";
 
 /// Unix time of last [stop file][prieco_core::STOP_FILE] check.
 static LAST_CHECK: AtomicU64 = AtomicU64::new(0);

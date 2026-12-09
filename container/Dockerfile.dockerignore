@@ -1,5 +1,6 @@
 target/
-runtime/
+runtime/*
+!runtime/libs
 demo/
 .git/
 frontend/site/

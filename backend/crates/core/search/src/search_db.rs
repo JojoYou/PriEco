@@ -710,7 +710,7 @@ pub async fn run_json(
                 .then(com(&results[b]).cmp(&com(&results[a])))
                 .then(a.cmp(&b))
         });
-        picked.truncate(3);
+        picked.truncate(2);
         drop(pr_guard);
 
         let mut by_index = picked.clone();
