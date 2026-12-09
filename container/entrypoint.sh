@@ -1,4 +1,4 @@
 #!/bin/sh
 set -e
 
-exec ./prieco_web
+exec ./prieco_rs

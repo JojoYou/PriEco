@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/ranking/meaning/{intent, entities, optimize, call}.rs
+//! Tests for src/functions/ranking/meaning/{intent, entities, optimize, call}.rs
 
 use prieco_core::{EntityType, QU_PIPELINE, QueryIntent, TaggedEntity};
 

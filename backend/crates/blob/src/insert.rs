@@ -41,10 +41,7 @@ use tar::Archive;
 /*
   Import own libraries
 */
-use prieco_core::{
-    BLOB_IMPORT_DIR, PRIECO_BLOBS, PRIECO_META, file_exists,
-    globals::{colors, icons},
-};
+use prieco_core::{BLOB_IMPORT_DIR, PRIECO_BLOBS, PRIECO_META, colors, file_exists, icons};
 
 /// Calls and coordinates functions to insert blobs.
 ///

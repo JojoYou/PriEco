@@ -35,6 +35,7 @@ use std::{
     time::Instant,
 };
 
+use prieco_core::icons;
 use zstd::{Decoder, Encoder};
 
 /*
@@ -44,7 +45,6 @@ use crate::compute::{
     BUFFER_SIZE, CSR_EDGES, CSR_OFFSETS, EDGES_DIR, EDGES_SORTED, OUT_DEGREE, read_u64_pair_zstd,
     zstd_reader,
 };
-use prieco_core::globals::icons;
 
 /*
   Tuning constants

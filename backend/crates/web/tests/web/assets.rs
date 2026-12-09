@@ -1,4 +1,4 @@
-//! Tests for src/web/routes/assets.rs
+//! Tests for src/routes/assets.rs
 //!
 //! Template / favicon files are created inside the test sandbox (cwd), never in the repo.
 

@@ -1,4 +1,4 @@
-//! Tests for src/web/routes/apis.rs: proxy SSRF guard, cache version, suggestions,
+//! Tests for src/routes/apis.rs: proxy SSRF guard, cache version, suggestions,
 //! feedback redirect. Everything here is offline (rejections happen before any request).
 
 use std::fs;

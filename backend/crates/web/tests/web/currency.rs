@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/search_api/currency.rs
+//! Tests for src/functions/search_api/currency.rs
 //!
 //! Parsing failures return before any storage/network access. Successful parses are
 //! served from a pre-filled widget cache, so no request ever leaves the machine.

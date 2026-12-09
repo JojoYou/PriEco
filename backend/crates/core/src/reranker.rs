@@ -1,0 +1,210 @@
+//! # Reranker
+//!
+//! [RERANKER] (BGE) scores how well a passage answers a query.
+//!
+//! ## Metadata
+//!
+//! * **Author:** Roman Láncoš (<support@prieco.net>)
+//! * **License:** AGPL-3.0
+//! * Date Created: 2025-09-20
+//! * Last Modified: 2026-12-09
+
+/*
+  Import system libraries
+*/
+use std::sync::Arc;
+use std::time::Instant;
+
+/*
+  Import external libraries
+*/
+use ndarray::{Array2, CowArray};
+use once_cell::sync::Lazy;
+use ort::{
+    Environment, ExecutionProvider, GraphOptimizationLevel, LoggingLevel, Session, SessionBuilder,
+    Value,
+};
+use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
+
+/*
+  Import own libraries
+*/
+use crate::work::{self, Work, WorkMeter};
+use crate::{BGE_MODEL, colors};
+
+/*
+  Reranker
+*/
+/// Tokenizer of [crate::BGE_MODEL].
+pub static BGE_TOKENIZER: &[u8] = include_bytes!("../../../data/bge/tokenizer.json");
+/// BGE reranker.
+pub static RERANKER: Lazy<Reranker> = Lazy::new(Reranker::new);
+
+/// Cross encoder scoring how well a passage answers a query.
+pub struct Reranker {
+    /// ONNX session on CUDA.
+    pub session: Arc<Session>,
+    /// Tokenizer, max 512 tokens.
+    pub tokenizer: Arc<Tokenizer>,
+}
+
+impl Reranker {
+    /// Loads [crate::BGE_MODEL] on CUDA.
+    ///
+    /// # Panics
+    ///
+    /// If model or tokenizer can't be loaded.
+    pub fn new() -> Self {
+        let environment = Environment::builder()
+            .with_name("reranker")
+            .with_log_level(LoggingLevel::Warning)
+            .build()
+            .unwrap()
+            .into_arc();
+
+        let session = SessionBuilder::new(&environment)
+            .expect("Failed to create SessionBuilder")
+            .with_optimization_level(GraphOptimizationLevel::Level3)
+            .expect("Failed to set optimization level")
+            .with_execution_providers([ExecutionProvider::CUDA(
+                ort::execution_providers::CUDAExecutionProviderOptions {
+                    enable_cuda_graph: false,
+                    ..Default::default()
+                },
+            )])
+            .expect("Failed to attach CUDA provider")
+            .with_model_from_file(BGE_MODEL)
+            .expect("Failed to load BGE model");
+
+        let mut tokenizer = Tokenizer::from_bytes(BGE_TOKENIZER).unwrap();
+
+        tokenizer.with_padding(Some(PaddingParams {
+            strategy: PaddingStrategy::BatchLongest,
+            pad_to_multiple_of: Some(64),
+            ..Default::default()
+        }));
+
+        if let Err(e) = tokenizer.with_truncation(Some(TruncationParams {
+            max_length: 256,
+            ..Default::default()
+        })) {
+            println!(
+                "{}Failed to set tokenizer truncation!{} {}",
+                colors::RED,
+                colors::RESET,
+                e
+            );
+        };
+
+        Self {
+            session: Arc::new(session),
+            tokenizer: Arc::new(tokenizer),
+        }
+    }
+
+    /// Scores passages for a query in one batch.
+    ///
+    /// # Arguments
+    ///
+    /// * `query` - Query.
+    /// * `passages` - Texts to score.
+    /// * `meter` - Counts tokens and GPU time, only for benchmark indexes.
+    ///
+    /// # Returns
+    ///
+    /// Score per passage, same order. Higher is better.
+    ///
+    /// # Errors
+    ///
+    /// If model fails.
+    pub async fn score_batch(
+        &self,
+        query: &str,
+        passages: &[String],
+        meter: Option<Arc<WorkMeter>>,
+    ) -> Result<Vec<f32>, Box<dyn std::error::Error + Send + Sync>> {
+        if passages.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let query = query.to_string();
+        let passages = passages.to_vec();
+
+        let session = self.session.clone();
+        let tokenizer = self.tokenizer.clone();
+
+        let scores = tokio::task::spawn_blocking(
+            move || -> Result<Vec<f32>, Box<dyn std::error::Error + Send + Sync>> {
+                let batch_size = passages.len();
+
+                let input_pairs: Vec<(&str, &str)> = passages
+                    .iter()
+                    .map(|p| (query.as_str(), p.as_str()))
+                    .collect();
+
+                let encodings = tokenizer
+                    .encode_batch(input_pairs, true)
+                    .map_err(|e| e.to_string())?;
+
+                let seq_len = encodings[0].get_ids().len();
+
+                let mut ids = Vec::with_capacity(batch_size * seq_len);
+                let mut mask = Vec::with_capacity(batch_size * seq_len);
+
+                for enc in &encodings {
+                    ids.extend(enc.get_ids().iter().map(|&x| x as i64));
+                    mask.extend(enc.get_attention_mask().iter().map(|&x| x as i64));
+                }
+
+                let input_ids_arr = Array2::from_shape_vec((batch_size, seq_len), ids).unwrap();
+                let attention_mask_arr =
+                    Array2::from_shape_vec((batch_size, seq_len), mask).unwrap();
+
+                let input_ids = CowArray::from(input_ids_arr).into_dyn();
+                let attention_mask = CowArray::from(attention_mask_arr).into_dyn();
+
+                let input_ids_val = Value::from_array(session.allocator(), &input_ids).unwrap();
+                let attention_mask_val =
+                    Value::from_array(session.allocator(), &attention_mask).unwrap();
+
+                work::add(
+                    meter.as_deref(),
+                    Work::RerankTokens,
+                    (batch_size * seq_len) as u64,
+                );
+                let gpu_start = Instant::now();
+                let outputs = session.run(vec![input_ids_val, attention_mask_val])?;
+                work::add(
+                    meter.as_deref(),
+                    Work::GpuNs,
+                    gpu_start.elapsed().as_nanos() as u64,
+                );
+
+                let scores_tensor = outputs[0].try_extract::<f32>()?;
+                let view = scores_tensor.view();
+
+                let mut results = Vec::with_capacity(batch_size);
+                if view.ndim() == 2 {
+                    for i in 0..batch_size {
+                        results.push(view[[i, 0]]);
+                    }
+                } else {
+                    for i in 0..batch_size {
+                        results.push(view[[i]]);
+                    }
+                }
+
+                Ok(results)
+            },
+        )
+        .await??;
+
+        Ok(scores)
+    }
+}
+
+impl Default for Reranker {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -33,13 +33,13 @@ use std::{
 };
 
 use memmap2::MmapOptions;
+use prieco_core::icons;
 use zstd::Decoder;
 
 /*
   Import own libraries
 */
 use crate::compute::{CSR_EDGES, CSR_OFFSETS, OUT_DEGREE, SCORES_A, SCORES_B, zstd_reader};
-use prieco_core::globals::icons;
 
 /*
   Constants

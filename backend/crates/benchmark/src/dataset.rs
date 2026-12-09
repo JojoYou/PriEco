@@ -59,7 +59,7 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 use crate::download;
 use prieco_core::{
     EmbeddingService, PriecoIndex, TANTIVY_HEAP_SIZE, TANTIVY_WRITER_THREADS, VECTOR_DIM, colors,
-    file_exists, globals::icons, url_to_id,
+    file_exists, icons, url_to_id,
 };
 use prieco_insert::db_insert;
 

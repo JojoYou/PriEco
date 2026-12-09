@@ -9,10 +9,9 @@ homepage.workspace = true
 repository.workspace = true
 publish.workspace = true
 
-[[bin]]
-name = "prieco_web"
-path = "src/main.rs"
+[lib]
 test = false
+doctest = false
 
 [dependencies]
 prieco_core = { workspace = true }
@@ -24,16 +23,11 @@ prieco_benchmark = { workspace = true }
 
 rocket = { workspace = true }
 rocket_dyn_templates = { workspace = true }
-tikv-jemallocator = { workspace = true }
 num_cpus = { workspace = true }
-dotenvy = { workspace = true }
 reqwest = { workspace = true }
 rand = { workspace = true }
 socket2 = { workspace = true }
 urlencoding = { workspace = true }
-libc = { workspace = true }
-ort = { workspace = true }
-tokenizers = { workspace = true }
 time = { workspace = true }
 serde_json = { workspace = true }
 twox-hash = { workspace = true }
@@ -45,11 +39,8 @@ serde = { workspace = true }
 once_cell = { workspace = true }
 parking_lot = { workspace = true }
 zstd = { workspace = true }
-env_logger = { workspace = true }
-log = { workspace = true }
 symspell = { workspace = true }
 rayon = { workspace = true }
-fjall = { workspace = true }
 aes-gcm = { workspace = true }
 regex = { workspace = true }
 iroh = { workspace = true }
@@ -62,8 +53,4 @@ maxminddb = { workspace = true }
 
 [features]
 default = []
-cuda = [
-    "prieco_insert/cuda",
-    "prieco_pagerank/cuda",
-    "ort/cuda",
-] # Compile:  RUSTFLAGS='-C target-cpu=native' cargo build --release --features cuda
+cuda = ["prieco_insert/cuda", "prieco_pagerank/cuda"]

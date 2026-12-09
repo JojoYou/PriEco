@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/decentralized.rs (offline parts: bloom filter, tickets,
+//! Tests for src/functions/decentralized.rs (offline parts: bloom filter, tickets,
 //! secrets, node profile, wire structs)
 
 use std::{collections::HashSet, fs, str::FromStr};

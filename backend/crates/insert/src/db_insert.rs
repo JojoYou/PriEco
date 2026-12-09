@@ -62,7 +62,7 @@ use zstd::stream::Encoder as ZstdEncoder;
 use prieco_core::{
     ID_SIZE, INSERTER_IMPORT_DIR, META_DICTIONARY, PRIECO_INDEX, PriecoIndex, RECORD_SIZE,
     SKIP_MERGE_FILE, TANTIVY_WRITER, VECTOR_CENTROPOIDS, VECTOR_DIM, WebDocument, file_exists,
-    get_dir_size, globals::icons, url_to_domain_id, url_to_id,
+    get_dir_size, icons, url_to_domain_id, url_to_id,
 };
 
 /*

@@ -30,11 +30,10 @@ use std::{
     process::exit,
 };
 
-use crate::{CONFIG_FILE, DEFAULT_BLOB, DEFAULT_META, DEFAULT_VECTORS, helpers::file_exists};
 use crate::{
-    DEFAULT_TANTIVY,
-    globals::{PriEcoConfig, colors},
+    CONFIG_FILE, DEFAULT_BLOB, DEFAULT_META, DEFAULT_VECTORS, colors, helpers::file_exists,
 };
+use crate::{DEFAULT_TANTIVY, globals::PriEcoConfig};
 
 /// Number of set up questions.
 const TOTAL_QUESTIONS: usize = 7;

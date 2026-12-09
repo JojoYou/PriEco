@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/api/manage.rs: free tier counter and billing queue.
+//! Tests for src/functions/api/manage.rs: free tier counter and billing queue.
 //! Everything here is offline: support::init removes the POLAR_* env vars, so
 //! paid() and flush() return before any request to Polar.
 

@@ -43,7 +43,7 @@ use tantivy::{
   Import own libraries
 */
 use prieco_core::{
-    META_DECODER, Multilingual, WebDocument, globals::icons, next_tantivy_schema, url_to_domain_id,
+    META_DECODER, Multilingual, WebDocument, icons, next_tantivy_schema, url_to_domain_id,
 };
 
 /*

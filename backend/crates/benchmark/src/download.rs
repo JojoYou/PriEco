@@ -34,7 +34,7 @@ use std::{
 /*
   Import own libraries
 */
-use prieco_core::{CLIENT, colors, file_exists, globals::icons};
+use prieco_core::{CLIENT, colors, file_exists, icons};
 
 /*
   Constants

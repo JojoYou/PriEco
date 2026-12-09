@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/ranking/goggles/* (parse, storage, resolve, fetch safety)
+//! Tests for src/functions/ranking/goggles/* (parse, storage, resolve, fetch safety)
 
 use std::sync::Arc;
 

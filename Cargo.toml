@@ -27,6 +27,7 @@ members = [
     "backend/crates/web",
     "backend/crates/crawler",
     "backend/crates/benchmark",
+    "backend/crates/prieco_rs",
 ]
 default-members = [
     "backend/crates/core",
@@ -36,6 +37,7 @@ default-members = [
     "backend/crates/web",
     "backend/crates/crawler",
     "backend/crates/benchmark",
+    "backend/crates/prieco_rs",
 ]
 resolver = "3"
 
@@ -89,6 +91,7 @@ prieco_pagerank = { path = "backend/crates/pagerank" }
 prieco_insert = { path = "backend/crates/insert" }
 prieco_mini_crawler = { path = "backend/crates/crawler" }
 prieco_benchmark = { path = "backend/crates/benchmark" }
+prieco_web = { path = "backend/crates/web" }
 
 ###
 # System
@@ -201,7 +204,7 @@ urlencoding = "2.1.3" # URL encoder/decoder
 tokio = { version = "1.37.0", features = ["full"] }
 
 serde = "1.0.229"      # Serialization
-serde_json = "1.0.154" # JSON
+serde_json = "1.0.157" # JSON
 
 # Remove
 

@@ -1,4 +1,4 @@
-//! Tests for src/web/routes/pages.rs (pure helpers + cookie only routes through
+//! Tests for src/routes/pages.rs (pure helpers + cookie only routes through
 //! Rocket's local client; template rendering routes are out of scope)
 
 use rocket::{
@@ -63,7 +63,7 @@ const LEGACY_COUNTRY_FLAGS: &[(&str, &str)] = &[("an", "🇧🇶"), ("cs", "🇷
 /// of its own code (except LEGACY_COUNTRY_FLAGS).
 #[test]
 fn country_info_table_is_consistent() {
-    let src = include_str!("../../src/web/routes/pages.rs");
+    let src = include_str!("../../src/routes/pages.rs");
     let start = src.find("pub fn country_info").unwrap();
     let body = &src[start..];
     let body = &body[..body.find("_ => (\"Unknown\"").unwrap()];

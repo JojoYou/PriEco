@@ -21,20 +21,21 @@ COPY backend/crates/insert/Cargo.toml     backend/crates/insert/Cargo.toml
 COPY backend/crates/web/Cargo.toml        backend/crates/web/Cargo.toml
 COPY backend/crates/crawler/Cargo.toml    backend/crates/crawler/Cargo.toml
 COPY backend/crates/benchmark/Cargo.toml  backend/crates/benchmark/Cargo.toml
+COPY backend/crates/prieco_rs/Cargo.toml  backend/crates/prieco_rs/Cargo.toml
 COPY backend/vendor/ backend/vendor/
 
-RUN for crate in core blob pagerank insert crawler benchmark; do \
+RUN for crate in core blob pagerank insert crawler benchmark web; do \
     mkdir -p backend/crates/$crate/src && echo "pub fn stub() {}" > backend/crates/$crate/src/lib.rs; \
     done && \
-    mkdir -p backend/crates/web/src && echo "fn main() {}" > backend/crates/web/src/main.rs
+    mkdir -p backend/crates/prieco_rs/src && echo "fn main() {}" > backend/crates/prieco_rs/src/main.rs
 
-RUN cargo build --release -p prieco_web --features ${FEATURES} 2>/dev/null || true
+RUN cargo build --release -p prieco_rs --features ${FEATURES} 2>/dev/null || true
 RUN find target/release -name "*.d" -delete
 
 # Sources
 COPY backend/ backend/
 
-RUN cargo build --release -p prieco_web --features ${FEATURES}
+RUN cargo build --release -p prieco_rs --features ${FEATURES}
 
 # Runtime
 FROM nvidia/cuda:11.8.0-cudnn8-runtime-ubuntu22.04 AS runtime
@@ -50,7 +51,7 @@ WORKDIR /app
 
 RUN chown prieco:prieco /app
 
-COPY --chown=prieco:prieco --from=builder /build/target/release/prieco_web ./prieco_web
+COPY --chown=prieco:prieco --from=builder /build/target/release/prieco_rs ./prieco_rs
 COPY --chown=prieco:prieco --from=builder /build/target/release/libonnxruntime*.so* /usr/local/lib/
 RUN ldconfig
 

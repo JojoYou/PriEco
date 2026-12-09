@@ -32,10 +32,7 @@ use std::{
   Import own libraries
 */
 use crate::compute::{BUFFER_SIZE, CONNECTIONS_DIR, EDGES_DIR};
-use prieco_core::{
-    globals::{colors, icons},
-    normalize_url, url_to_id,
-};
+use prieco_core::{colors, icons, normalize_url, url_to_id};
 
 /// Hashes [CONNECTIONS_DIR] into [EDGES_DIR].
 ///

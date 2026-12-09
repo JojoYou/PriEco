@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/additional/spell_check.rs
+//! Tests for src/functions/additional/spell_check.rs
 
 use crate::support::init;
 use crate::web::functions::additional::spell_check::spell_check_query;

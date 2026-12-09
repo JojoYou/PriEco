@@ -30,7 +30,7 @@ use std::{
 use twox_hash::XxHash3_64;
 use url::Url;
 
-use crate::globals::{FILE_LOCKS, colors};
+use crate::{colors, globals::FILE_LOCKS};
 
 /// Checks if file or directory exists.
 ///

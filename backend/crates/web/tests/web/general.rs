@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/general.rs
+//! Tests for src/functions/general.rs
 
 use rocket::{
     get,

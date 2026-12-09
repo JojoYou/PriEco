@@ -1,4 +1,4 @@
-//! Tests for src/web/modules/settings.rs (language/location auto detection, page context)
+//! Tests for src/modules/settings.rs (language/location auto detection, page context)
 //!
 //! Locations come from the GeoLite2 database built into prieco_mini_crawler, so expected
 //! countries are read from the same reader instead of being hard-coded per IP.

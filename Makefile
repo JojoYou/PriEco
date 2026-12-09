@@ -33,7 +33,7 @@ check:
 	cargo test
 
 check-release:
-	cargo test --profile release-dev --features prieco_web/$(FEATURES)
+	cargo test --profile release-dev --features prieco_rs/$(FEATURES)
 
 ###
 # Build & run
@@ -52,13 +52,13 @@ $(DOCS_STAMP): $(DOC_SRC)
 	touch $@
 
 PROFILE := release
-BIN = target/$(PROFILE)/prieco_web
+BIN = target/$(PROFILE)/prieco_rs
 
 release: geoip-check ## Optimised build
-	cargo build --release -p prieco_web --features $(FEATURES)
+	cargo build --release -p prieco_rs --features $(FEATURES)
 
 release-dev: geoip-check ## Faster-compiling build
-	cargo build --profile release-dev -p prieco_web --features $(FEATURES)
+	cargo build --profile release-dev -p prieco_rs --features $(FEATURES)
 
 run: release docs ## Start PriEco
 	@ulimit -n 65535 || echo "⚠  could not raise open file limit"; \
@@ -76,7 +76,7 @@ DEMO_IMPORT := /tmp/res_imp
 DEMO_PORT ?= 8484
 
 demo: ## Sandbox, seeded with sample results
-	cargo build --profile release-dev -p prieco_web
+	cargo build --profile release-dev -p prieco_rs
 	mkdir -p $(DEMO)/runtime/config $(DEMO)/runtime/idx/{tantivy,meta,vectors,blob}
 	ln -sfn ../frontend $(DEMO)/frontend
 	ln -sfn ../backend $(DEMO)/backend
@@ -89,7 +89,7 @@ demo: ## Sandbox, seeded with sample results
 	  export LD_LIBRARY_PATH="$(ORT_LIBS)$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}"; \
 	fi; \
 	unset PRIECO_TICKET; \
-	exec ../target/release-dev/prieco_web
+	exec ../target/release-dev/prieco_rs
 
 demo-reset: ## Wipe the demo index
 	rm -rf $(DEMO)

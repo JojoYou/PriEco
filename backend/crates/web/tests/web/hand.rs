@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/ranking/hand.rs (hand tuned ranking boosts)
+//! Tests for src/functions/ranking/hand.rs (hand tuned ranking boosts)
 //!
 //! A "baseline" document gets a boost of exactly 1.0; every test changes one
 //! property and checks the raw quality multiplier against RankingWeights::default().

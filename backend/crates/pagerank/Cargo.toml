@@ -17,6 +17,8 @@ doctest = false
 prieco_core = { workspace = true }
 memmap2 = "0.9.10"
 zstd = { workspace = true }
+once_cell = { workspace = true }
+parking_lot = { workspace = true }
 
 [features]
 cuda = []

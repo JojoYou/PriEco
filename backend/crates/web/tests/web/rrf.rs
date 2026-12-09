@@ -1,4 +1,4 @@
-//! Tests for src/web/functions/ranking/rrf.rs (reciprocal rank fusion)
+//! Tests for src/functions/ranking/rrf.rs (reciprocal rank fusion)
 
 use prieco_core::{QueryIntent, WebDocument};
 

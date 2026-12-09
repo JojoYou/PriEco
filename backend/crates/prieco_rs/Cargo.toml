@@ -1,0 +1,45 @@
+[package]
+name = "prieco_rs"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+readme.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "prieco_rs"
+path = "src/main.rs"
+test = false
+
+[dependencies]
+prieco_core = { workspace = true }
+prieco_web = { workspace = true }
+prieco_blob = { workspace = true }
+prieco_insert = { workspace = true }
+prieco_pagerank = { workspace = true }
+prieco_mini_crawler = { workspace = true }
+
+tikv-jemallocator = { workspace = true }
+tokio = { workspace = true }
+rocket = { workspace = true }
+iroh = { workspace = true }
+iroh-gossip = { workspace = true }
+ort = { workspace = true }
+tokenizers = { workspace = true }
+fjall = { workspace = true }
+once_cell = { workspace = true }
+serde_json = { workspace = true }
+dotenvy = { workspace = true }
+env_logger = { workspace = true }
+log = { workspace = true }
+libc = { workspace = true }
+
+[features]
+default = []
+cuda = [
+    "prieco_web/cuda",
+    "ort/cuda",
+] # Compile:  RUSTFLAGS='-C target-cpu=native' cargo build --release --features cuda
