@@ -16,7 +16,7 @@ DOC_SRC := frontend/mkdocs.yml $(shell find frontend/docs backend/crates \
 GEOIP := backend/data/GeoLite2-Country.mmdb
 GEOIP_MAX_DAYS := 30
 
-.PHONY: all help check check-release docs release run demo demo-reset benchmark restart logs clean clean-docs clean-full geoip-check geoip-update release-dev restart-dev image deploy rollback swap podman-logs
+.PHONY: all help check check-release docs release run demo demo-reset benchmark restart logs clean clean-docs clean-full geoip-check geoip-update release-dev restart-dev podman-image podman-deploy podman-deploy-dev podman-rollback podman-swap podman-benchmark podman-logs
 
 all: check docs release
 
@@ -135,66 +135,24 @@ logs: ## Follow the service log
 ###
 # Server (podman container "prieco")
 ###
-IMAGE := prieco
-PRIECO_RUNTIME ?= $(CURDIR)/runtime
-PRIECO_MOUNTS ?=
-comma := ,
-GPU ?= --device nvidia.com/gpu=all
-PODMAN_RUN = podman run -d --network host --restart=always \
-	--userns=keep-id:uid=1001,gid=1001 \
-	--memory 8g --ulimit nofile=65535:65535 --tmpfs /tmp:size=1G $(GPU) \
-	-v $(PRIECO_RUNTIME):/app/runtime:z $(foreach m,$(PRIECO_MOUNTS),-v $(m):$(m):z) \
-	$(if $(wildcard backend/.env),-v $(CURDIR)/backend/.env:/app/backend/.env:ro$(comma)z) \
-	-e PRIECO_IP=0.0.0.0 -e PRIECO_PORT=8000 \
-	-e PRIECO_TANTIVY=runtime/idx/tantivy -e PRIECO_META=runtime/idx/meta \
-	-e PRIECO_VECTOR=runtime/idx/vectors -e PRIECO_BLOB=runtime/idx/blob \
-	-e PRIECO_TICKET= -e PRIECO_WORKERS=0 -e PRIECO_MAX_STORAGE=0
+podman-image: ## Build the image, PROFILE=release-dev for a faster build
+	podman build -f container/Dockerfile --build-arg PROFILE=$(PROFILE) --build-arg BUILD_ID=$(shell date +%s) -t prieco:new .
 
-image: ## Build the container image from this checkout
-	podman build -f container/Dockerfile --build-arg FEATURES=$(FEATURES) -t $(IMAGE):new .
+podman-deploy: podman-image podman-swap ## Build, then start or swap the container without downtime
+podman-deploy-dev: PROFILE := release-dev
+podman-deploy-dev: podman-deploy ## Same, with the faster-compiling release-dev build
 
-deploy: image swap ## Build, start the new version next to the old one, swap when it's warm
+podman-rollback: ## Swap back to the image before the last deploy
+	podman tag prieco:previous prieco:new
+	container/podman-swap.sh
 
-rollback: ## Swap back to the image that ran before the last deploy
-	podman tag $(IMAGE):previous $(IMAGE):new
-	$(MAKE) swap
+podman-swap:
+	container/podman-swap.sh
 
-swap:
-	@set -e; \
-	R=$(PRIECO_RUNTIME); \
-	mkdir -p $$R; \
-	rm -f $$R/handover_warm.txt $$R/handover_go.txt; \
-	if ! podman container exists prieco; then \
-	  $(PODMAN_RUN) --name prieco $(IMAGE):new; \
-	  podman tag $(IMAGE):new $(IMAGE):live; \
-	  echo "✓ prieco started"; exit 0; \
-	fi; \
-	podman rm -f prieco-next >/dev/null 2>&1 || true; \
-	$(PODMAN_RUN) --name prieco-next -e PRIECO_HANDOVER=1 $(IMAGE):new; \
-	echo "⏳ New version is loading, old one keeps serving"; \
-	for i in $$(seq 600); do \
-	  [ -f $$R/handover_warm.txt ] && break; \
-	  if [ "$$(podman inspect -f '{{.State.Running}}' prieco-next)" != true ]; then \
-	    echo "✗ New version crashed, old one keeps serving"; \
-	    podman logs --tail 50 prieco-next; podman rm -f prieco-next; exit 1; \
-	  fi; \
-	  sleep 1; \
-	done; \
-	if [ ! -f $$R/handover_warm.txt ]; then \
-	  echo "✗ New version didn't load in 10 min, old one keeps serving"; \
-	  podman rm -f prieco-next; exit 1; \
-	fi; \
-	echo "🔁 Stopping background work of the old version"; \
-	touch $$R/stop.txt; sleep 15; \
-	echo "🔁 Swapping"; \
-	podman stop -t 60 prieco; \
-	rm -f $$R/stop.txt; \
-	touch $$R/handover_go.txt; \
-	podman rm prieco; \
-	podman rename prieco-next prieco; \
-	podman tag $(IMAGE):live $(IMAGE):previous; \
-	podman tag $(IMAGE):new $(IMAGE):live; \
-	echo "✓ Swapped, follow it with: make podman-logs"
+podman-benchmark: ## Same as benchmark, in the container
+	mkdir -p runtime/benchmarks
+	printf '%s\n' $(SETS) > runtime/benchmarks/sets.txt
+	podman kill --signal USR1 prieco
 
 podman-logs: ## Follow the container log
 	podman logs -f prieco

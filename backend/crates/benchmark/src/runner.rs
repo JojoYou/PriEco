@@ -42,7 +42,7 @@ use crate::{constants::MSMARCO_DIR, msmarco};
 use prieco_core::search::search_db::{self, StageTrace};
 use prieco_core::{
     EmbeddingService, colors, icons,
-    work::{WORK_KINDS, Work},
+    work::{self, WORK_KINDS, Work},
 };
 
 /*
@@ -133,6 +133,7 @@ pub async fn run(embedding_service: &EmbeddingService) {
 
             let mut trace: StageTrace = Vec::new();
             let work_before = index.meter.as_ref().map(|meter| meter.snapshot());
+            let query_start = Instant::now();
             let docs = search_db::run_json(
                 &query,
                 LANG,
@@ -148,6 +149,11 @@ pub async fn run(embedding_service: &EmbeddingService) {
                 Some(&mut trace),
             )
             .await;
+            work::add(
+                index.meter.as_deref(),
+                Work::TotalNs,
+                query_start.elapsed().as_nanos() as u64,
+            );
 
             if let (Some(meter), Some(before)) = (index.meter.as_ref(), work_before) {
                 let after = meter.snapshot();

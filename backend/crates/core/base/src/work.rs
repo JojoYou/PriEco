@@ -37,7 +37,7 @@ use std::{
   Constants
 */
 /// Number of [Work] kinds.
-pub const WORK_KINDS: usize = 11;
+pub const WORK_KINDS: usize = 17;
 
 /*
   Structures
@@ -67,6 +67,18 @@ pub enum Work {
     IvfBytes,
     /// Compressed meta bytes read.
     MetaBytes,
+    /// Wall time of the whole search, ns.
+    TotalNs,
+    /// Wall time of the direct lookup, ns.
+    DirNs,
+    /// Wall time of the full text search, ns.
+    FtsNs,
+    /// Wall time of the vector search, ns.
+    IvfNs,
+    /// Wall time of fetching meta of found results, ns.
+    FetchNs,
+    /// Wall time of the reranker, ns.
+    RerankNs,
 }
 
 impl Work {
@@ -83,6 +95,12 @@ impl Work {
         Work::IvfVectors,
         Work::IvfBytes,
         Work::MetaBytes,
+        Work::TotalNs,
+        Work::DirNs,
+        Work::FtsNs,
+        Work::IvfNs,
+        Work::FetchNs,
+        Work::RerankNs,
     ];
 
     /// Column name.
@@ -99,6 +117,12 @@ impl Work {
             Work::IvfVectors => "ivf_vectors",
             Work::IvfBytes => "ivf_bytes",
             Work::MetaBytes => "meta_bytes",
+            Work::TotalNs => "total_ns",
+            Work::DirNs => "dir_ns",
+            Work::FtsNs => "fts_ns",
+            Work::IvfNs => "ivf_ns",
+            Work::FetchNs => "fetch_ns",
+            Work::RerankNs => "rerank_ns",
         }
     }
 }

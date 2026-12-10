@@ -59,7 +59,7 @@ use crate::{
 use prieco_core_analytics::{ANALYTICS, Stage};
 use prieco_core_base::{
     SearchResult, WebDocument, colors, url_to_domain_id, url_to_id,
-    work::{self, Work},
+    work::{self, Work, WorkMeter},
 };
 use prieco_core_base::{favicon_url, get_domain};
 use prieco_core_index::{PAGERANK, PRIECO_INDEX, PriecoIndex, VECTOR_CENTROPOIDS};
@@ -643,9 +643,13 @@ pub async fn run_json(
         results[..nn_candidates]
             .sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
 
-        if official_index {
-            ANALYTICS.record_latency(Stage::Rerank, rerank_start.elapsed());
-        }
+        record_stage(
+            official_index,
+            index.meter.as_deref(),
+            Stage::Rerank,
+            Work::RerankNs,
+            rerank_start.elapsed(),
+        );
     }
 
     if let Some(stages) = trace.as_mut() {
@@ -794,6 +798,7 @@ pub async fn run_core_search(
     let lang_clone = lang.to_string();
     let loc_clone = loc.to_string();
 
+    let dir_meter = index.meter.clone();
     let dir_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
         let trimmed = sanitize_string(q_clone.trim()).to_lowercase();
@@ -813,9 +818,7 @@ pub async fn run_core_search(
                 id_score_vec.push((url_to_id(&format!("{}{}/", prefix, domain)), 0.0));
             }
             println!("DIR lookup took {:.3}s", start.elapsed().as_secs_f32());
-            if record {
-                ANALYTICS.record_latency(Stage::Dir, start.elapsed());
-            }
+            record_stage(record, dir_meter.as_deref(), Stage::Dir, Work::DirNs, start.elapsed());
 
             return id_score_vec;
         }
@@ -834,9 +837,7 @@ pub async fn run_core_search(
         }
 
         println!("DIR lookup took {:.3}s", start.elapsed().as_secs_f32());
-        if record {
-            ANALYTICS.record_latency(Stage::Dir, start.elapsed());
-        }
+        record_stage(record, dir_meter.as_deref(), Stage::Dir, Work::DirNs, start.elapsed());
 
         id_score_vec
     });
@@ -870,9 +871,13 @@ pub async fn run_core_search(
             start.elapsed().as_secs_f32(),
             index_clone.reader.searcher().segment_readers().len()
         );
-        if record {
-            ANALYTICS.record_latency(Stage::Fts, start.elapsed());
-        }
+        record_stage(
+            record,
+            index_clone.meter.as_deref(),
+            Stage::Fts,
+            Work::FtsNs,
+            start.elapsed(),
+        );
 
         res
     });
@@ -900,9 +905,13 @@ pub async fn run_core_search(
 
         let final_res: Vec<(u64, f32)> = res.into_iter().take(MAX_IVF).collect();
         println!("Vector search took {:.3}s", start.elapsed().as_secs_f32());
-        if record {
-            ANALYTICS.record_latency(Stage::Vector, start.elapsed());
-        }
+        record_stage(
+            record,
+            vector_index.meter.as_deref(),
+            Stage::Vector,
+            Work::IvfNs,
+            start.elapsed(),
+        );
 
         final_res
     });
@@ -932,9 +941,13 @@ pub async fn run_core_search(
     let fetch_start = std::time::Instant::now();
     let mut fetched_results = fetch_documents(&index, engines_map);
     println!("Fetch took {:.3}s", fetch_start.elapsed().as_secs_f32());
-    if record {
-        ANALYTICS.record_latency(Stage::Fetch, fetch_start.elapsed());
-    }
+    record_stage(
+        record,
+        index.meter.as_deref(),
+        Stage::Fetch,
+        Work::FetchNs,
+        fetch_start.elapsed(),
+    );
 
     let mut dir_results: Vec<WebDocument> = fetched_results.remove("DIR").unwrap_or_default();
     let mut tantivy_results: Vec<WebDocument> = fetched_results.remove("FTS").unwrap_or_default();
@@ -956,6 +969,20 @@ pub async fn run_core_search(
     }
 
     (dir_results, tantivy_results, vector_results, dis_results)
+}
+
+/// Stage time to [ANALYTICS] for the official index, to the work meter of the others.
+fn record_stage(
+    record: bool,
+    meter: Option<&WorkMeter>,
+    stage: Stage,
+    kind: Work,
+    elapsed: std::time::Duration,
+) {
+    if record {
+        ANALYTICS.record_latency(stage, elapsed);
+    }
+    work::add(meter, kind, elapsed.as_nanos() as u64);
 }
 
 /* Index search functions */
