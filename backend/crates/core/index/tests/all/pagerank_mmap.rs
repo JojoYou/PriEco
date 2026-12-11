@@ -53,6 +53,25 @@ fn open_missing_scores_is_error() {
 }
 
 #[test]
+fn open_empty_zero_byte_files_handles_gracefully() {
+    let tmp = TmpDir::new("pr_empty");
+    let id = tmp.join_str("id_map.bin");
+    let sc = tmp.join_str("scores.bin");
+    fs::write(&id, []).unwrap();
+    fs::write(&sc, []).unwrap();
+    match PageRank::open(&id, &sc) {
+        Ok(pr) => {
+            assert!(pr.pairs().is_empty());
+            assert_eq!(pr.lookup(0), None);
+            assert_eq!(pr.get_score("https://example.com"), 0.0);
+        }
+        Err(_) => {
+            // Some platforms reject 0-byte mmaps; either clean empty PageRank or Err is valid.
+        }
+    }
+}
+
+#[test]
 fn pairs_exposes_whole_map() {
     let tmp = TmpDir::new("pr3");
     let id = tmp.join_str("id_map.bin");

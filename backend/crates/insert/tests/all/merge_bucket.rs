@@ -234,9 +234,6 @@ fn vector_process_empty_buffer_is_ok() {
     assert!(buf.is_empty());
 }
 
-/// BUG: without the `cuda` feature `CentroidIndex::assign_batch` returns an empty Vec,
-/// and `vector_process` indexes `bucket_ids[i]`, panicking with index out of bounds
-/// instead of returning an error. The whole inserter thread dies.
 #[cfg(not(feature = "cuda"))]
 #[test]
 fn vector_process_without_cuda_returns_error_instead_of_panicking() {
@@ -246,5 +243,9 @@ fn vector_process_without_cuda_returns_error_instead_of_panicking() {
     let r = catch_unwind(AssertUnwindSafe(|| {
         vector_process(&mut buf, &PRIECO_CONFIG.vector_path)
     }));
-    assert!(r.is_ok(), "vector_process panicked");
+    let inner = r.expect("vector_process panicked");
+    assert!(
+        inner.is_err(),
+        "expected Err when cuda feature is disabled, got Ok"
+    );
 }

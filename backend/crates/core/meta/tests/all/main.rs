@@ -2,3 +2,4 @@
 //! separately took most of the test build time).
 
 mod decode;
+mod meta_db;

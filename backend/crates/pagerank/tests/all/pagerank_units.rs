@@ -654,27 +654,67 @@ fn merge_total_nodes_with_whitespace_is_parsed() {
     assert_eq!(IdMap::open(&id_map).unwrap().lookup(8), Some(3));
 }
 
-/// BUG: a corrupted total_nodes file is silently parsed as 0 (`unwrap_or(0)`),
-/// so new nodes reuse ids that are already taken in the existing id map.
 #[test]
 fn merge_corrupt_total_nodes_must_not_reuse_existing_ids() {
     let t = Tmp::new();
     let (id_map, nodes, merged, total) = merge_dirs(&t);
     write_pairs_raw(&id_map, &[(5, 0), (6, 1), (7, 2)]);
+    let original_bytes = fs::read(&id_map).unwrap();
     fs::write(&total, "not a number").unwrap();
     let s = t.p("s.bin");
     write_pairs_raw(&s, &[(8, 9)]);
     let result = merge::run_with(&[s], &id_map, &nodes, &merged, &total);
-    if result.is_ok() {
-        let ids: Vec<u64> = IdMap::open(&id_map)
-            .unwrap()
-            .pairs()
-            .iter()
-            .map(|p| p.1)
-            .collect();
-        let unique: HashSet<u64> = ids.iter().copied().collect();
-        assert_eq!(unique.len(), ids.len(), "duplicate ids assigned: {:?}", ids);
-    }
+    assert!(result.is_err(), "corrupt total_nodes must return Err");
+    assert_eq!(
+        fs::read(&id_map).unwrap(),
+        original_bytes,
+        "existing id_map must remain intact on error"
+    );
+}
+
+#[test]
+fn merge_incremental_with_zero_new_nodes_preserves_map_and_count() {
+    let t = Tmp::new();
+    let (id_map, nodes, merged, total) = merge_dirs(&t);
+    write_pairs_raw(&id_map, &[(10, 0), (20, 1), (30, 2)]);
+    fs::write(&total, "3").unwrap();
+    let s = t.p("s.bin");
+    write_pairs_raw(&s, &[(10, 20), (20, 30), (30, 10)]);
+    let n = merge::run_with(&[s], &id_map, &nodes, &merged, &total).unwrap();
+    assert_eq!(n, 3);
+    assert_eq!(read_pairs_raw(&id_map), vec![(10, 0), (20, 1), (30, 2)]);
+}
+
+#[test]
+fn merge_incremental_all_new_hashes_below_min_of_old() {
+    let t = Tmp::new();
+    let (id_map, nodes, merged, total) = merge_dirs(&t);
+    write_pairs_raw(&id_map, &[(100, 0), (200, 1)]);
+    fs::write(&total, "2").unwrap();
+    let s = t.p("s.bin");
+    write_pairs_raw(&s, &[(5, 10), (1, 5)]);
+    let n = merge::run_with(&[s], &id_map, &nodes, &merged, &total).unwrap();
+    assert_eq!(n, 5);
+    assert_eq!(
+        read_pairs_raw(&id_map),
+        vec![(1, 2), (5, 3), (10, 4), (100, 0), (200, 1)]
+    );
+}
+
+#[test]
+fn merge_incremental_all_new_hashes_above_max_of_old() {
+    let t = Tmp::new();
+    let (id_map, nodes, merged, total) = merge_dirs(&t);
+    write_pairs_raw(&id_map, &[(10, 0), (20, 1)]);
+    fs::write(&total, "2").unwrap();
+    let s = t.p("s.bin");
+    write_pairs_raw(&s, &[(500, 300), (400, 500)]);
+    let n = merge::run_with(&[s], &id_map, &nodes, &merged, &total).unwrap();
+    assert_eq!(n, 5);
+    assert_eq!(
+        read_pairs_raw(&id_map),
+        vec![(10, 0), (20, 1), (300, 2), (400, 3), (500, 4)]
+    );
 }
 
 /* ───────────────────────────── translate::run_with ───────────────────────────── */
@@ -774,6 +814,101 @@ fn translate_handles_extreme_hash_values() {
     write_pairs_raw(&shard, &[(0, u64::MAX), (u64::MAX, 0)]);
     translate::run_with(vec![shard], &id_map, &edges_sorted, &edges_dir).unwrap();
     assert_eq!(read_pairs_zstd(&edges_sorted), vec![(0, 1), (1, 0)]);
+}
+
+#[test]
+fn translate_multi_shard_kway_merge_and_dedup_with_existing_edges() {
+    let t = Tmp::new();
+    let edges_dir = t.dir("edges");
+    let id_map = t.p("id_map.bin");
+    let edges_sorted = t.p("edges_sorted.bin.zst");
+    // 5 nodes: hash -> node_id
+    write_pairs_raw(&id_map, &[(10, 0), (20, 1), (30, 2), (40, 3), (50, 4)]);
+    // Existing sorted edges
+    write_pairs_zstd(&edges_sorted, &[(0, 3), (2, 4), (4, 0)]);
+
+    let s1 = format!("{}/h0.bin", edges_dir);
+    let s2 = format!("{}/h1.bin", edges_dir);
+    let s3 = format!("{}/h2.bin", edges_dir);
+    // Overlapping and interleaved across 3 shards + duplicates of existing edges
+    write_pairs_raw(&s1, &[(50, 10), (10, 20), (30, 50)]);
+    write_pairs_raw(&s2, &[(20, 30), (10, 20), (40, 10)]);
+    write_pairs_raw(&s3, &[(10, 40), (30, 20), (20, 30)]);
+
+    translate::run_with(vec![s1, s2, s3], &id_map, &edges_sorted, &edges_dir).unwrap();
+    assert_eq!(
+        read_pairs_zstd(&edges_sorted),
+        vec![(0, 1), (0, 3), (1, 2), (2, 1), (2, 4), (3, 0), (4, 0),]
+    );
+}
+
+#[test]
+fn translate_empty_id_map_produces_empty_edges() {
+    let t = Tmp::new();
+    let edges_dir = t.dir("edges");
+    let id_map = t.p("id_map.bin");
+    let edges_sorted = t.p("edges_sorted.bin.zst");
+    File::create(&id_map).unwrap();
+    let shard = format!("{}/s.bin", edges_dir);
+    write_pairs_raw(&shard, &[(10, 20), (30, 40)]);
+    translate::run_with(vec![shard], &id_map, &edges_sorted, &edges_dir).unwrap();
+    assert!(read_pairs_zstd(&edges_sorted).is_empty());
+}
+
+#[test]
+fn translate_drops_hashes_below_min_and_above_max_of_id_map() {
+    let t = Tmp::new();
+    let edges_dir = t.dir("edges");
+    let id_map = t.p("id_map.bin");
+    let edges_sorted = t.p("edges_sorted.bin.zst");
+    write_pairs_raw(&id_map, &[(100, 0), (200, 1)]);
+    let shard = format!("{}/s.bin", edges_dir);
+    write_pairs_raw(
+        &shard,
+        &[
+            (1, 100),   // src < min
+            (100, 50),  // dst < min
+            (100, 200), // valid
+            (200, 999), // dst > max
+            (999, 200), // src > max
+            (200, 100), // valid
+        ],
+    );
+    translate::run_with(vec![shard], &id_map, &edges_sorted, &edges_dir).unwrap();
+    assert_eq!(read_pairs_zstd(&edges_sorted), vec![(0, 1), (1, 0)]);
+}
+
+#[test]
+fn translate_empty_hash_shards_preserves_existing_edges_sorted() {
+    let t = Tmp::new();
+    let edges_dir = t.dir("edges");
+    let id_map = t.p("id_map.bin");
+    let edges_sorted = t.p("edges_sorted.bin.zst");
+    write_pairs_raw(&id_map, &[(10, 0), (20, 1)]);
+    write_pairs_zstd(&edges_sorted, &[(0, 1), (1, 0)]);
+    translate::run_with(vec![], &id_map, &edges_sorted, &edges_dir).unwrap();
+    assert_eq!(read_pairs_zstd(&edges_sorted), vec![(0, 1), (1, 0)]);
+}
+
+#[test]
+fn translate_corrupt_existing_edges_sorted_errors_without_destroying_old_file() {
+    let t = Tmp::new();
+    let edges_dir = t.dir("edges");
+    let id_map = t.p("id_map.bin");
+    let edges_sorted = t.p("edges_sorted.bin.zst");
+    write_pairs_raw(&id_map, &[(10, 0), (20, 1)]);
+    let corrupt_bytes = b"not a valid zstd frame at all".to_vec();
+    fs::write(&edges_sorted, &corrupt_bytes).unwrap();
+    let shard = format!("{}/s.bin", edges_dir);
+    write_pairs_raw(&shard, &[(10, 20)]);
+
+    let res = translate::run_with(vec![shard], &id_map, &edges_sorted, &edges_dir);
+    assert!(res.is_err(), "corrupt existing edges_sorted must fail");
+    assert_eq!(
+        fs::read(&edges_sorted).unwrap(),
+        corrupt_bytes,
+        "old edges_sorted must not be overwritten on error"
+    );
 }
 
 /* ───────────────────────────── csr::run_with ───────────────────────────── */

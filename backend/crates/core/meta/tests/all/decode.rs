@@ -5,7 +5,7 @@
 //! Tokens of 1..=3 "plain" bytes are inline text, everything else is a dictionary id.
 
 use prieco_core_meta::decode::{
-    DecodeMode, ResolvedToken, decode_blob_to_html_rendered, decode_blob_to_text, search_word_by_id,
+    decode_blob_to_html_rendered, decode_blob_to_text, search_word_by_id,
 };
 
 const END: [u8; 4] = [255, 255, 255, 255];
@@ -227,29 +227,36 @@ fn short_terminator_at_end_does_not_panic() {
     );
 }
 
-/// BUG: `resolve_token` builds the dictionary id with `b << (8 * j)` for every byte of the
-/// token. For tokens longer than 8 bytes the shift is >= 64 bits, which panics in debug
-/// builds ("attempt to shift left with overflow") and silently wraps in release.
 #[test]
 fn token_longer_than_8_bytes_does_not_panic() {
     let long = [b'x'; 12];
     let b = raw_blob(&[(b'p', &[&long[..], b"ok"])]);
-    let r = std::panic::catch_unwind(|| decode_blob_to_text(&b));
-    assert!(r.is_ok(), "decoding a 12 byte token panicked");
+    let out = decode_blob_to_text(&b);
+    assert_eq!(out, "<p> ok </p>\n");
 }
 
-/// BUG: same shift overflow, first hit at 9 bytes.
 #[test]
 fn every_token_length_decodes_without_panicking() {
     for len in 1..=254usize {
         for fill in [b'a', 0u8, 0xFE] {
             let tok = vec![fill; len];
             let b = raw_blob(&[(b'p', &[&tok[..], b"ok"])]);
-            let r = std::panic::catch_unwind(|| {
-                decode_blob_to_text(&b);
-                decode_blob_to_html_rendered(&b, "/p?u=");
-            });
-            assert!(r.is_ok(), "len {} fill {:#x} panicked", len, fill);
+            let text = decode_blob_to_text(&b);
+            assert!(
+                text.contains("ok"),
+                "len {} fill {:#x}: {:?}",
+                len,
+                fill,
+                text
+            );
+            let html = decode_blob_to_html_rendered(&b, "/p?u=");
+            assert!(
+                html.contains("ok"),
+                "len {} fill {:#x}: {:?}",
+                len,
+                fill,
+                html
+            );
         }
     }
 }
@@ -259,22 +266,19 @@ fn every_token_length_decodes_without_panicking() {
 fn oversized_token_does_not_hide_following_words() {
     let long = [b'x'; 12];
     let b = raw_blob(&[(b'p', &[&long[..], b"ok"])]);
-    let r = std::panic::catch_unwind(|| decode_blob_to_text(&b));
-    if let Ok(text) = r {
-        assert!(text.contains("ok"), "{:?}", text);
-    }
+    let text = decode_blob_to_text(&b);
+    assert_eq!(text, "<p> ok </p>\n");
+    let html = decode_blob_to_html_rendered(&b, "/p?u=");
+    assert_eq!(html, "<div><strong>[p]</strong><br><span>ok</span></div>\n");
 }
 
-/// BUG: same shift overflow as above, for the longest token the format allows.
 #[test]
 fn max_length_token_does_not_panic() {
     let long = [7u8; 254];
     let b = raw_blob(&[(b'p', &[&long[..]])]);
-    let r = std::panic::catch_unwind(|| decode_blob_to_html_rendered(&b, ""));
-    assert!(r.is_ok(), "decoding a 254 byte token panicked");
+    assert_eq!(decode_blob_to_html_rendered(&b, ""), "");
 }
 
-/// BUG: same shift overflow; random input sooner or later contains a token > 8 bytes.
 #[test]
 fn random_garbage_never_panics() {
     // simple deterministic LCG, no extra deps
@@ -408,6 +412,70 @@ fn html_multiple_sections() {
     assert!(out.ends_with("<i>x</i></div>\n"));
 }
 
+#[test]
+fn html_zero_length_tokens_are_skipped_without_extra_spaces() {
+    // Zero-length tokens between words are skipped, while the space after "hi" is emitted
+    // because the next byte (0) is not 255.
+    let b = [
+        0, b'p', 0, 2, b'h', b'i', 0, 2, b'y', b'o', 0, 255, 255, 255, 255,
+    ];
+    assert_eq!(
+        decode_blob_to_html_rendered(&b, ""),
+        "<div><strong>[p]</strong><br><span>hi yo</span></div>\n"
+    );
+}
+
+#[test]
+fn html_missing_terminator_at_eof_renders_words() {
+    let b = [0, b'p', 2, b'h', b'i', 2, b'y', b'o'];
+    assert_eq!(
+        decode_blob_to_html_rendered(&b, ""),
+        "<div><strong>[p]</strong><br><span>hi yo</span></div>\n"
+    );
+}
+
+#[test]
+fn html_truncated_token_stops_current_tag_without_panic() {
+    // Tag 'p' has valid "ok", then len=5 with only 2 bytes remaining ('a', 'b').
+    // The truncated token ends 'p'; 'a' starts a new tag whose token 'b' (len 98) is also truncated.
+    let b = [0, b'p', 2, b'o', b'k', 5, b'a', b'b'];
+    assert_eq!(
+        decode_blob_to_html_rendered(&b, ""),
+        "<div><strong>[p]</strong><br><span>ok</span></div>\n"
+    );
+}
+
+#[test]
+fn html_image_url_encodes_allowed_punctuation() {
+    let b = raw_blob(&[(b'i', &[b"a?b", b"c'd", b"e!f", b"g,h"])]);
+    assert_eq!(
+        decode_blob_to_html_rendered(&b, "/img?u="),
+        "<div><strong>[img_src]</strong><br><img src=\"/img?u=a%3Fbc%27de%21fg%2Ch\" /></div>\n"
+    );
+}
+
+#[test]
+fn html_zstd_multi_tag_renders_all_tag_kinds() {
+    let b = zstd_blob(&[
+        (b'1', &[b"Top"]),
+        (b'p', &[b"hi", b"all"]),
+        (b'm', &[b"k.v"]),
+        (b'h', &[b"a.b", b".c"]),
+        (b'i', &[b"x.y", b"z,1"]),
+        (b's', &[]),
+    ]);
+    assert_eq!(
+        decode_blob_to_html_rendered(&b, "/p?u="),
+        concat!(
+            "<div><strong>[h1]</strong><br><span>Top</span></div>\n",
+            "<div><strong>[p]</strong><br><span>hi all</span></div>\n",
+            "<div><strong>[meta]</strong> <i>k.v</i></div>\n",
+            "<div><strong>[a_href]</strong><a href=\"a.b.c\" target=\"_blank\">a.b.c</a></div>\n",
+            "<div><strong>[img_src]</strong><br><img src=\"/p?u=x.yz%2C1\" /></div>\n",
+        )
+    );
+}
+
 /// SECURITY: in html mode a_href is emitted verbatim into `href="..."`.
 /// Short plain tokens can only contain [A-Za-z0-9.,-!?'] so quotes/brackets can't be
 /// injected today, but a single quote survives and `javascript` style payloads are
@@ -426,23 +494,7 @@ fn html_href_never_contains_double_quote_or_angle_brackets() {
     }
 }
 
-/* ───────────────────────────── DecodeMode / dictionary ───────────────────────────── */
-
-#[test]
-fn decode_mode_variants_construct() {
-    let a = DecodeMode::Text;
-    let b = DecodeMode::Html { proxy_prefix: "/p" };
-    assert!(matches!(a, DecodeMode::Text));
-    assert!(matches!(b, DecodeMode::Html { proxy_prefix: "/p" }));
-}
-
-#[test]
-fn resolved_token_variants_construct() {
-    let r = ResolvedToken::Raw("x");
-    let c = ResolvedToken::Cached(std::sync::Arc::new("y".to_string()));
-    assert!(matches!(r, ResolvedToken::Raw("x")));
-    assert!(matches!(c, ResolvedToken::Cached(ref s) if s.as_str() == "y"));
-}
+/* ───────────────────────────── dictionary ───────────────────────────── */
 
 #[test]
 fn small_dictionary_ids_are_hits_with_empty_word() {

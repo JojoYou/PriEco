@@ -20,6 +20,10 @@ use crate::common::{sandbox, unique};
 
 /// Both query tests touch the same "queries:{today}" key
 static QUERY_TESTS: Mutex<()> = Mutex::new(());
+/// Visitor and country tests share today's visitor/pageview/country keys
+static VISITOR_TESTS: Mutex<()> = Mutex::new(());
+/// Worker batch tests share today's worker_* counters
+static WORKER_TESTS: Mutex<()> = Mutex::new(());
 
 fn today() -> Date {
     OffsetDateTime::now_utc().date()
@@ -114,8 +118,6 @@ fn record_query_increments_today_and_reads_past_days() {
     assert_eq!(s[1].0, day(3));
 }
 
-/// BUG: `inc` is a read-modify-write (`get_u64` then `insert`) without any lock,
-/// so concurrent `record_query` calls lose increments.
 #[test]
 fn record_query_is_safe_under_concurrency() {
     sandbox();
@@ -146,6 +148,7 @@ fn record_query_is_safe_under_concurrency() {
 #[test]
 fn visitors_pageviews_countries_and_dedup() {
     sandbox();
+    let _guard = VISITOR_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     put_u64(&format!("visitors:{}", day(1)), 7);
     put_u64(&format!("pageviews:{}", day(1)), 9);
 
@@ -204,6 +207,75 @@ fn visitors_pageviews_countries_and_dedup() {
             k
         );
     }
+}
+
+#[test]
+fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys() {
+    sandbox();
+    let _guard = VISITOR_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+
+    let t = day(0);
+    let y = day(1);
+    let k_high = format!("country:{t}:zz_high");
+    let k_mid = format!("country:{t}:zz_mid");
+    let k_corrupt = format!("country:{t}:zz_corrupt");
+    let k_yest = format!("country:{y}:zz_yest");
+    let k_case = format!("country:{t}:zz_case");
+    let mut k_non_utf8 = format!("country:{t}:").into_bytes();
+    k_non_utf8.extend_from_slice(&[0xff, 0xfe]);
+
+    // Guard ensures injected test keys are always removed even if an assertion fails.
+    struct RemoveOnDrop(Vec<Vec<u8>>);
+    impl Drop for RemoveOnDrop {
+        fn drop(&mut self) {
+            for k in &self.0 {
+                let _ = PRIECO_META.analytics_ks.remove(k);
+            }
+        }
+    }
+    let _cleanup = RemoveOnDrop(vec![
+        k_high.as_bytes().to_vec(),
+        k_mid.as_bytes().to_vec(),
+        k_corrupt.as_bytes().to_vec(),
+        k_yest.as_bytes().to_vec(),
+        k_case.as_bytes().to_vec(),
+        k_non_utf8.clone(),
+    ]);
+
+    put_u64(&k_high, 50);
+    put_u64(&k_mid, 20);
+    put_raw(&k_corrupt, &[1, 2, 3]);
+    put_u64(&k_yest, 999);
+    PRIECO_META
+        .analytics_ks
+        .insert(&k_non_utf8, 77u64.to_le_bytes())
+        .unwrap();
+
+    // Case merging: "ZZ_CASE" and "zz_case" merge into "zz_case" with count 2.
+    ANALYTICS.record_visitor("198.18.0.1", "UA-C", "case-test", Some("ZZ_CASE"));
+    ANALYTICS.record_visitor("198.18.0.2", "UA-C", "case-test", Some("zz_case"));
+
+    let top = ANALYTICS.top_countries();
+
+    // Non-UTF8 key skipped, yesterday excluded.
+    assert!(!top.iter().any(|(c, _)| c == "zz_yest"));
+    assert_eq!(
+        top.iter().find(|(c, _)| c == "zz_case").map(|(_, n)| *n),
+        Some(2)
+    );
+    assert_eq!(
+        top.iter().find(|(c, _)| c == "zz_corrupt").map(|(_, n)| *n),
+        Some(0)
+    );
+
+    // Strictly non-increasing counts; zz_high (50) before zz_mid (20) before zz_case (2) before zz_corrupt (0).
+    for pair in top.windows(2) {
+        assert!(pair[0].1 >= pair[1].1, "not sorted descending: {:?}", top);
+    }
+    let pos = |code: &str| top.iter().position(|(c, _)| c == code).unwrap();
+    assert!(pos("zz_high") < pos("zz_mid"));
+    assert!(pos("zz_mid") < pos("zz_case"));
+    assert!(pos("zz_case") < pos("zz_corrupt"));
 }
 
 /* ───────────────────────────── api requests ───────────────────────────── */
@@ -335,6 +407,7 @@ fn flush_twice_is_harmless() {
 #[test]
 fn worker_batches_count_pages_bytes_and_unique_workers() {
     sandbox();
+    let _guard = WORKER_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let get = |n: &str| ANALYTICS.counter_series(n, 1)[0].1;
     let (b0, p0, by0, w0) = (
         get("worker_batches"),
@@ -356,11 +429,28 @@ fn worker_batches_count_pages_bytes_and_unique_workers() {
     assert_eq!(get("worker_bytes"), by0 + 1000);
     assert_eq!(get("workers"), w0 + 1);
 
-    // a new worker
+    // a new worker with zero pages and zero bytes still increments batches and workers
     ANALYTICS.record_worker_batch("198.51.100.2", 0, 0);
     assert_eq!(get("worker_batches"), b0 + 3);
     assert_eq!(get("worker_pages"), p0 + 15);
+    assert_eq!(get("worker_bytes"), by0 + 1000);
     assert_eq!(get("workers"), w0 + 2);
+
+    // Worker fingerprints are hashed, never storing raw IPs in keys
+    let wseen: Vec<String> = PRIECO_META
+        .analytics_ks
+        .prefix(format!("wseen:{}:", day(0)).as_bytes())
+        .filter_map(|g| g.key().ok())
+        .map(|k| String::from_utf8_lossy(&k).into_owned())
+        .collect();
+    assert!(wseen.len() >= 2);
+    for k in wseen {
+        assert!(
+            !k.contains("198.51.100"),
+            "raw worker IP leaked into analytics key {}",
+            k
+        );
+    }
 }
 
 /* ───────────────────────────── latency ───────────────────────────── */
@@ -432,6 +522,25 @@ fn latency_hist_merges_days_and_daily_splits_them() {
 }
 
 #[test]
+fn latency_hist_sums_same_bucket_across_multiple_days_for_rerank() {
+    sandbox();
+    let k = Stage::Rerank.key();
+    put_u64(&format!("lat:{}:{}:110", day(2), k), 4);
+    put_u64(&format!("lat:{}:{}:110", day(1), k), 6);
+    ANALYTICS.record_latency(Stage::Rerank, StdDuration::from_millis(1));
+    ANALYTICS.record_latency(Stage::Rerank, StdDuration::from_millis(1));
+
+    assert_eq!(
+        ANALYTICS.latency_hist(Stage::Rerank, 3),
+        BTreeMap::from([(110u16, 12u64)])
+    );
+    assert_eq!(
+        ANALYTICS.latency_hist(Stage::Rerank, 1),
+        BTreeMap::from([(110u16, 2u64)])
+    );
+}
+
+#[test]
 fn latency_ignores_unparsable_buckets_and_reads_corrupt_counts_as_zero() {
     sandbox();
     let k = Stage::Core.key();
@@ -456,20 +565,32 @@ fn latency_stages_do_not_leak_into_each_other() {
 fn purge_removes_only_entries_older_than_30_days() {
     sandbox();
     let tag = unique("purge");
+    let d31 = day(31);
+    let d30 = day(30);
+
+    // Exact 31-day purge boundary across all 9 analytics prefixes
     let old = [
-        "queries:2000-01-01".to_string(),
-        "visitors:2000-01-01".to_string(),
-        "pageviews:2000-01-01".to_string(),
-        "country:2000-01-01:sk".to_string(),
-        format!("seen:2000-01-01:{}", tag),
-        "api:total:2000-01-01".to_string(),
-        "lat:2000-01-01:core:010".to_string(),
-        format!("ctr:2000-01-01:{}", tag),
-        format!("wseen:2000-01-01:{}", tag),
-        format!("ctr:{}:{}", day(31), tag),
+        format!("queries:{d31}"),
+        format!("visitors:{d31}"),
+        format!("pageviews:{d31}"),
+        format!("country:{d31}:sk"),
+        format!("seen:{d31}:{tag}"),
+        format!("api:total:{d31}"),
+        format!("lat:{d31}:core:010"),
+        format!("ctr:{d31}:{tag}"),
+        format!("wseen:{d31}:{tag}"),
     ];
+    // Exact 30-day keep boundary across all 9 analytics prefixes + non-date/future/unrelated keys
     let keep = [
-        format!("ctr:{}:{}", day(30), tag),
+        format!("queries:{d30}"),
+        format!("visitors:{d30}"),
+        format!("pageviews:{d30}"),
+        format!("country:{d30}:sk"),
+        format!("seen:{d30}:{tag}"),
+        format!("api:total:{d30}"),
+        format!("lat:{d30}:core:010"),
+        format!("ctr:{d30}:{tag}"),
+        format!("wseen:{d30}:{tag}"),
         format!("ctr:{}:{}", day(29), tag),
         format!("ctr:{}:{}", day(0), tag),
         format!("ctr:notadate:{}", tag),
@@ -480,6 +601,15 @@ fn purge_removes_only_entries_older_than_30_days() {
         put_u64(k, 1);
     }
 
+    // Non-UTF8 key under a purged prefix must be ignored without panicking or deleting
+    let mut non_utf8_key = b"ctr:2000-01-01:".to_vec();
+    non_utf8_key.extend_from_slice(&[0xff, 0xfe]);
+    non_utf8_key.extend_from_slice(tag.as_bytes());
+    PRIECO_META
+        .analytics_ks
+        .insert(&non_utf8_key, 1u64.to_le_bytes())
+        .unwrap();
+
     ANALYTICS.purge_expired();
 
     for k in &old {
@@ -488,6 +618,15 @@ fn purge_removes_only_entries_older_than_30_days() {
     for k in &keep {
         assert!(raw(k).is_some(), "{} should be kept", k);
     }
+    assert!(
+        PRIECO_META
+            .analytics_ks
+            .get(&non_utf8_key)
+            .unwrap()
+            .is_some(),
+        "non-UTF8 key should be left untouched"
+    );
+    let _ = PRIECO_META.analytics_ks.remove(&non_utf8_key);
 }
 
 #[test]
@@ -495,4 +634,32 @@ fn purge_on_clean_database_is_harmless() {
     sandbox();
     ANALYTICS.purge_expired();
     ANALYTICS.purge_expired();
+}
+
+#[test]
+fn background_purge_task_runs_initial_purge_and_can_be_aborted() {
+    sandbox();
+    let expired = format!("ctr:2000-01-01:{}", unique("bg_purge"));
+    put_u64(&expired, 7);
+    assert!(raw(&expired).is_some());
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let handle = tokio::spawn(async {
+            ANALYTICS.background_purge_task().await;
+        });
+        // Yield once so background_purge_task runs its immediate purge_expired() and hits sleep.
+        tokio::time::sleep(StdDuration::from_millis(50)).await;
+        assert_eq!(
+            raw(&expired),
+            None,
+            "background_purge_task must purge expired keys immediately on startup"
+        );
+        handle.abort();
+        let err = handle.await.unwrap_err();
+        assert!(err.is_cancelled());
+    });
 }

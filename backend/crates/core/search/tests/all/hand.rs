@@ -290,8 +290,6 @@ fn query_string_and_fragment_are_ignored() {
     assert_factor(factor(base("http://a.xyz#/x/y"), QueryIntent::Unknown), 1.0);
 }
 
-/// BUG: the depth penalty counts raw slashes, so "http://a.xyz/" (3 slashes) is
-/// penalised against "http://a.xyz" (2 slashes) although both are the same homepage.
 #[test]
 fn trailing_slash_does_not_change_score() {
     let a = factor(base("http://a.xyz"), QueryIntent::Unknown);
@@ -388,6 +386,139 @@ fn has_500_words_boost_depends_on_intent() {
     assert_factor(factor(d.clone(), QueryIntent::Unknown), W_500);
     assert_factor(factor(d.clone(), QueryIntent::Navigational), W_500);
     assert_factor(factor(d.clone(), QueryIntent::Informational), W_500 * 1.1);
+    assert_factor(factor(d, QueryIntent::CommercialInvestigation), W_500 * 1.1);
+}
+
+#[test]
+fn informational_readability_branches_for_complex_simple_and_empty_queries() {
+    let weights = hand::RankingWeights::default();
+
+    // Complex query (avg word len > 7.0) rewards low readability (1.0 - confidence/100)
+    let mut easy = base("http://a.xyz");
+    easy.confidence = 90.0;
+    let mut dense = base("http://a.xyz");
+    dense.confidence = 10.0;
+
+    let complex_easy = hand::quality(
+        &easy,
+        "thermodynamics electrodynamics",
+        "en",
+        "zz",
+        &QueryIntent::Informational,
+        &weights,
+        false,
+    );
+    let complex_dense = hand::quality(
+        &dense,
+        "thermodynamics electrodynamics",
+        "en",
+        "zz",
+        &QueryIntent::Informational,
+        &weights,
+        false,
+    );
+    assert_factor(
+        complex_easy,
+        0.9 * (1.0 + (1.0 - 0.9) * weights.confidence_multi * 1.4),
+    );
+    assert_factor(
+        complex_dense,
+        0.9 * (1.0 + (1.0 - 0.1) * weights.confidence_multi * 1.4),
+    );
+    assert!(complex_dense > complex_easy);
+
+    // Simple query (avg word len <= 7.0) rewards high readability
+    let simple_easy = hand::quality(
+        &easy,
+        "cat dog",
+        "en",
+        "zz",
+        &QueryIntent::Informational,
+        &weights,
+        false,
+    );
+    let simple_dense = hand::quality(
+        &dense,
+        "cat dog",
+        "en",
+        "zz",
+        &QueryIntent::Informational,
+        &weights,
+        false,
+    );
+    assert_factor(
+        simple_easy,
+        0.9 * (1.0 + 0.9 * weights.confidence_multi * 1.4),
+    );
+    assert_factor(
+        simple_dense,
+        0.9 * (1.0 + 0.1 * weights.confidence_multi * 1.4),
+    );
+    assert!(simple_easy > simple_dense);
+
+    // Empty query defaults avg_word_len to 5.0 (simple branch) and triggers title_match_boost
+    let empty_easy = hand::quality(
+        &easy,
+        "",
+        "en",
+        "zz",
+        &QueryIntent::Informational,
+        &weights,
+        false,
+    );
+    assert_factor(
+        empty_easy,
+        W_TITLE * 0.9 * (1.0 + 0.9 * weights.confidence_multi * 1.4),
+    );
+}
+
+#[test]
+fn mobile_user_applies_custom_mobile_weights() {
+    let mut weights = hand::RankingWeights::default();
+    weights.is_mobile_boost = 1.3;
+    weights.mobile_unfriendly_penalty = 0.7;
+
+    let mut mobile_doc = base("http://a.xyz");
+    mobile_doc.is_mobile = true;
+    let desktop_doc = base("http://a.xyz");
+
+    assert_factor(
+        hand::quality(
+            &mobile_doc,
+            "zzz",
+            "en",
+            "zz",
+            &QueryIntent::Unknown,
+            &weights,
+            true,
+        ),
+        1.3,
+    );
+    assert_factor(
+        hand::quality(
+            &desktop_doc,
+            "zzz",
+            "en",
+            "zz",
+            &QueryIntent::Unknown,
+            &weights,
+            true,
+        ),
+        0.7,
+    );
+    // Non-mobile users ignore mobile weights
+    assert_factor(
+        hand::quality(
+            &mobile_doc,
+            "zzz",
+            "en",
+            "zz",
+            &QueryIntent::Unknown,
+            &weights,
+            false,
+        ),
+        1.0,
+    );
 }
 
 #[test]
@@ -488,8 +619,30 @@ fn commercial_product_and_shop_domains() {
         W_SHOP_PRODUCT * W_DEPTH.powi(2),
     );
     assert_factor(
+        factor(
+            base("http://a.xyz/item/42"),
+            QueryIntent::CommercialInvestigation,
+        ),
+        W_SHOP_PRODUCT * W_DEPTH.powi(2),
+    );
+    assert_factor(
+        factor(
+            base("http://a.xyz/review-best"),
+            QueryIntent::CommercialInvestigation,
+        ),
+        W_SHOP_PRODUCT * W_DEPTH,
+    );
+    assert_factor(
         factor(base("http://a.shop"), QueryIntent::CommercialInvestigation),
         W_SHOP_DOMAIN,
+    );
+    assert_factor(
+        factor(base("http://a.store"), QueryIntent::CommercialInvestigation),
+        W_SHOP_DOMAIN,
+    );
+    assert_factor(
+        factor(base("http://a.com"), QueryIntent::CommercialInvestigation),
+        W_SHOP_DOMAIN * W_DEV_COM,
     );
 }
 
@@ -517,8 +670,20 @@ fn informational_prefers_wikipedia_and_gov_edu_and_penalises_shops() {
         W_INFO_GOV * 0.9,
     );
     assert_factor(
+        factor(base("http://a.gov"), QueryIntent::Informational),
+        W_INFO_GOV * 0.9,
+    );
+    assert_factor(
+        factor(base("http://a.org"), QueryIntent::Informational),
+        W_INFO_GOV * W_ORG_NET * 0.9,
+    );
+    assert_factor(
         factor(base("http://a.shop"), QueryIntent::Informational),
         W_INFO_SHOP * 0.9,
+    );
+    assert_factor(
+        factor(base("http://a.xyz/product/1"), QueryIntent::Informational),
+        W_INFO_SHOP * W_DEPTH.powi(2) * 0.9,
     );
 }
 
@@ -618,6 +783,35 @@ fn goggle_path_rules_boost_matching_urls() {
     assert_factor(f, 1.3);
     let f = goggle(base("http://a.xyz/shop"), &[Arc::new(g)]);
     assert_factor(f, 1.0);
+}
+
+#[test]
+fn goggle_path_cap_query_strip_important_and_mixed_rules() {
+    let url = "http://a.xyz/blog?ref=1#section";
+    let id = url_to_domain_id(url);
+
+    // Path boost is capped at 3.0 (1.45) and matches after query/fragment stripping
+    let mut g_path = rules();
+    g_path.path.push(("a.xyz/blog$".into(), 50.0));
+    assert_factor(goggle(base(url), &[Arc::new(g_path.clone())]), 1.45);
+
+    // Mixed boost + downrank on same domain in one goggle multiply together
+    let mut g_mixed = rules();
+    g_mixed.boost.insert(id, 2.0); // 1.3
+    g_mixed.downrank.insert(id, 1.0); // 0.5
+    assert_factor(goggle(base(url), &[Arc::new(g_mixed)]), 1.3 * 0.5);
+
+    // Important goggle replaces domain rules of other goggles, while path rules still apply
+    let mut g_imp = rules();
+    g_imp.important.insert(id);
+    g_imp.boost.insert(id, 2.0); // 1.3
+    let mut g_other = rules();
+    g_other.downrank.insert(id, 3.0); // ignored because g_imp is important
+    g_other.path.push(("a.xyz/blog$".into(), 2.0)); // 1.3 still applies
+    assert_factor(
+        goggle(base(url), &[Arc::new(g_imp), Arc::new(g_other)]),
+        1.3 * 1.3,
+    );
 }
 
 /* ───────────────────────────── logits ───────────────────────────── */

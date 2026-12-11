@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use prieco_core_query::{Bang, EntityRegistry, EntityType, GeoCoords, QueryIntent, TaggedEntity};
+use prieco_core_query::{Bang, EntityRegistry, GeoCoords, QueryIntent};
 
 /* ───────────────────────────── result structs ───────────────────────────── */
 
@@ -21,40 +21,14 @@ fn bang_deserializes() {
 /* ───────────────────────────── enums ───────────────────────────── */
 
 #[test]
-fn query_intents_are_distinct_values() {
-    let all = [
-        QueryIntent::Informational,
-        QueryIntent::Transactional,
-        QueryIntent::CommercialInvestigation,
-        QueryIntent::Navigational,
-        QueryIntent::Local,
-        QueryIntent::Unknown,
-    ];
-    for (i, a) in all.iter().enumerate() {
-        for (j, b) in all.iter().enumerate() {
-            assert_eq!(i == j, a == b);
-        }
-    }
-}
-
-#[test]
-fn entity_types_are_distinct() {
-    assert_ne!(EntityType::PersonName, EntityType::Business);
-    assert_ne!(EntityType::Business, EntityType::Place);
-    assert_ne!(EntityType::PersonName, EntityType::Place);
-}
-
-#[test]
-fn tagged_entity_clone() {
-    let t = TaggedEntity {
-        range: 3..9,
-        entity_type: EntityType::Place,
-        matched_text: "london".into(),
-    };
-    let c = t.clone();
-    assert_eq!(c.range, 3..9);
-    assert_eq!(c.entity_type, EntityType::Place);
-    assert_eq!(c.matched_text, "london");
+fn query_intent_discriminants_are_stable() {
+    // Stored as u8 in WebDocument::intent and u64 in Tantivy; WebDocument defaults missing intent to 5.
+    assert_eq!(QueryIntent::Informational as u8, 0);
+    assert_eq!(QueryIntent::Transactional as u8, 1);
+    assert_eq!(QueryIntent::CommercialInvestigation as u8, 2);
+    assert_eq!(QueryIntent::Navigational as u8, 3);
+    assert_eq!(QueryIntent::Local as u8, 4);
+    assert_eq!(QueryIntent::Unknown as u8, 5);
 }
 
 /* ───────────────────────────── entity registry ───────────────────────────── */

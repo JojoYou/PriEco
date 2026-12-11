@@ -1,11 +1,11 @@
 //! Tests for embedded text data and text processing globals:
 //! tokenizer, synonyms, intent matchers, entity pipeline, domains, spell checker, model files.
 
-use std::sync::Arc;
+use std::{net::IpAddr, sync::Arc};
 
 use prieco_core_query::{
-    BGE_TOKENIZER, EntityType, LOCAL_NO_EXPAND, MATCHERS, QU_PIPELINE, QueryIntent, SPELL_CHECKER,
-    TOP_DOMAINS, VECTOR_EMBEDDING_TOKENIZER, get_store,
+    BGE_TOKENIZER, EntityType, GEOIP_READER, LOCAL_NO_EXPAND, MATCHERS, QU_PIPELINE, QueryIntent,
+    SPELL_CHECKER, TOP_DOMAINS, VECTOR_EMBEDDING_TOKENIZER, get_store,
 };
 use symspell::Verbosity;
 
@@ -137,6 +137,57 @@ fn synonym_lookup_never_returns_empty_strings() {
 }
 
 #[test]
+fn synonym_lookup_non_english_stores_return_valid_synonyms() {
+    let cases: &[(&str, &[&str])] = &[
+        (
+            "sk",
+            &[
+                "brucho",
+                "dokonalý",
+                "riadenie",
+                "správa",
+                "úplný",
+                "modul",
+                "pohltiť",
+            ],
+        ),
+        (
+            "sv",
+            &[
+                "hus",
+                "bil",
+                "stor",
+                "bra",
+                "oberoende",
+                "straff",
+                "dammsugare",
+            ],
+        ),
+        (
+            "hu",
+            &["ház", "autó", "nagy", "jó", "szabad", "út", "város"],
+        ),
+    ];
+    for (lang, words) in cases {
+        let store = get_store(lang).unwrap();
+        let mut found = 0;
+        for w in *words {
+            if let Some(syns) = store.lookup(w) {
+                assert!(!syns.is_empty(), "{lang}:{w} returned empty slice");
+                for s in syns {
+                    assert!(!s.is_empty(), "{lang}:{w} had empty synonym");
+                }
+                found += 1;
+            }
+        }
+        assert!(
+            found > 0,
+            "expected at least one synonym match in {lang} store"
+        );
+    }
+}
+
+#[test]
 fn local_no_expand_contains_location_words() {
     for w in ["near", "nearby", "closest", "me", "here", "city"] {
         assert!(LOCAL_NO_EXPAND.contains(w), "{}", w);
@@ -258,9 +309,64 @@ fn entity_tags_detect_multi_word_place_longest_match() {
 
 #[test]
 fn entity_tags_respect_word_boundaries() {
-    // "abn amro bank n.v." glued to other letters must not match
-    let tags = QU_PIPELINE.get_tags("xabn amro bank n.v.");
-    assert!(!tags.iter().any(|t| t.matched_text == "abn amro bank n.v."));
+    // Leading and trailing alphanumeric characters prevent partial-word matches
+    let leading = QU_PIPELINE.get_tags("xabn amro bank n.v.");
+    assert!(
+        !leading
+            .iter()
+            .any(|t| t.matched_text == "abn amro bank n.v.")
+    );
+
+    let trailing = QU_PIPELINE.get_tags("abn amro bank n.v.x");
+    assert!(
+        !trailing
+            .iter()
+            .any(|t| t.matched_text == "abn amro bank n.v.")
+    );
+
+    let trailing_place = QU_PIPELINE.get_tags("trnava pri laborcix");
+    assert!(
+        !trailing_place
+            .iter()
+            .any(|t| t.matched_text == "trnava pri laborci")
+    );
+}
+
+#[test]
+fn entity_tags_match_across_punctuation_person_and_multi_entity() {
+    // Punctuation counts as a word boundary
+    let punct = QU_PIPELINE.get_tags("(trnava pri laborci),");
+    assert!(
+        punct
+            .iter()
+            .any(|t| t.entity_type == EntityType::Place && t.matched_text == "trnava pri laborci")
+    );
+
+    // PersonName detection
+    let person = QU_PIPELINE.get_tags("biography of curie");
+    assert!(
+        person
+            .iter()
+            .any(|t| t.entity_type == EntityType::PersonName && t.matched_text == "curie")
+    );
+
+    // Multi-entity query containing PersonName + Place + Business
+    let multi = QU_PIPELINE.get_tags("curie in trnava pri laborci at abn amro bank n.v.");
+    assert!(
+        multi
+            .iter()
+            .any(|t| t.entity_type == EntityType::PersonName && t.matched_text == "curie")
+    );
+    assert!(
+        multi
+            .iter()
+            .any(|t| t.entity_type == EntityType::Place && t.matched_text == "trnava pri laborci")
+    );
+    assert!(
+        multi.iter().any(
+            |t| t.entity_type == EntityType::Business && t.matched_text == "abn amro bank n.v."
+        )
+    );
 }
 
 #[test]
@@ -397,6 +503,59 @@ fn spell_checker_unknown_word_with_zero_distance_has_no_suggestion() {
             .lookup("zzqqxxyy", Verbosity::Top, 0)
             .is_empty()
     );
+}
+
+#[test]
+fn spell_checker_lookup_compound_corrects_bigrams_and_splits_joined_words() {
+    let split = SPELL_CHECKER.lookup_compound("whereis thelove", 2);
+    assert_eq!(
+        split.first().map(|s| s.term.as_str()),
+        Some("where is the love")
+    );
+
+    let multi = SPELL_CHECKER.lookup_compound("recieve definately goverment", 2);
+    assert_eq!(
+        multi.first().map(|s| s.term.as_str()),
+        Some("receive definitely government")
+    );
+}
+
+/* ───────────────────────────── GeoIP reader ───────────────────────────── */
+
+#[test]
+fn geoip_reader_handles_loopback_ipv6_and_non_us_addresses() {
+    for loopback in ["127.0.0.1", "::1"] {
+        let ip: IpAddr = loopback.parse().unwrap();
+        let res = GEOIP_READER
+            .lookup(ip)
+            .ok()
+            .and_then(|r| r.decode::<maxminddb::geoip2::Country>().ok())
+            .flatten();
+        assert!(
+            res.is_none(),
+            "loopback {loopback} should not resolve to a country"
+        );
+    }
+
+    // Google Public DNS IPv6 -> US
+    let ipv6: IpAddr = "2001:4860:4860::8888".parse().unwrap();
+    let v6_country: maxminddb::geoip2::Country = GEOIP_READER
+        .lookup(ipv6)
+        .unwrap()
+        .decode()
+        .unwrap()
+        .expect("IPv6 Google DNS should resolve");
+    assert_eq!(v6_country.country.iso_code, Some("US"));
+
+    // RIPE NCC (Netherlands) -> non-US country
+    let eu_ip: IpAddr = "193.0.6.139".parse().unwrap();
+    let eu_country: maxminddb::geoip2::Country = GEOIP_READER
+        .lookup(eu_ip)
+        .unwrap()
+        .decode()
+        .unwrap()
+        .expect("RIPE IP should resolve");
+    assert_eq!(eu_country.country.iso_code, Some("NL"));
 }
 
 /* ───────────────────────────── Embedded model files ───────────────────────────── */

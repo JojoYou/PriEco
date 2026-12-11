@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use prieco_core_base::{
     BGE_MODEL, BLOG_POSTS_DIR, CACHE_VERSION_FILE, CONFIG_FILE, CSS_VERSION, DAILY_SALT_FILE,
-    DEFAULT_BLOB, DEFAULT_META, DEFAULT_TANTIVY, DEFAULT_VECTORS, EMBED_MODEL, FINAL_SCORES,
-    ID_MAP_FILE, ID_SIZE, INDEX_UPDATES_FILE, IROH_SECRET_FILE, ImgResult, JS_VERSION,
-    PriEcoConfig, RECORD_SIZE, SEARCHED_K1, SEARCHED_K2, SKIP_MERGE_FILE, STATIC_DIR, STOP_FILE,
-    SearchResult, TEMPLATES_DIR, VECTOR_DIM, WEIGHTS_JSON, WEIGHTS_READY, WebDocument,
-    WebScrollResult, ZSTD_DICT, colors, icons,
+    DEFAULT_BLOB, DEFAULT_META, DEFAULT_TANTIVY, DEFAULT_VECTORS, DOCS_DIR, EMBED_MODEL,
+    FINAL_SCORES, ID_MAP_FILE, ID_SIZE, IMG_CACHE_DIR, INDEX_UPDATES_FILE, IROH_SECRET_FILE,
+    ImgResult, JS_VERSION, PriEcoConfig, RECORD_SIZE, SEARCHED_K1, SEARCHED_K2, SKIP_MERGE_FILE,
+    STATIC_DIR, STOP_FILE, SearchResult, Sitelink, TEMPLATES_DIR, VECTOR_DIM, WEIGHTS_JSON,
+    WEIGHTS_READY, WebDocument, WebScrollResult, ZSTD_DICT, colors, icons,
 };
 use serde_json::{Value, json};
 
@@ -53,10 +53,11 @@ fn paths_stay_in_their_folders() {
         DEFAULT_BLOB,
         ID_MAP_FILE,
         FINAL_SCORES,
+        IMG_CACHE_DIR,
     ] {
         assert!(p.starts_with("runtime/"), "{} is outside runtime/", p);
     }
-    for p in [STATIC_DIR, TEMPLATES_DIR, BLOG_POSTS_DIR] {
+    for p in [STATIC_DIR, TEMPLATES_DIR, BLOG_POSTS_DIR, DOCS_DIR] {
         assert!(p.starts_with("frontend/"), "{} is outside frontend/", p);
     }
     for p in [BGE_MODEL, EMBED_MODEL] {
@@ -118,6 +119,7 @@ fn icons_are_non_empty_and_distinct() {
         icons::PAGERANK_ICON,
         icons::MINI_CRAWLER_ICON,
         icons::INDEX_UPDATER,
+        icons::BENCHMARK,
     ];
     for i in all {
         assert!(!i.is_empty());
@@ -275,14 +277,6 @@ fn web_document_unicode_content_survives_roundtrip() {
     assert_eq!(back.title, "Žltý kôň 🐴 \"quoted\" \\ back");
 }
 
-#[test]
-fn web_document_clone_is_deep() {
-    let doc: WebDocument = serde_json::from_value(minimal_doc_json()).unwrap();
-    let mut c = doc.clone();
-    c.title.push_str(" changed");
-    assert_eq!(doc.title, "Example");
-}
-
 /* ───────────────────────────── PriEcoConfig ───────────────────────────── */
 
 fn minimal_config_json() -> Value {
@@ -400,6 +394,44 @@ fn search_result_serializes_all_fields() {
     assert_eq!(v["source_engine"], "s");
     assert_eq!(v["sitelinks"], serde_json::json!([]));
     assert_eq!(v.as_object().unwrap().len(), 14);
+}
+
+#[test]
+fn search_result_serializes_html_id_and_sitelinks() {
+    let r = SearchResult {
+        url: "https://example.com/".into(),
+        display_url: "example.com".into(),
+        domain: "example.com".into(),
+        title: "Example".into(),
+        description: "Desc".into(),
+        image: String::new(),
+        favicon: String::new(),
+        html_id: Some("blob_42".into()),
+        content: "Body".into(),
+        reading_level: "Easy".into(),
+        formatted_load: "0.2s".into(),
+        intent: "Navigational".into(),
+        source_engine: "PriEco Index".into(),
+        sitelinks: vec![
+            Sitelink {
+                title: "Docs".into(),
+                url: "https://example.com/docs".into(),
+            },
+            Sitelink {
+                title: "About".into(),
+                url: "https://example.com/about".into(),
+            },
+        ],
+    };
+    let v = serde_json::to_value(&r).unwrap();
+    assert_eq!(v["html_id"], "blob_42");
+    assert_eq!(
+        v["sitelinks"],
+        json!([
+            {"title": "Docs", "url": "https://example.com/docs"},
+            {"title": "About", "url": "https://example.com/about"}
+        ])
+    );
 }
 
 #[test]

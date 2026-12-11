@@ -166,4 +166,35 @@ fn run_full_incremental_import_only_and_rebuild_cycle() {
     assert!(score("https://f.com") > 0.0);
     let sum: f32 = scores().iter().sum();
     assert!((sum - 1.0).abs() < 1e-3, "sum {}", sum);
+
+    /* 6: REBUILD_CSR when CSR_EDGES already exists skips Phase 2 and still produces valid scores */
+    assert!(Path::new(CSR_EDGES).exists());
+    let csr_bytes_before = fs::read(CSR_EDGES).unwrap();
+    fs::remove_file(FINAL_SCORES).unwrap();
+    let _ = fs::remove_file(SCORES_A);
+    unsafe { std::env::set_var("REBUILD_CSR", "1") };
+    prieco_pagerank::run();
+    unsafe { std::env::remove_var("REBUILD_CSR") };
+    assert_eq!(
+        fs::read(CSR_EDGES).unwrap(),
+        csr_bytes_before,
+        "Phase 2 should be skipped when CSR_EDGES already exists"
+    );
+    assert!(Path::new(FINAL_SCORES).exists());
+    assert_eq!(scores().len(), 6);
+    assert!(score("https://f.com") > 0.0);
+    let sum: f32 = scores().iter().sum();
+    assert!((sum - 1.0).abs() < 1e-3, "sum {}", sum);
+
+    /* 7: REBUILD_CSR with missing or corrupt TOTAL_NODES returns gracefully without panic */
+    let saved_scores = fs::read(FINAL_SCORES).unwrap();
+    fs::write(TOTAL_NODES, "not_a_number").unwrap();
+    unsafe { std::env::set_var("REBUILD_CSR", "1") };
+    prieco_pagerank::run();
+    assert_eq!(fs::read(FINAL_SCORES).unwrap(), saved_scores);
+
+    fs::remove_file(TOTAL_NODES).unwrap();
+    prieco_pagerank::run();
+    unsafe { std::env::remove_var("REBUILD_CSR") };
+    assert_eq!(fs::read(FINAL_SCORES).unwrap(), saved_scores);
 }

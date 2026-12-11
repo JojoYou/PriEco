@@ -1,13 +1,15 @@
 //! Tests for src/routes/apis.rs: proxy SSRF guard, cache version, suggestions,
 //! feedback redirect. Everything here is offline (rejections happen before any request).
 
-use std::fs;
+use std::{fs, sync::Mutex};
 
-use prieco_core::CACHE_VERSION_FILE;
-use rocket::http::{ContentType, Status};
+use prieco_core::{ANALYTICS, CACHE_VERSION_FILE};
+use rocket::http::{ContentType, Cookie, Header, Status};
 
-use crate::support::{client, http, init, serve};
+use crate::support::{ProbeServer, WithHost, client, http, init, unique_u64};
 use crate::web::routes::apis::{self, cache_ver, om_sug, proxy_get, proxy_post};
+
+static CACHE_VER_LOCK: Mutex<()> = Mutex::new(());
 
 async fn get_status(u: &str) -> Result<(ContentType, Vec<u8>), Status> {
     init();
@@ -50,6 +52,7 @@ async fn proxy_unparsable_urls_are_bad_request() {
 async fn proxy_invalid_percent_encoding_is_bad_request() {
     // decodes to invalid UTF-8
     assert_eq!(get_status("%FF%FE").await.unwrap_err(), Status::BadRequest);
+    assert_eq!(post_status("%FF%FE").await.unwrap_err(), Status::BadRequest);
 }
 
 #[tokio::test]
@@ -75,6 +78,12 @@ async fn proxy_rejects_non_http_schemes() {
         "data:image/png;base64,AAAA",
     ] {
         assert_eq!(get_status(u).await.unwrap_err(), Status::Forbidden, "{}", u);
+        assert_eq!(
+            post_status(u).await.unwrap_err(),
+            Status::Forbidden,
+            "{}",
+            u
+        );
     }
 }
 
@@ -86,6 +95,12 @@ async fn proxy_rejects_credentials_in_url() {
         "https://:pw@example.com/",
     ] {
         assert_eq!(get_status(u).await.unwrap_err(), Status::Forbidden, "{}", u);
+        assert_eq!(
+            post_status(u).await.unwrap_err(),
+            Status::Forbidden,
+            "{}",
+            u
+        );
     }
 }
 
@@ -131,6 +146,12 @@ async fn proxy_rejects_internal_ipv6() {
         "http://[febf::1]/",
     ] {
         assert_eq!(get_status(u).await.unwrap_err(), Status::Forbidden, "{}", u);
+        assert_eq!(
+            post_status(u).await.unwrap_err(),
+            Status::Forbidden,
+            "{}",
+            u
+        );
     }
 }
 
@@ -142,6 +163,12 @@ async fn proxy_rejects_localhost_names() {
         "http://localhost./",
     ] {
         assert_eq!(get_status(u).await.unwrap_err(), Status::Forbidden, "{}", u);
+        assert_eq!(
+            post_status(u).await.unwrap_err(),
+            Status::Forbidden,
+            "{}",
+            u
+        );
     }
 }
 
@@ -159,7 +186,8 @@ async fn proxy_rejects_explicit_port_on_internal_host() {
 
 #[tokio::test]
 async fn proxy_never_reaches_a_local_server() {
-    let port = serve(1, |_| http("200 OK", "image/png", b"\x89PNG\r\n\x1a\n"));
+    let srv = ProbeServer::start(|_| http("200 OK", "image/png", b"\x89PNG\r\n\x1a\n"));
+    let port = srv.port();
     for host in ["127.0.0.1", "localhost", "[::ffff:127.0.0.1]"] {
         let u = format!("http://{}:{}/a.png", host, port);
         assert_eq!(
@@ -168,7 +196,14 @@ async fn proxy_never_reaches_a_local_server() {
             "{}",
             u
         );
+        assert_eq!(
+            post_status(&u).await.unwrap_err(),
+            Status::Forbidden,
+            "{}",
+            u
+        );
     }
+    assert_eq!(srv.hits(), 0, "local server received unexpected connection");
 }
 
 #[test]
@@ -183,21 +218,42 @@ fn proxy_route_rejects_through_rocket() {
     assert_eq!(r.status(), Status::Forbidden);
     let r = c.get("/proxy?u=nonsense").dispatch();
     assert_eq!(r.status(), Status::BadRequest);
-    // width/height must be numbers
-    let r = c
-        .get("/proxy?u=http%3A%2F%2F127.0.0.1%2F&width=abc")
-        .dispatch();
-    assert_ne!(r.status(), Status::Ok);
-    // `u` is mandatory
+    // `u` is mandatory -> query validation fails with 422
     let r = c.get("/proxy").dispatch();
-    assert_ne!(r.status(), Status::Ok);
+    assert_eq!(r.status(), Status::UnprocessableEntity);
 }
 
 /* ───────────────────────────── cache-ver ───────────────────────────── */
 
+struct CacheVerGuard {
+    previous: Option<String>,
+}
+
+impl CacheVerGuard {
+    fn lock() -> (std::sync::MutexGuard<'static, ()>, Self) {
+        let guard = CACHE_VER_LOCK.lock().unwrap();
+        let previous = fs::read_to_string(CACHE_VERSION_FILE).ok();
+        (guard, Self { previous })
+    }
+}
+
+impl Drop for CacheVerGuard {
+    fn drop(&mut self) {
+        match &self.previous {
+            Some(prev) => {
+                let _ = fs::write(CACHE_VERSION_FILE, prev);
+            }
+            None => {
+                let _ = fs::remove_file(CACHE_VERSION_FILE);
+            }
+        }
+    }
+}
+
 #[test]
 fn cache_ver_unknown_then_trimmed_file_content() {
     init();
+    let (_lock, _restore) = CacheVerGuard::lock();
     fs::create_dir_all(std::path::Path::new(CACHE_VERSION_FILE).parent().unwrap()).unwrap();
     let _ = fs::remove_file(CACHE_VERSION_FILE);
     assert_eq!(cache_ver(), "unknown");
@@ -209,6 +265,24 @@ fn cache_ver_unknown_then_trimmed_file_content() {
     assert_eq!(cache_ver(), "unknown");
 }
 
+#[test]
+fn cache_ver_route_serves_trimmed_version() {
+    init();
+    let (_lock, _restore) = CacheVerGuard::lock();
+    fs::create_dir_all(std::path::Path::new(CACHE_VERSION_FILE).parent().unwrap()).unwrap();
+    let _ = fs::remove_file(CACHE_VERSION_FILE);
+
+    let c = client(rocket::routes![apis::cache_ver]);
+    let r = c.get("/cache-ver").dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.into_string().unwrap(), "unknown");
+
+    fs::write(CACHE_VERSION_FILE, " 42.7 \n").unwrap();
+    let r = c.get("/cache-ver").dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.into_string().unwrap(), "42.7");
+}
+
 /* ───────────────────────────── om_sug ───────────────────────────── */
 
 #[tokio::test]
@@ -218,6 +292,62 @@ async fn suggestions_for_empty_query_are_empty_without_network() {
         let v = om_sug(q).await.into_inner();
         assert_eq!(v, serde_json::json!([q, []]), "{:?}", q);
     }
+}
+
+#[test]
+fn om_sug_route_empty_query_returns_json() {
+    let c = client(rocket::routes![apis::om_sug]);
+    let r = c.get("/api/om_sug?q=").dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.content_type(), Some(ContentType::JSON));
+    assert_eq!(
+        r.into_json::<serde_json::Value>().unwrap(),
+        serde_json::json!(["", []])
+    );
+}
+
+/* ───────────────────────────── pageview (/pv) ───────────────────────────── */
+
+#[test]
+fn pageview_records_analytics_and_returns_ok() {
+    init();
+    let c = client(rocket::routes![apis::pageview]);
+
+    ANALYTICS.flush();
+    let (visitors_before, _, pageviews_before, _) = ANALYTICS.visitor_stats();
+    let unique_ip = format!("198.51.100.{}", (unique_u64() % 250) + 1);
+
+    let r = c
+        .get("/pv")
+        .with_host("prieco.net")
+        .header(Header::new("CF-Connecting-IP", unique_ip))
+        .header(Header::new("User-Agent", "PriEcoTest/1.0"))
+        .cookie(Cookie::new("loc", "sk"))
+        .dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.into_string().unwrap(), "ok");
+
+    ANALYTICS.flush();
+    let (visitors_after, _, pageviews_after, _) = ANALYTICS.visitor_stats();
+    assert!(
+        pageviews_after > pageviews_before,
+        "pageviews did not increment: {} -> {}",
+        pageviews_before,
+        pageviews_after
+    );
+    assert!(
+        visitors_after > visitors_before,
+        "visitors did not increment: {} -> {}",
+        visitors_before,
+        visitors_after
+    );
+}
+
+#[test]
+fn pageview_without_client_ip_is_bad_request() {
+    let c = client(rocket::routes![apis::pageview]);
+    let r = c.get("/pv").with_host("prieco.net").dispatch();
+    assert_eq!(r.status(), Status::BadRequest);
 }
 
 /* ───────────────────────────── feedback (send_signal) ───────────────────────────── */
@@ -259,15 +389,17 @@ fn feedback_requires_both_fields() {
     assert_eq!(r.status(), Status::UnprocessableEntity);
 }
 
-/// SECURITY (open redirect): return_path is used verbatim.
 #[test]
 fn feedback_refuses_off_site_redirects() {
-    for target in ["https://evil.example/phish", "//evil.example"] {
-        let (_, loc) = feedback(target);
-        assert!(
-            loc.starts_with('/') && !loc.starts_with("//"),
-            "redirected to {}",
-            loc
-        );
+    for target in [
+        "https://evil.example/phish",
+        "//evil.example",
+        "/\\evil.example",
+        "/ok\r\nX-Injected: 1",
+        "/ok\nbar",
+    ] {
+        let (status, loc) = feedback(target);
+        assert_eq!(status, Status::SeeOther, "{:?}", target);
+        assert_eq!(loc, "/", "redirected to {:?} for {:?}", loc, target);
     }
 }

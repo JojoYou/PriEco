@@ -188,10 +188,19 @@ async fn paid_without_polar_env_refuses() {
 
 /* ───────────────────────────── billing queue ───────────────────────────── */
 
+struct BillingCleanup(String);
+
+impl Drop for BillingCleanup {
+    fn drop(&mut self) {
+        API_BILLING_QUEUE.lock().retain(|q| q != &self.0);
+    }
+}
+
 #[tokio::test]
 async fn flush_without_api_key_keeps_queue() {
     init();
     let id = unique("customer");
+    let _cleanup = BillingCleanup(id.clone());
 
     API_BILLING_QUEUE.lock().push(id.clone());
     flush().await;
@@ -204,6 +213,7 @@ async fn flush_without_api_key_keeps_queue() {
 async fn flush_keeps_duplicates() {
     init();
     let id = unique("customer");
+    let _cleanup = BillingCleanup(id.clone());
 
     for _ in 0..3 {
         API_BILLING_QUEUE.lock().push(id.clone());

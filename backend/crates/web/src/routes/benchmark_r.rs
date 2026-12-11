@@ -20,7 +20,9 @@ pub async fn benchmark_r() -> RawHtml<String> {
         .await
         .unwrap_or_default();
 
-    let mut out = String::from("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Benchmark</title></head><body>");
+    let mut out = String::from(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"><title>Benchmark</title></head><body>",
+    );
 
     let mut last_dataset = "";
     for (dataset, set, judged) in &evaluated {

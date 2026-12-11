@@ -15,10 +15,12 @@ use crate::support::init;
 /* ───────────────────────────── KeywordBloom ───────────────────────────── */
 
 #[test]
-fn bloom_new_is_512_zero_bytes() {
+fn bloom_new_and_default_are_512_zero_bytes() {
     let b = KeywordBloom::new();
+    let d = KeywordBloom::default();
     assert_eq!(b.bits.len(), 512);
     assert!(b.bits.iter().all(|x| *x == 0));
+    assert_eq!(d.bits, b.bits);
 }
 
 #[test]
@@ -106,61 +108,15 @@ fn bloom_serde_roundtrip() {
     assert!(back.contains(777));
 }
 
-/// A malformed profile from the network (short bit vector) must not crash the node
-#[test]
-fn bloom_from_peer_with_short_bits_does_not_panic() {
-    let Ok(b) = serde_json::from_str::<KeywordBloom>(r#"{"bits":[1,2,3]}"#) else {
-        return; // rejected on parse: fine
-    };
-    let r = std::panic::catch_unwind(|| b.contains(u64::MAX));
-    assert!(
-        r.is_ok(),
-        "peer controlled bloom size caused an out of bounds panic"
-    );
-}
-
-/// Peers can send any size. Whatever the node does with it (reject on parse, or accept
-/// and treat missing bytes as zero), reading and writing must never panic.
-#[test]
-fn bloom_from_peer_with_any_size_never_panics() {
-    for len in [0usize, 1, 3, 64, 511, 513, 4096] {
-        let json = format!(r#"{{"bits":{:?}}}"#, vec![0xFFu8; len]);
-        let Ok(mut b) = serde_json::from_str::<KeywordBloom>(&json) else {
-            continue; // rejecting a malformed profile is fine too
-        };
-        for h in [0u64, 1, 0xFFF, 0xFFF_FFF_FFF, u64::MAX] {
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                b.contains(h);
-                b.insert(h);
-            }));
-            assert!(r.is_ok(), "len {} hash {:#x} panicked", len, h);
-        }
-    }
-}
-
-/// A short bloom must never claim to contain a keyword whose bits it does not have,
-/// otherwise a broken peer gets every federated query.
-#[test]
-fn bloom_from_peer_with_short_bits_matches_nothing_outside_its_range() {
-    let Ok(b) = serde_json::from_str::<KeywordBloom>(r#"{"bits":[255,255,255]}"#) else {
-        return;
-    };
-    // index 4095 lives in byte 511 which this bloom does not have
-    assert!(!b.contains(u64::MAX));
-    assert!(!b.contains(0xFFF));
-}
-
-/// SECURITY: a peer decides the size of `bits`. Anything other than the 512 bytes the
-/// hashes address must be rejected when the profile is parsed, so a broken or hostile
-/// peer is dropped instead of being kept with a filter that never or always matches.
+/// SECURITY: `exact_bloom_bits` must reject any peer bloom filter whose length is not 512 bytes.
 #[test]
 fn bloom_from_peer_with_wrong_size_is_rejected() {
-    for len in [0usize, 1, 3, 511, 513, 4096] {
-        let json = format!(r#"{{"bits":{:?}}}"#, vec![0u8; len]);
+    for len in [0usize, 1, 3, 64, 511, 513, 4096] {
+        let json = format!(r#"{{"bits":{:?}}}"#, vec![0xFFu8; len]);
+        let err = serde_json::from_str::<KeywordBloom>(&json).unwrap_err();
         assert!(
-            serde_json::from_str::<KeywordBloom>(&json).is_err(),
-            "{} byte bloom was accepted",
-            len
+            err.to_string().contains("512 bloom bytes"),
+            "len {len}: unexpected error: {err}"
         );
     }
 }

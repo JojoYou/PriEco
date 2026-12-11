@@ -160,17 +160,21 @@ fn add_up_to_u64_max_does_not_overflow() {
     assert_eq!(ranges(&s, "u"), vec![(0, u64::MAX - 1)]);
 }
 
-/// BUG: merging computes `last.end + 1`, which overflows (panics in debug builds)
-/// when a stored range ends at u64::MAX.
 #[test]
 fn add_after_range_ending_at_u64_max_does_not_panic() {
-    let r = std::panic::catch_unwind(|| {
-        let mut s = UpdateState::default();
-        s.add("u", 0, u64::MAX);
-        s.add("u", 5, 6);
-        ranges(&s, "u")
-    });
-    assert_eq!(r.ok(), Some(vec![(0, u64::MAX)]));
+    let mut s = UpdateState::default();
+    s.add("u", 0, u64::MAX);
+    s.add("u", 5, 6);
+    assert_eq!(ranges(&s, "u"), vec![(0, u64::MAX)]);
+}
+
+#[test]
+fn add_adjacent_to_u64_max_merges_and_unprocessed_id_saturates() {
+    let mut s = UpdateState::default();
+    s.add("u", 0, u64::MAX - 1);
+    s.add("u", u64::MAX, u64::MAX);
+    assert_eq!(ranges(&s, "u"), vec![(0, u64::MAX)]);
+    assert_eq!(s.unprocessed_id("u"), u64::MAX);
 }
 
 #[test]
@@ -254,15 +258,11 @@ fn unprocessed_id_ignores_later_ranges() {
     assert_eq!(s.unprocessed_id("u"), 10);
 }
 
-/// BUG: `first_range.end + 1` overflows when everything up to u64::MAX is processed.
 #[test]
 fn unprocessed_id_with_full_range_does_not_panic() {
-    let r = std::panic::catch_unwind(|| {
-        let mut s = UpdateState::default();
-        s.add("u", 0, u64::MAX);
-        s.unprocessed_id("u")
-    });
-    assert!(r.is_ok(), "unprocessed_id overflowed");
+    let mut s = UpdateState::default();
+    s.add("u", 0, u64::MAX);
+    assert_eq!(s.unprocessed_id("u"), u64::MAX);
 }
 
 /* ───────────────────────────── finished ───────────────────────────── */
@@ -315,6 +315,18 @@ fn finished_with_zero_ceiling_after_first_item() {
     assert!(s.finished("u"));
 }
 
+#[test]
+fn not_finished_when_ranges_have_a_gap_before_ceiling() {
+    let mut s = UpdateState::default();
+    s.absolute_ceilings.insert("u".into(), 100);
+    s.add("u", 0, 49);
+    s.add("u", 51, 100);
+    assert!(!s.finished("u"));
+    // Filling the gap marks it finished
+    s.add("u", 50, 50);
+    assert!(s.finished("u"));
+}
+
 /* ───────────────────────────── load / save ───────────────────────────── */
 
 #[test]
@@ -340,6 +352,20 @@ fn load_wrong_shape_is_default() {
     let p = t.0.join("shape.json");
     fs::write(&p, r#"{"finished_ranges": 5, "absolute_ceilings": {}}"#).unwrap();
     assert!(UpdateState::load(&p).absolute_ceilings.is_empty());
+}
+
+#[test]
+fn load_empty_file_and_directory_are_default() {
+    let t = Tmp::new();
+    let empty = t.0.join("empty.json");
+    fs::write(&empty, "").unwrap();
+    let s_empty = UpdateState::load(&empty);
+    assert!(s_empty.finished_ranges.is_empty());
+    assert!(s_empty.absolute_ceilings.is_empty());
+
+    let s_dir = UpdateState::load(&t.0);
+    assert!(s_dir.finished_ranges.is_empty());
+    assert!(s_dir.absolute_ceilings.is_empty());
 }
 
 #[test]
@@ -433,6 +459,12 @@ fn engine_without_updates_returns_immediately() {
 }
 
 #[test]
+fn engine_default_matches_new_and_returns_immediately() {
+    let engine = UpdateEngine::default();
+    engine.run();
+}
+
+#[test]
 fn engine_accepts_boxed_updates() {
     let mut engine = UpdateEngine::new();
     engine.add(Box::new(Noop));
@@ -492,4 +524,111 @@ fn ping_update_does_not_modify_document() {
     let mut d = doc("not a url");
     let _ = u.apply(&mut d);
     assert_eq!(d.url, "not a url");
+}
+
+/* ───────────────────────────── PingDeadLinksUpdate (local HTTP) ───────────────────────────── */
+
+fn spawn_status_server(
+    bind_ip: &str,
+    statuses: Vec<&'static str>,
+) -> (
+    u16,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    std::thread::JoinHandle<()>,
+) {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::Duration,
+    };
+
+    let listener = TcpListener::bind(format!("{}:0", bind_ip)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_bg = hits.clone();
+
+    let handle = std::thread::spawn(move || {
+        for status in statuses {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut buf = [0u8; 1024];
+            let mut req = Vec::new();
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match stream.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => req.extend_from_slice(&buf[..n]),
+                }
+            }
+            hits_bg.fetch_add(1, Ordering::SeqCst);
+            let resp = format!(
+                "HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                status
+            );
+            let _ = stream.write_all(resp.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+
+    (port, hits, handle)
+}
+
+#[test]
+fn ping_update_200_401_403_return_unchanged_immediately() {
+    for status in ["200 OK", "401 Unauthorized", "403 Forbidden"] {
+        let (port, hits, handle) = spawn_status_server("127.0.0.1", vec![status]);
+        let u = PingDeadLinksUpdate::default();
+        let mut d = doc(&format!("http://127.0.0.1:{}/page", port));
+        let action = u.apply(&mut d);
+        handle.join().unwrap();
+        assert!(
+            matches!(action, UpdateAction::Unchanged),
+            "expected Unchanged for {}",
+            status
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "status {}", status);
+    }
+}
+
+#[test]
+fn ping_update_retries_after_500_and_succeeds_on_200() {
+    let (port, hits, handle) =
+        spawn_status_server("127.0.0.1", vec!["500 Internal Server Error", "200 OK"]);
+    let u = PingDeadLinksUpdate::new();
+    let mut d = doc(&format!("http://127.0.0.1:{}/flaky", port));
+    let action = u.apply(&mut d);
+    handle.join().unwrap();
+    assert!(matches!(action, UpdateAction::Unchanged));
+    assert_eq!(hits.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn ping_update_404_x3_deletes_and_caches_dead_domain() {
+    // 127.0.0.99 is loopback; https://127.0.0.99 (port 443) refuses connection so the domain
+    // check marks 127.0.0.99 as dead in the cache.
+    let (port, hits, handle) = spawn_status_server(
+        "127.0.0.99",
+        vec!["404 Not Found", "404 Not Found", "404 Not Found"],
+    );
+    let u = PingDeadLinksUpdate::new();
+
+    let mut d1 = doc(&format!("http://127.0.0.99:{}/dead1", port));
+    assert!(matches!(u.apply(&mut d1), UpdateAction::Deleted));
+    handle.join().unwrap();
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
+
+    // Second call on the same dead domain must short-circuit via cache with 0 server requests.
+    let mut d2 = doc(&format!("http://127.0.0.99:{}/dead2", port));
+    let start = std::time::Instant::now();
+    assert!(matches!(u.apply(&mut d2), UpdateAction::Deleted));
+    assert!(
+        start.elapsed() < std::time::Duration::from_millis(200),
+        "cached dead domain should not retry or sleep"
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
 }

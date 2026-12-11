@@ -148,24 +148,16 @@ fn lookup_is_case_sensitive() {
     assert_eq!(lang("De"), None);
 }
 
-/// BUG: "ar" is inserted twice: first as Argentina -> "es", later as Arabic -> "ar".
-/// The second insert silently overwrites Argentina, so Argentinians get Arabic results.
 #[test]
 fn argentina_maps_to_spanish() {
     assert_eq!(lang("ar"), Some("es"));
 }
 
-/// BUG: Sweden ("se") is mapped to Dutch ("nl") although Swedish ("sv") is supported.
 #[test]
 fn sweden_maps_to_swedish() {
     assert_eq!(lang("se"), Some("sv"));
 }
 
-/// BUG: several keys are *language* codes instead of ISO 3166 *country* codes, so the
-/// real countries are missing: Czechia is "cz" (not "cs"), Greece "gr" (not "el"),
-/// Slovenia "si" (not "sl"), Denmark "dk" (not "da"), Japan "jp" (not "ja"),
-/// South Korea "kr" (not "ko"), Serbia "rs" (not "sr", which is Suriname),
-/// Sweden "se" (not "sv", which is El Salvador).
 #[test]
 fn real_iso_country_codes_are_mapped() {
     for (cc, l) in [
@@ -181,10 +173,8 @@ fn real_iso_country_codes_are_mapped() {
     }
 }
 
-/// BUG: consequences of the language/country mix up above: these are real
-/// countries whose official language is NOT what the map returns.
 #[test]
-fn language_codes_used_as_country_codes_map_to_wrong_countries() {
+fn language_codes_are_not_confused_with_country_codes() {
     assert_ne!(
         lang("sv"),
         Some("sv"),

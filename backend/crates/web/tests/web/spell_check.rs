@@ -77,17 +77,31 @@ fn protected_entities_are_not_corrected() {
 }
 
 #[test]
+fn short_word_distance_two_is_not_corrected() {
+    // Words up to 4 chars only allow edit distance 1 (e.g. "wrlx" is distance 2 from "world")
+    assert_eq!(check("qzxw"), None);
+    assert_eq!(check("wrlx"), None);
+}
+
+#[test]
+fn mixed_case_exact_match_returns_none() {
+    for q in ["Hello WORLD", "ReCeIvE", "Government", "Search ENGINE"] {
+        assert_eq!(check(q), None, "{}", q);
+    }
+}
+
+#[test]
 fn unicode_and_symbols_do_not_panic() {
-    for q in [
-        "Žltý kôň",
-        "日本語",
-        "🐴🐴",
-        "c++ vs c#",
-        "a\u{0}b",
-        "İstanbul",
-        "ß",
-    ] {
-        let _ = check(q);
+    // Non-ASCII scripts and multi-char symbols should be left untouched (no English match)
+    for q in ["Žltý kôň", "日本語", "🐴🐴", "İstanbul"] {
+        assert_eq!(check(q), None, "unexpected correction for {:?}", q);
+    }
+    // Single-char or symbol tokens still never panic and always return valid UTF-8
+    for q in ["c++ vs c#", "a\u{0}b", "ß"] {
+        if let Some(suggested) = check(q) {
+            assert!(!suggested.is_empty(), "{:?}", q);
+            assert_ne!(suggested.to_lowercase(), q.to_lowercase(), "{:?}", q);
+        }
     }
 }
 
@@ -99,9 +113,6 @@ fn very_long_query_does_not_panic() {
     assert!(out.split(' ').all(|w| w == "receive"));
 }
 
-/// BUG: candidates are ranked by (distance, common prefix length, frequency).
-/// Prefix length beats frequency, so "teh" becomes "tech" ("te" prefix) instead of the
-/// far more common "the" (and "teh" is additionally protected as a person name).
 #[test]
 fn classic_teh_typo_becomes_the() {
     assert_eq!(check("teh").as_deref(), Some("the"));

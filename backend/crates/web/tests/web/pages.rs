@@ -1,5 +1,7 @@
-//! Tests for src/routes/pages.rs (pure helpers + cookie only routes through
-//! Rocket's local client; template rendering routes are out of scope)
+//! Tests for src/routes/pages.rs (pure helpers, guards, form/cookie/API routes).
+//! Template-rendered pages, archive blobs, and blog/RSS live in `pages_render.rs`.
+
+use std::collections::HashMap;
 
 use rocket::{
     get,
@@ -11,9 +13,41 @@ use rocket::{
 use crate::support::client;
 use crate::web::routes::pages::{
     self, ClientIp, apply_goggles, country_info, export_quick_tune, goggles_tint, handle_shortcuts,
-    index_head, set_preferences, settings_update, update_qt,
+    index_head, load_goggle, set_preferences, settings_update, submit_post, submit_roadmap_vote,
+    update_qt,
 };
 use prieco_core::search::ranking::goggles::{domain_str_to_id, parse_goggle};
+
+struct Resp {
+    status: Status,
+    location: String,
+    cookies: HashMap<String, Cookie<'static>>,
+}
+
+impl Resp {
+    fn from_local(r: LocalResponse<'_>) -> Self {
+        let status = r.status();
+        let location = r
+            .headers()
+            .get_one("Location")
+            .unwrap_or_default()
+            .to_string();
+        let cookies = r
+            .cookies()
+            .iter()
+            .map(|c| (c.name().to_string(), c.clone()))
+            .collect();
+        Self {
+            status,
+            location,
+            cookies,
+        }
+    }
+
+    fn cookie(&self, name: &str) -> Option<&Cookie<'static>> {
+        self.cookies.get(name)
+    }
+}
 
 fn location(r: &LocalResponse<'_>) -> String {
     r.headers()
@@ -104,9 +138,7 @@ fn country_info_table_is_consistent() {
     );
 }
 
-/// Every country that the language auto detection knows should have a display name.
-/// BUG: still fails for "he", "da", "ja", "ko", "el": those are language codes inserted
-/// into COUNTRY_TO_LANG as countries (see core/tests/country_to_lang.rs).
+/// Every country that the language auto detection knows has a display name.
 #[test]
 fn country_info_covers_language_detection_countries() {
     let missing: Vec<&str> = prieco_core::COUNTRY_TO_LANG
@@ -161,23 +193,23 @@ fn tint_invalid_hex_falls_back() {
     }
 }
 
-/// SECURITY: `target` is copied into the stylesheet unescaped -> CSS injection
-/// (e.g. hide or restyle the whole page, exfiltrate via url()).
+/// `target` strips non-identifier characters so it cannot inject CSS rules.
 #[test]
 fn tint_target_cannot_inject_css() {
     let (_, css) = goggles_tint(Some("ffffff"), Some("x{} body{display:none} .y"));
-    assert!(!css.contains("body{display:none}"), "{}", css);
-}
+    assert_eq!(css, ".xbodydisplaynoney { background-color: #ffffff66; }");
 
-#[get("/tint?<tint>&<target>")]
-fn tint_route(tint: Option<&str>, target: Option<&str>) -> (ContentType, String) {
-    goggles_tint(tint, target)
+    let (_, css_ident) = goggles_tint(Some("abcdef"), Some("my_card-1"));
+    assert_eq!(css_ident, ".my_card-1 { background-color: #abcdef66; }");
 }
 
 #[test]
 fn tint_route_serves_css() {
-    let c = client(routes![tint_route]);
-    let r = c.get("/tint?tint=00ff00&target=g1").dispatch();
+    let c = client(routes![goggles_tint]);
+    let r = c
+        .get("/static/css/goggles_tint.css.hbs?tint=00ff00&target=g1")
+        .dispatch();
+    assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::CSS));
     assert_eq!(
         r.into_string().unwrap(),
@@ -362,6 +394,13 @@ fn shortcut_add_without_name_or_url_changes_nothing() {
         Some("dummy=dummy,A=https://a.com"),
     );
     assert_eq!(items, vec!["dummy=dummy", "A=https://a.com"]);
+
+    let (_, _, items) = post_shortcut(
+        &c,
+        "action=add&shortcut_url=x.com",
+        Some("dummy=dummy,A=https://a.com"),
+    );
+    assert_eq!(items, vec!["dummy=dummy", "A=https://a.com"]);
 }
 
 #[test]
@@ -373,6 +412,41 @@ fn shortcut_edit() {
         Some("dummy=dummy,A=https://a.com"),
     );
     assert_eq!(decoded(&items), vec!["dummy=dummy", "B=https://b.com"]);
+}
+
+#[test]
+fn shortcut_edit_keeps_explicit_http_scheme() {
+    let c = shortcuts_client();
+    let (_, _, items) = post_shortcut(
+        &c,
+        "action=edit&shortcut_id=1&shortcut_name=Plain&shortcut_url=http%3A%2F%2Fplain.example",
+        Some("dummy=dummy,A=https://a.com"),
+    );
+    assert_eq!(
+        decoded(&items),
+        vec!["dummy=dummy", "Plain=http://plain.example"]
+    );
+}
+
+#[test]
+fn shortcut_id_zero_boundary() {
+    let c = shortcuts_client();
+    let (_, _, items) = post_shortcut(
+        &c,
+        "action=edit&shortcut_id=0&shortcut_name=Zero&shortcut_url=zero.example",
+        Some("dummy=dummy,A=https://a.com"),
+    );
+    assert_eq!(
+        decoded(&items),
+        vec!["Zero=https://zero.example", "A=https://a.com"]
+    );
+
+    let (_, _, items) = post_shortcut(
+        &c,
+        "action=delete&shortcut_id=0",
+        Some("dummy=dummy,A=https://a.com"),
+    );
+    assert_eq!(items, vec!["A=https://a.com"]);
 }
 
 #[test]
@@ -442,8 +516,8 @@ fn shortcut_missing_action_is_unprocessable() {
     assert_eq!(r.status(), Status::UnprocessableEntity);
 }
 
-/// BUG: shortcuts are stored as "name=url" joined by ",". A name containing ","
-/// splits into two entries, so it can never be deleted as one shortcut.
+/// Names and URLs are percent-encoded before joining by ",", so a comma in a
+/// name stays one shortcut and deletes cleanly.
 #[test]
 fn shortcut_name_with_comma_stays_one_shortcut() {
     let c = shortcuts_client();
@@ -459,9 +533,8 @@ fn shortcut_name_with_comma_stays_one_shortcut() {
 
 /* ───────────────────────────── settings_update ───────────────────────────── */
 
-fn post_settings(form: &str, cookies: &[(&str, &str)]) -> LocalResponse<'static> {
-    // Leak a client per call: LocalResponse borrows it
-    let c: &'static Client = Box::leak(Box::new(client(routes![settings_update])));
+fn post_settings(form: &str, cookies: &[(&str, &str)]) -> Resp {
+    let c = client(routes![settings_update]);
     let mut req = c
         .post("/settings_update")
         .header(ContentType::Form)
@@ -469,17 +542,17 @@ fn post_settings(form: &str, cookies: &[(&str, &str)]) -> LocalResponse<'static>
     for (k, v) in cookies {
         req = req.cookie(Cookie::new(k.to_string(), v.to_string()));
     }
-    req.dispatch()
+    Resp::from_local(req.dispatch())
 }
 
 #[test]
 fn settings_update_sets_cookies_and_redirects_home() {
     let r = post_settings(
-        "newtab=on&index=on&theme=dark&lang=sk&loc=sk&js=on&post=on",
+        "newtab=on&index=on&theme=dark&lang=sk&loc=sk&js=on&post=on&safe=on",
         &[],
     );
-    assert_eq!(r.status(), Status::SeeOther);
-    assert_eq!(location(&r), "/");
+    assert_eq!(r.status, Status::SeeOther);
+    assert_eq!(r.location, "/");
     for (k, v) in [
         ("newtab", "1"),
         ("index", "1"),
@@ -489,7 +562,7 @@ fn settings_update_sets_cookies_and_redirects_home() {
         ("js", "1"),
         ("post", "1"),
     ] {
-        let ck = cookie(&r, k).unwrap_or_else(|| panic!("{} not set", k));
+        let ck = r.cookie(k).unwrap_or_else(|| panic!("{} not set", k));
         assert_eq!(ck.value(), v, "{}", k);
         assert_eq!(ck.max_age(), Some(rocket::time::Duration::days(365)));
     }
@@ -502,34 +575,52 @@ fn settings_update_removes_unchecked_flags() {
         &[("newtab", "1"), ("index", "1"), ("js", "1"), ("post", "1")],
     );
     for k in ["newtab", "index", "js", "post"] {
-        let ck = cookie(&r, k).unwrap_or_else(|| panic!("no removal cookie for {}", k));
-        assert!(is_removal(&ck), "{} not removed: {:?}", k, ck);
+        let ck = r
+            .cookie(k)
+            .unwrap_or_else(|| panic!("no removal cookie for {}", k));
+        assert!(is_removal(ck), "{} not removed: {:?}", k, ck);
     }
+}
+
+#[test]
+fn settings_update_safe_search_uses_inverted_checkbox_logic() {
+    // Omitting `safe` turns safe search OFF by setting safe=0
+    let r = post_settings("", &[]);
+    let ck = r.cookie("safe").expect("safe=0 cookie must be set");
+    assert_eq!(ck.value(), "0");
+    assert_eq!(ck.max_age(), Some(rocket::time::Duration::days(365)));
+    assert_eq!(ck.secure(), Some(true));
+    assert_eq!(ck.path(), Some("/"));
+
+    // Submitting `safe=on` turns safe search ON by removing the `safe` cookie
+    let r = post_settings("safe=on", &[("safe", "0")]);
+    let ck = r.cookie("safe").expect("safe removal cookie must be set");
+    assert!(is_removal(ck), "safe not removed: {:?}", ck);
 }
 
 #[test]
 fn settings_update_system_theme_removes_cookie() {
     let r = post_settings("theme=system", &[("theme", "dark")]);
-    assert!(is_removal(&cookie(&r, "theme").unwrap()));
+    assert!(is_removal(r.cookie("theme").unwrap()));
 }
 
 #[test]
 fn settings_update_missing_lang_loc_theme_are_untouched() {
     let r = post_settings("", &[("lang", "de"), ("loc", "at"), ("theme", "light")]);
-    assert!(cookie(&r, "lang").is_none());
-    assert!(cookie(&r, "loc").is_none());
-    assert!(cookie(&r, "theme").is_none());
+    assert!(r.cookie("lang").is_none());
+    assert!(r.cookie("loc").is_none());
+    assert!(r.cookie("theme").is_none());
 }
 
 /* ───────────────────────────── set_preferences ───────────────────────────── */
 
-fn get_set(query: &str, cookies: &[(&str, &str)]) -> LocalResponse<'static> {
-    let c: &'static Client = Box::leak(Box::new(client(routes![set_preferences])));
+fn get_set(query: &str, cookies: &[(&str, &str)]) -> Resp {
+    let c = client(routes![set_preferences]);
     let mut req = c.get(format!("/set?{}", query));
     for (k, v) in cookies {
         req = req.cookie(Cookie::new(k.to_string(), v.to_string()));
     }
-    req.dispatch()
+    Resp::from_local(req.dispatch())
 }
 
 #[test]
@@ -538,6 +629,7 @@ fn set_preferences_sets_strict_secure_cookies() {
         "lang=de&loc=at&theme=light&newtab=1&js=1&index=1&post=1",
         &[],
     );
+    assert_eq!(r.status, Status::SeeOther);
     for (k, v) in [
         ("lang", "de"),
         ("loc", "at"),
@@ -547,7 +639,7 @@ fn set_preferences_sets_strict_secure_cookies() {
         ("index", "1"),
         ("post", "1"),
     ] {
-        let ck = cookie(&r, k).unwrap_or_else(|| panic!("{}", k));
+        let ck = r.cookie(k).unwrap_or_else(|| panic!("{}", k));
         assert_eq!(ck.value(), v);
         assert_eq!(ck.same_site(), Some(SameSite::Strict));
         assert_eq!(ck.secure(), Some(true));
@@ -556,33 +648,46 @@ fn set_preferences_sets_strict_secure_cookies() {
 }
 
 #[test]
-fn set_preferences_zero_removes_flags() {
+fn set_preferences_zero_and_non_one_values_remove_flags() {
     let r = get_set(
         "newtab=0&js=0&index=0&post=0",
         &[("newtab", "1"), ("js", "1"), ("index", "1"), ("post", "1")],
     );
     for k in ["newtab", "js", "index", "post"] {
-        assert!(is_removal(&cookie(&r, k).unwrap()), "{}", k);
+        assert!(is_removal(r.cookie(k).unwrap()), "{}", k);
     }
+
+    let r = get_set(
+        "newtab=2&js=5&index=9&post=255",
+        &[("newtab", "1"), ("js", "1"), ("index", "1"), ("post", "1")],
+    );
+    for k in ["newtab", "js", "index", "post"] {
+        assert!(is_removal(r.cookie(k).unwrap()), "non-1 value for {}", k);
+    }
+}
+
+#[test]
+fn set_preferences_sets_system_theme_cookie() {
+    let r = get_set("theme=system", &[]);
+    assert_eq!(r.status, Status::SeeOther);
+    let ck = r.cookie("theme").expect("theme cookie must be set");
+    assert_eq!(ck.value(), "system");
 }
 
 #[test]
 fn set_preferences_without_params_changes_nothing() {
     let r = get_set("", &[("lang", "sk")]);
-    assert_eq!(location(&r), "/");
-    assert!(r.cookies().iter().next().is_none());
+    assert_eq!(r.location, "/");
+    assert!(r.cookies.is_empty());
 }
 
 #[test]
 fn set_preferences_redirects_to_local_paths() {
     assert_eq!(
-        location(&get_set("return_to=%2Fsearch%3Fq%3Drust", &[])),
+        get_set("return_to=%2Fsearch%3Fq%3Drust", &[]).location,
         "/search?q=rust"
     );
-    assert_eq!(
-        location(&get_set("return_to=%2Fsettings", &[])),
-        "/settings"
-    );
+    assert_eq!(get_set("return_to=%2Fsettings", &[]).location, "/settings");
 }
 
 #[test]
@@ -593,7 +698,7 @@ fn set_preferences_refuses_absolute_redirects() {
         "javascript%3Aalert(1)",
     ] {
         assert_eq!(
-            location(&get_set(&format!("return_to={}", target), &[])),
+            get_set(&format!("return_to={}", target), &[]).location,
             "/",
             "{}",
             target
@@ -601,33 +706,42 @@ fn set_preferences_refuses_absolute_redirects() {
     }
 }
 
-/// SECURITY (open redirect): "//evil.example" starts with '/' and is accepted,
-/// browsers treat it as a protocol relative absolute URL.
 #[test]
-fn set_preferences_refuses_protocol_relative_redirects() {
-    let loc = location(&get_set("return_to=%2F%2Fevil.example%2Fx", &[]));
-    assert!(!loc.starts_with("//"), "open redirect to {}", loc);
-    let loc = location(&get_set("return_to=%2F%5Cevil.example", &[]));
-    assert!(!loc.starts_with("/\\"), "open redirect to {}", loc);
+fn set_preferences_refuses_protocol_relative_and_control_char_redirects() {
+    for target in [
+        "%2F%2Fevil.example%2Fx",
+        "%2F%5Cevil.example",
+        "%2Fok%0D%0ASet-Cookie%3A%20a%3Db",
+        "%2Fok%0Abar",
+    ] {
+        let r = get_set(&format!("return_to={}", target), &[]);
+        assert_eq!(r.status, Status::SeeOther, "{}", target);
+        assert_eq!(
+            r.location, "/",
+            "redirected to {} for {}",
+            r.location, target
+        );
+    }
 }
 
 /* ───────────────────────────── apply_goggles ───────────────────────────── */
 
-fn apply(query: &str, cookies: &[(&str, &str)]) -> LocalResponse<'static> {
-    let c: &'static Client = Box::leak(Box::new(client(routes![apply_goggles])));
+fn apply(query: &str, cookies: &[(&str, &str)]) -> Resp {
+    let c = client(routes![apply_goggles]);
     let mut req = c.get(format!("/goggles/apply{}", query));
     for (k, v) in cookies {
         req = req.cookie(Cookie::new(k.to_string(), v.to_string()));
     }
-    req.dispatch()
+    Resp::from_local(req.dispatch())
 }
 
 #[test]
 fn apply_goggles_sets_joined_ids() {
     let r = apply("?ids=1&ids=22&ids=18446744073709551615", &[]);
-    assert_eq!(location(&r), "/goggles");
+    assert_eq!(r.status, Status::SeeOther);
+    assert_eq!(r.location, "/goggles");
     assert_eq!(
-        cookie(&r, "active_goggles").unwrap().value(),
+        r.cookie("active_goggles").unwrap().value(),
         "1,22,18446744073709551615"
     );
 }
@@ -635,20 +749,32 @@ fn apply_goggles_sets_joined_ids() {
 #[test]
 fn apply_goggles_without_ids_removes_cookie() {
     let r = apply("", &[("active_goggles", "1,2")]);
-    assert_eq!(location(&r), "/goggles");
-    assert!(is_removal(&cookie(&r, "active_goggles").unwrap()));
+    assert_eq!(r.status, Status::SeeOther);
+    assert_eq!(r.location, "/goggles");
+    assert!(is_removal(r.cookie("active_goggles").unwrap()));
 }
 
 #[test]
 fn apply_goggles_rejects_non_numeric_ids() {
+    // `ids: Option<Vec<u64>>` treats malformed query input as None -> clears cookie and redirects
     let r = apply("?ids=abc", &[]);
-    assert!(cookie(&r, "active_goggles").is_none_or(|c| c.value() != "abc"));
+    assert_eq!(r.status, Status::SeeOther);
+    assert_eq!(r.location, "/goggles");
+    assert!(
+        r.cookie("active_goggles").is_none_or(is_removal),
+        "non-numeric ids must not set active_goggles: {:?}",
+        r.cookie("active_goggles")
+    );
+
+    let r = apply("?ids=abc", &[("active_goggles", "1,2")]);
+    assert_eq!(r.status, Status::SeeOther);
+    assert!(is_removal(r.cookie("active_goggles").unwrap()));
 }
 
 /* ───────────────────────────── quick tune ───────────────────────────── */
 
-fn qt_post(form: &str, existing: Option<&str>) -> LocalResponse<'static> {
-    let c: &'static Client = Box::leak(Box::new(client(routes![update_qt])));
+fn qt_post(form: &str, existing: Option<&str>) -> Resp {
+    let c = client(routes![update_qt]);
     let mut req = c
         .post("/quick_tune_update")
         .header(ContentType::Form)
@@ -656,20 +782,24 @@ fn qt_post(form: &str, existing: Option<&str>) -> LocalResponse<'static> {
     if let Some(v) = existing {
         req = req.cookie(Cookie::new("prieco_qt_prefs", v.to_string()));
     }
-    req.dispatch()
+    Resp::from_local(req.dispatch())
 }
 
-fn qt_prefs(r: &LocalResponse<'_>) -> serde_json::Value {
-    serde_json::from_str(cookie(r, "prieco_qt_prefs").unwrap().value()).unwrap()
+fn qt_prefs(r: &Resp) -> serde_json::Value {
+    serde_json::from_str(r.cookie("prieco_qt_prefs").unwrap().value()).unwrap()
 }
 
 #[test]
-fn quick_tune_adds_preferences() {
+fn quick_tune_adds_preferences_and_sets_cookie_attributes() {
     let r = qt_post(
         "return_url=%2Fsearch&prefs[alpha]=boost&prefs[beta]=downrank&prefs[gamma]=discard",
         None,
     );
-    assert_eq!(location(&r), "/search");
+    assert_eq!(r.status, Status::SeeOther);
+    assert_eq!(r.location, "/search");
+    let ck = r.cookie("prieco_qt_prefs").unwrap();
+    assert_eq!(ck.path(), Some("/"));
+    assert_eq!(ck.max_age(), Some(rocket::time::Duration::days(365)));
     let v = qt_prefs(&r);
     assert_eq!(v["boost"], serde_json::json!(["alpha"]));
     assert_eq!(v["downrank"], serde_json::json!(["beta"]));
@@ -702,37 +832,42 @@ fn quick_tune_invalid_existing_cookie_starts_fresh() {
     assert_eq!(v["boost"], serde_json::json!(["alpha"]));
 }
 
-/// SECURITY (open redirect): return_url is used verbatim as redirect target.
 #[test]
 fn quick_tune_refuses_off_site_redirects() {
-    let r = qt_post(
-        "return_url=https%3A%2F%2Fevil.example%2Fphish&prefs[a]=boost",
-        None,
-    );
-    let loc = location(&r);
-    assert!(
-        loc.starts_with('/') && !loc.starts_with("//"),
-        "redirects to {}",
-        loc
-    );
+    for target in [
+        "https%3A%2F%2Fevil.example%2Fphish",
+        "%2F%2Fevil.example",
+        "%2F%5Cevil.example",
+    ] {
+        let r = qt_post(&format!("return_url={}&prefs[a]=boost", target), None);
+        assert_eq!(r.status, Status::SeeOther, "{}", target);
+        assert_eq!(
+            r.location, "/",
+            "redirected to {} for {}",
+            r.location, target
+        );
+    }
 }
 
-#[get("/export")]
-fn export_route(jar: &rocket::http::CookieJar<'_>) -> pages::QuickTuneExport {
-    export_quick_tune(jar)
+#[test]
+fn quick_tune_missing_return_url_is_unprocessable() {
+    let r = qt_post("prefs[alpha]=boost", None);
+    assert_eq!(r.status, Status::UnprocessableEntity);
+    assert!(r.cookie("prieco_qt_prefs").is_none());
 }
 
 #[test]
 fn quick_tune_export_is_a_valid_goggle_download() {
-    let c = client(routes![export_route]);
+    let c = client(routes![export_quick_tune]);
     let prefs = r#"{"boost":["a.com"],"downrank":["b.com"],"discard":["c.com"]}"#;
     let r = c
-        .get("/export")
+        .get("/quick_tune/export")
         .cookie(Cookie::new(
             "prieco_qt_prefs",
             urlencoding::encode(prefs).into_owned(),
         ))
         .dispatch();
+    assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::Plain));
     assert_eq!(
         r.headers().get_one("Content-Disposition"),
@@ -753,10 +888,93 @@ fn quick_tune_export_is_a_valid_goggle_download() {
 
 #[test]
 fn quick_tune_export_without_cookie_has_only_header() {
-    let c = client(routes![export_route]);
-    let text = c.get("/export").dispatch().into_string().unwrap();
+    let c = client(routes![export_quick_tune]);
+    let r = c.get("/quick_tune/export").dispatch();
+    assert_eq!(r.status(), Status::Ok);
     assert_eq!(
-        text,
+        r.into_string().unwrap(),
         "! name: My PriEco Goggle\n! description: Exported Goggle\n! public: false\n\n"
     );
+}
+
+/* ───────────────────────────── roadmap vote / load_goggle / submit_post ───────────────────────────── */
+
+#[test]
+fn submit_roadmap_vote_validation_and_missing_env() {
+    let c = client(routes![submit_roadmap_vote]);
+
+    // Missing Signal env vars -> 500
+    let r = c
+        .post("/roadmap/vote")
+        .header(ContentType::JSON)
+        .body(r#"{"feature":"Dark mode","is_like":true}"#)
+        .dispatch();
+    assert_eq!(r.status(), Status::InternalServerError);
+
+    // Valid JSON missing required field -> 422
+    let r = c
+        .post("/roadmap/vote")
+        .header(ContentType::JSON)
+        .body(r#"{"feature":"Dark mode"}"#)
+        .dispatch();
+    assert_eq!(r.status(), Status::UnprocessableEntity);
+
+    // Malformed JSON -> 400
+    let r = c
+        .post("/roadmap/vote")
+        .header(ContentType::JSON)
+        .body("{not valid json")
+        .dispatch();
+    assert_eq!(r.status(), Status::BadRequest);
+
+    // Wrong Content-Type -> route format="json" does not match (404)
+    let r = c
+        .post("/roadmap/vote")
+        .header(ContentType::Plain)
+        .body(r#"{"feature":"Dark mode","is_like":true}"#)
+        .dispatch();
+    assert_eq!(r.status(), Status::NotFound);
+}
+
+#[test]
+fn load_goggle_rejects_unsafe_urls_and_missing_param() {
+    let c = client(routes![load_goggle]);
+
+    for bad_url in [
+        "http://127.0.0.1/a.goggle",
+        "http://localhost/a.goggle",
+        "http://10.0.0.1/a.goggle",
+        "ftp://example.com/a.goggle",
+        "not-a-url",
+    ] {
+        let r = c
+            .get(format!(
+                "/goggles/load?url={}",
+                urlencoding::encode(bad_url)
+            ))
+            .cookie(Cookie::new("active_goggles", "42"))
+            .dispatch();
+        assert_eq!(r.status(), Status::SeeOther, "{}", bad_url);
+        assert_eq!(location(&r), "/goggles", "{}", bad_url);
+        assert!(
+            cookie(&r, "active_goggles").is_none(),
+            "active_goggles must not be altered for {}",
+            bad_url
+        );
+    }
+
+    // Missing required `url` parameter -> query validation fails with 422
+    let r = c.get("/goggles/load").dispatch();
+    assert_eq!(r.status(), Status::UnprocessableEntity);
+}
+
+#[test]
+fn submit_post_missing_message_is_unprocessable() {
+    let c = client(routes![submit_post]);
+    let r = c
+        .post("/submit")
+        .header(ContentType::Form)
+        .body("")
+        .dispatch();
+    assert_eq!(r.status(), Status::UnprocessableEntity);
 }

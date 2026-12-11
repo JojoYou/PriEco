@@ -119,7 +119,6 @@ fn wizard_env_save_load_and_repair_cycle() {
     assert_eq!(set_up_wizard().ip, "::1");
 
     fs::remove_file(CONFIG_FILE).unwrap();
-    set_env(" 127.0.0.1 ", "80", "1", "data5");
     // NOTE: the IP value is not trimmed before parsing (port and workers are); a
     // padded IP aborts the process with exit(1). Only the trimmed form is used here.
     set_env("192.168.0.10", "80", "1", "data5");

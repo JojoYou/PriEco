@@ -31,9 +31,11 @@ static COUNTER: AtomicU32 = AtomicU32::new(1);
 impl TmpDir {
     fn new() -> Self {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        // Put temp dirs inside target/ so they don't pollute the project root
-        // and are ignored by version control.
-        let path = format!("target/test_tmp_{}", n);
+        let path = std::env::temp_dir()
+            .join(format!("prieco_pr_test_{}_{}", std::process::id(), n))
+            .to_string_lossy()
+            .into_owned();
+        let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         TmpDir(path)
     }
@@ -483,13 +485,23 @@ fn merge_id_map_sorted_by_hash() {
     .unwrap();
 
     let mut prev = 0u64;
-    let mut dec = zstd_reader(&id_map).unwrap();
+    let mut count = 0usize;
+    let mut r = BufReader::new(File::open(&id_map).unwrap());
     let mut buf = [0u8; 16];
-    while dec.read_exact(&mut buf).is_ok() {
+    while r.read_exact(&mut buf).is_ok() {
         let hash = u64::from_le_bytes(buf[0..8].try_into().unwrap());
-        assert!(hash >= prev, "id_map not sorted: {} < {}", hash, prev);
+        if count > 0 {
+            assert!(
+                hash > prev,
+                "id_map not strictly sorted: {} <= {}",
+                hash,
+                prev
+            );
+        }
         prev = hash;
+        count += 1;
     }
+    assert_eq!(count, 21, "expected 21 unique URLs (url0..=url20)");
 }
 
 #[test]
@@ -737,8 +749,19 @@ fn csr_dangling_node_has_zero_out_degree() {
 #[test]
 fn csr_file_size_matches_offset_promise() {
     let tmp = TmpDir::new();
-    // The assert inside csr::run_with will panic if sizes don't match.
-    build_csr_for_test(&tmp, 3, &[(0, 1), (1, 2), (2, 0), (0, 2)]);
+    let edges = [(0u64, 1), (1, 2), (2, 0), (0, 2)];
+    let (offsets, csr_edges, out_degree) = build_csr_for_test(&tmp, 3, &edges);
+    assert_eq!(offsets.len(), 4);
+    assert_eq!(
+        csr_edges.len() * 8,
+        *offsets.last().unwrap() as usize,
+        "uncompressed csr_edges byte size must equal final CSR offset"
+    );
+    assert_eq!(csr_edges.len(), edges.len());
+    assert_eq!(
+        out_degree.iter().map(|&d| d as usize).sum::<usize>(),
+        edges.len()
+    );
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -846,12 +869,115 @@ fn pagerank_disconnected_symmetric_components_equal() {
 }
 
 #[test]
-fn pagerank_all_dangling_still_sums_to_one() {
+fn pagerank_star_dangling_leaves_sums_to_one() {
     let tmp = TmpDir::new();
     let (n, scores) = run_pipeline(&tmp, &[("SRC", "A"), ("SRC", "B"), ("SRC", "C")]);
     assert_eq!(n, 4);
     let sum: f32 = scores.values().sum();
     assert!((sum - 1.0).abs() < 1e-3, "sum={sum}");
+}
+
+#[test]
+fn pagerank_true_all_dangling_graph_is_uniform() {
+    let tmp = TmpDir::new();
+    let n = 5usize;
+    let edges_s = format!("{}/edges.bin.zst", tmp.path());
+    let csr_off = format!("{}/offsets.bin", tmp.path());
+    let csr_e = format!("{}/csr_edges.bin.zst", tmp.path());
+    let out_deg = format!("{}/out_degree.bin.zst", tmp.path());
+    let scores_a = format!("{}/scores_a.bin", tmp.path());
+    let scores_b = format!("{}/scores_b.bin", tmp.path());
+    let scratch = tmp.sub("csr_scratch");
+
+    write_pairs_zstd(&edges_s, &[]);
+    csr::run_with(n, &edges_s, &csr_off, &csr_e, &out_deg, &scratch).unwrap();
+    init_scores(n, &scores_a);
+    let final_file =
+        iterate::run_with(n, &csr_off, &csr_e, &out_deg, &scores_a, &scores_b).unwrap();
+
+    let raw = fs::read(&final_file).unwrap();
+    let scores: Vec<f32> = raw
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect();
+    assert_eq!(scores.len(), n);
+    for (i, &sc) in scores.iter().enumerate() {
+        assert!(
+            (sc - 0.2).abs() < 1e-6,
+            "node {} expected 0.2, got {}",
+            i,
+            sc
+        );
+    }
+    let sum: f32 = scores.iter().sum();
+    assert!((sum - 1.0).abs() < 1e-6, "sum={sum}");
+}
+
+#[test]
+fn pagerank_asymmetric_chain_non_uniform_init_converges_tightly_to_analytical() {
+    // Directed chain 0 -> 1 -> 2 -> 3 (node 3 is dangling).
+    // Analytical stationary PageRank with d = 0.85:
+    //   r0 = b, r1 = b + d*r0, r2 = b + d*r1, r3 = b + d*r2
+    //   where b = (1 - d)/4 + d*r3/4, and r0 + r1 + r2 + r3 = 1.
+    //   Since r_k = b * (1 - d^(k+1)) / (1 - d), sum = b * sum_{k=0..4} (1 - d^(k+1))/(1 - d) = 1.
+    let d: f64 = 0.85;
+    let coeffs: Vec<f64> = (0..4).map(|k| (1.0 - d.powi(k + 1)) / (1.0 - d)).collect();
+    let denom: f64 = coeffs.iter().sum();
+    let expected: Vec<f64> = coeffs.iter().map(|c| c / denom).collect();
+
+    let tmp = TmpDir::new();
+    let n = 4usize;
+    let edges_s = format!("{}/edges.bin.zst", tmp.path());
+    let csr_off = format!("{}/offsets.bin", tmp.path());
+    let csr_e = format!("{}/csr_edges.bin.zst", tmp.path());
+    let out_deg = format!("{}/out_degree.bin.zst", tmp.path());
+    let scores_a = format!("{}/scores_a.bin", tmp.path());
+    let scores_b = format!("{}/scores_b.bin", tmp.path());
+    let scratch = tmp.sub("csr_scratch");
+
+    write_pairs_zstd(&edges_s, &[(0, 1), (1, 2), (2, 3)]);
+    csr::run_with(n, &edges_s, &csr_off, &csr_e, &out_deg, &scratch).unwrap();
+
+    // Non-uniform starting vector (all mass on node 0) forces multi-iteration ping-pong
+    // between scores_a and scores_b.
+    let init = [1.0f32, 0.0, 0.0, 0.0];
+    let init_bytes: Vec<u8> = init.iter().flat_map(|v| v.to_le_bytes()).collect();
+    fs::write(&scores_a, &init_bytes).unwrap();
+
+    let final_file =
+        iterate::run_with(n, &csr_off, &csr_e, &out_deg, &scores_a, &scores_b).unwrap();
+    assert!(final_file == scores_a || final_file == scores_b);
+
+    // Both ping-pong files must exist and scores_a must have been overwritten from initial [1,0,0,0].
+    let a_bytes = fs::read(&scores_a).unwrap();
+    let b_bytes = fs::read(&scores_b).unwrap();
+    assert_eq!(a_bytes.len(), n * 4);
+    assert_eq!(b_bytes.len(), n * 4);
+    assert_ne!(
+        a_bytes, init_bytes,
+        "expected multiple ping-pong iterations"
+    );
+
+    let got: Vec<f32> = fs::read(&final_file)
+        .unwrap()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect();
+    for i in 0..n {
+        let diff = (got[i] as f64 - expected[i]).abs();
+        assert!(
+            diff < 1e-5,
+            "node {}: got {:.7}, analytical {:.7}, diff {:.2e}",
+            i,
+            got[i],
+            expected[i],
+            diff
+        );
+    }
 }
 
 #[test]

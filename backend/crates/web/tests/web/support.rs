@@ -2,19 +2,26 @@
 
 use std::{
     fs,
-    io::{Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     sync::{
-        Once,
-        atomic::{AtomicU64, Ordering},
+        Arc, Once,
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
-    thread,
+    thread::{self, JoinHandle},
     time::Duration,
 };
 
 use prieco_core::WebDocument;
-use rocket::local::blocking::Client;
+use rocket::{
+    http::uri::Host,
+    local::{
+        asynchronous::{Client as AsyncClient, LocalRequest as AsyncLocalRequest},
+        blocking::{Client, LocalRequest},
+    },
+};
+use rocket_dyn_templates::Template;
 
 static INIT: Once = Once::new();
 static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -90,10 +97,62 @@ pub fn unique_u64() -> u64 {
     0xC0FF_EE00_0000_0000 + COUNTER.fetch_add(1, Ordering::Relaxed)
 }
 
+/// Absolute path to the real `frontend/templates` directory in the repository.
+pub fn templates_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../frontend/templates")
+        .canonicalize()
+        .expect("frontend/templates directory must exist")
+}
+
 /// Local rocket client with the given routes mounted at "/"
 pub fn client(routes: Vec<rocket::Route>) -> Client {
     init();
     Client::tracked(rocket::build().mount("/", routes)).unwrap()
+}
+
+/// Local rocket client with real Handlebars templates attached via `Template::fairing()`.
+pub fn client_with_templates(routes: Vec<rocket::Route>) -> Client {
+    client_with_template_dir(&templates_dir(), routes)
+}
+
+/// Local rocket client with `Template::fairing()` pointed at `dir`.
+pub fn client_with_template_dir(dir: &Path, routes: Vec<rocket::Route>) -> Client {
+    init();
+    let rocket = rocket::custom(rocket::Config::figment().merge(("template_dir", dir)))
+        .attach(Template::fairing())
+        .mount("/", routes);
+    Client::tracked(rocket).unwrap()
+}
+
+/// Sets Rocket's parsed `Request::host()` so `&Host` guards and `req.host()` see the host.
+pub trait WithHost: Sized {
+    fn with_host(self, host: &str) -> Self;
+}
+
+impl WithHost for LocalRequest<'_> {
+    fn with_host(mut self, host: &str) -> Self {
+        self.inner_mut()
+            .set_host(Host::parse_owned(host.to_string()).expect("valid host"));
+        self
+    }
+}
+
+impl WithHost for AsyncLocalRequest<'_> {
+    fn with_host(mut self, host: &str) -> Self {
+        self.inner_mut()
+            .set_host(Host::parse_owned(host.to_string()).expect("valid host"));
+        self
+    }
+}
+
+/// Async local rocket client with real Handlebars templates attached via `Template::fairing()`.
+pub async fn async_client_with_templates(routes: Vec<rocket::Route>) -> AsyncClient {
+    init();
+    let rocket = rocket::custom(rocket::Config::figment().merge(("template_dir", templates_dir())))
+        .attach(Template::fairing())
+        .mount("/", routes);
+    AsyncClient::tracked(rocket).await.unwrap()
 }
 
 pub fn doc(url: &str) -> WebDocument {
@@ -187,4 +246,67 @@ pub fn closed_port() -> u16 {
     let p = l.local_addr().unwrap().port();
     drop(l);
     p
+}
+
+/// Non-blocking local HTTP listener that counts incoming connections and shuts down cleanly on drop.
+pub struct ProbeServer {
+    port: u16,
+    hits: Arc<AtomicUsize>,
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl ProbeServer {
+    pub fn start(respond: fn(&str) -> Vec<u8>) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        listener.set_nonblocking(true).unwrap();
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let hits_bg = Arc::clone(&hits);
+        let stop_bg = Arc::clone(&stop);
+
+        let handle = thread::spawn(move || {
+            while !stop_bg.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut s, _)) => {
+                        hits_bg.fetch_add(1, Ordering::SeqCst);
+                        let _ = s.set_nonblocking(false);
+                        let path = read_request_path(&mut s);
+                        let _ = s.write_all(&respond(&path));
+                        let _ = s.flush();
+                    }
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+
+        Self {
+            port,
+            hits,
+            stop,
+            handle: Some(handle),
+        }
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub fn hits(&self) -> usize {
+        self.hits.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for ProbeServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
 }

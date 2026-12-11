@@ -34,7 +34,12 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
                 else {
                     continue;
                 };
-                files.push((dataset.name, set.to_string(), path.clone(), dataset.path(qrels_file)));
+                files.push((
+                    dataset.name,
+                    set.to_string(),
+                    path.clone(),
+                    dataset.path(qrels_file),
+                ));
             }
         }
     }

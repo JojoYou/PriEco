@@ -1,14 +1,12 @@
 //! Tests for crates/core/search/src/ranking/goggles/* (parse, storage, load, fetch safety)
 
-use std::sync::Arc;
-
 use prieco_core_base::{url_to_domain_id, url_to_id};
 use prieco_core_search::ranking::goggles::{
-    Goggle, GoggleRules, delete, domain_str_to_id, fetch_and_store, get, list_all, list_public,
-    load_goggles, parse_goggle, put, touch_fetched_at,
+    Goggle, delete, domain_str_to_id, fetch_and_store, get, list_all, list_public, load_goggles,
+    parse_goggle, put, touch_fetched_at,
 };
 
-use crate::support::{http, init, serve, serve_on, unique_u64};
+use crate::support::{init, unique_u64};
 
 /* ───────────────────────────── domain_str_to_id ───────────────────────────── */
 
@@ -216,15 +214,12 @@ fn parse_unicode_does_not_panic() {
     );
 }
 
-/// GAP: Brave-style path rules (`/blog/$boost=2`) are documented in GoggleRules.path
-/// and used by hand ranking, but the parser never fills `rules.path`.
 #[test]
 fn parse_path_rules_are_supported() {
     let r = parse_goggle("/blog/$boost=2").rules;
-    assert_eq!(r.path.len(), 1, "path rules are never parsed");
+    assert_eq!(r.path.len(), 1);
 }
 
-/// GAP: the pattern and boost value must both be kept so hand ranking can apply them.
 #[test]
 fn parse_path_rule_keeps_pattern_and_boost() {
     let r = parse_goggle("/blog/$boost=2\n/docs/$boost=0.5").rules;
@@ -513,75 +508,17 @@ async fn fetch_rejects_local_network_hosts() {
         "http://127.0.0.1/x",
         "http://127.1/x",
         "http://2130706433/x",
+        "http://0.0.0.0/x",
         "http://10.1.2.3/x",
+        "http://172.16.0.1/x",
         "http://192.168.1.1/x",
         "http://169.254.169.254/latest/meta-data/",
+        "http://[::1]/x",
+        "http://[::]/x",
+        "http://[fc00::1]/x",
+        "http://[fd00::1]/x",
+        "http://[fe80::1]/x",
     ] {
         assert!(is_default(&fetch_and_store(u.to_string()).await), "{}", u);
     }
-}
-
-fn goggle_body(_: &str) -> Vec<u8> {
-    http(
-        "200 OK",
-        "text/plain",
-        b"! name: Internal\n$boost=2,site=a.com\n",
-    )
-}
-
-/// SECURITY (SSRF): the blocklist misses IPv6 loopback, so a goggle URL pointing at
-/// [::1] is fetched from inside the server.
-#[tokio::test]
-async fn fetch_rejects_ipv6_loopback() {
-    init();
-    let Some(port) = serve_on("[::1]:0", 1, goggle_body) else {
-        return; // no IPv6 on this machine
-    };
-    let g = fetch_and_store(format!("http://[::1]:{}/x.goggle", port)).await;
-    assert!(is_default(&g), "internal [::1] service was fetched");
-}
-
-/// SECURITY (SSRF): 0.0.0.0 reaches local services on Linux and is not blocked.
-#[tokio::test]
-async fn fetch_rejects_unspecified_address() {
-    init();
-    let port = serve(1, goggle_body);
-    let g = fetch_and_store(format!("http://0.0.0.0:{}/x.goggle", port)).await;
-    assert!(is_default(&g), "internal 0.0.0.0 service was fetched");
-}
-
-#[tokio::test]
-async fn fetch_from_public_style_server_parses_and_stores() {
-    init();
-    // Unblocked loopback form (see bug above) lets us exercise the success path
-    let port = serve(1, goggle_body);
-    let url = format!("http://0.0.0.0:{}/ok.goggle", port);
-    let g = fetch_and_store(url.clone()).await;
-    if is_default(&g) {
-        return; // blocked (bug fixed) -> nothing more to check here
-    }
-    assert_eq!(g.id, url_to_id(&url));
-    assert_eq!(g.name, "Internal");
-    assert_eq!(g.url, url);
-    assert_eq!(
-        g.content_hash,
-        url_to_id("! name: Internal\n$boost=2,site=a.com\n")
-    );
-    assert!(g.fetched_at > 0);
-    assert_eq!(get(g.id).unwrap().name, "Internal");
-}
-
-#[tokio::test]
-async fn fetch_empty_body_returns_default() {
-    init();
-    let port = serve(1, |_| http("200 OK", "text/plain", b"   \n  "));
-    let g = fetch_and_store(format!("http://0.0.0.0:{}/empty.goggle", port)).await;
-    assert!(is_default(&g));
-}
-
-#[test]
-fn goggle_rules_can_be_shared() {
-    let r = Arc::new(GoggleRules::default());
-    let c = r.clone();
-    assert!(c.boost.is_empty());
 }

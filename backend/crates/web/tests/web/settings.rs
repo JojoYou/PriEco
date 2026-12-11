@@ -11,7 +11,6 @@ use prieco_core::GEOIP_READER;
 use rocket::{
     get,
     http::{Cookie, CookieJar, uri::Host},
-    local::blocking::Client,
     routes,
     serde::json::Json,
 };
@@ -41,7 +40,7 @@ struct Probe {
 }
 
 fn run(query: &str, cookies: &[(&str, &str)]) -> Probe {
-    let c: &'static Client = Box::leak(Box::new(client(routes![probe])));
+    let c = client(routes![probe]);
     let mut req = c.get(format!("/probe?{}", query));
     for (k, v) in cookies {
         req = req.cookie(Cookie::new(k.to_string(), v.to_string()));
@@ -94,6 +93,7 @@ fn defaults_without_ip_or_cookies() {
         "check_js",
         "check_post",
         "check_dec",
+        "check_safe_off",
     ] {
         assert!(!p.ctx.contains_key(k), "{}", k);
     }
@@ -199,9 +199,8 @@ fn existing_language_cookie_is_respected() {
     assert_eq!(p.s("selected_loc"), "at");
 }
 
-/// BUG: `CookieJar::get` only sees cookies sent by the browser, not ones added in the
-/// same request. On the very first visit the detected location is written, but the
-/// language is not derived from it and the page still renders "all"/"all".
+/// On the first visit the detected location is written and immediately used
+/// to derive the language and render the page context.
 #[test]
 fn first_visit_applies_detected_location_and_language() {
     let p = run(&format!("ip={}", US_IP), &[]);
@@ -234,6 +233,14 @@ fn decentralization_flag_only_when_zero() {
     assert_eq!(run("", &[("dec", "0")]).ctx["check_dec"], 1);
     assert!(!run("", &[("dec", "1")]).ctx.contains_key("check_dec"));
     assert!(!run("", &[("dec", "")]).ctx.contains_key("check_dec"));
+}
+
+#[test]
+fn safe_search_off_flag_only_when_zero() {
+    assert_eq!(run("", &[("safe", "0")]).ctx["check_safe_off"], 1);
+    assert!(!run("", &[]).ctx.contains_key("check_safe_off"));
+    assert!(!run("", &[("safe", "1")]).ctx.contains_key("check_safe_off"));
+    assert!(!run("", &[("safe", "")]).ctx.contains_key("check_safe_off"));
 }
 
 #[test]
@@ -286,6 +293,7 @@ fn public_goggles_are_listed_and_marked_checked() {
         public: true,
         avatar: "#00ff00".into(),
         url: "https://example.com/x.goggle".into(),
+        fetched_at: time::OffsetDateTime::now_utc().unix_timestamp(),
         ..Default::default()
     };
     put(&g);

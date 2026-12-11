@@ -60,23 +60,27 @@ fn invalid_or_non_http_urls() {
 #[test]
 fn compiled_selectors_shape() {
     let s = CompiledSelectors::new();
+    let d = CompiledSelectors::default();
     assert_eq!(s.h_selectors.len(), 6);
     assert_eq!(s.text_selectors.len(), 5);
     assert_eq!(s.content_selectors.len(), 6);
+    assert_eq!(d.h_selectors.len(), 6);
+    assert_eq!(d.text_selectors.len(), 5);
+    assert_eq!(d.content_selectors.len(), 6);
     let global = &**PARSER_SELECTORS;
     assert_eq!(global.h_selectors.len(), 6);
 }
 
 #[test]
 fn compiled_selectors_match_expected_elements() {
-    let s = CompiledSelectors::new();
+    let s = CompiledSelectors::default();
     let doc = Html::parse_document(
         r#"<html><head>
         <meta name="keywords" content="k"><meta name="description" content="d">
         <meta property="og:site_name" content="S"><meta property="og:description" content="OD">
         <link rel="icon" href="/i.ico"><link rel="shortcut icon" href="/s.ico">
         <link rel="apple-touch-icon" href="/a.png"><title>T</title></head>
-        <body><h1>1</h1><h6>6</h6><p>p</p><img src="x"><a href="y">a</a></body></html>"#,
+        <body><h1>1</h1><h2>2</h2><h3>3</h3><h4>4</h4><h5>5</h5><h6>6</h6><p>p</p><img src="x"><a href="y">a</a></body></html>"#,
     );
     assert_eq!(doc.select(&s.meta_keywords_selector).count(), 1);
     assert_eq!(doc.select(&s.meta_description_selector).count(), 1);
@@ -91,6 +95,15 @@ fn compiled_selectors_match_expected_elements() {
     assert_eq!(doc.select(&s.h_selectors[5]).count(), 1);
     assert_eq!(doc.select(&s.img_selector).count(), 1);
     assert_eq!(doc.select(&s.a_selector).count(), 1);
+
+    // content_selectors match h2..h6 and p, and exclude h1
+    let matched_tags: Vec<&str> = s
+        .content_selectors
+        .iter()
+        .flat_map(|sel| doc.select(sel).map(|el| el.value().name()))
+        .collect();
+    assert_eq!(matched_tags, vec!["h2", "h3", "h4", "h5", "h6", "p"]);
+    assert!(!matched_tags.contains(&"h1"));
 }
 
 /* ───────────────────────────── text extraction ───────────────────────────── */
@@ -226,8 +239,6 @@ fn link_with_query_keeps_query() {
     assert_eq!(get(&t, "a_href"), vec!["https://a.com/s?q=rust/"]);
 }
 
-/// BUG: the link cleaner looks for "http://" *anywhere* first, so an https link that
-/// carries an http url in its query string is cut down to the embedded url.
 #[test]
 fn https_link_with_embedded_http_url_is_kept_whole() {
     let t = tags("<a href='https://a.com/redirect?to=http://b.com'>x</a>");
@@ -237,18 +248,45 @@ fn https_link_with_embedded_http_url_is_kept_whole() {
     );
 }
 
-/// BUG: "Limit to first 20 unique <a> URLs" is applied to the key "a" (anchor
-/// *texts*), the real URL list "a_href" is never limited.
 #[test]
 fn link_urls_are_limited_to_20() {
     let html: String = (0..30)
         .map(|i| format!("<a href='https://s{0}.com/'>t{0}</a>", i))
         .collect();
     let t = tags(&html);
-    assert!(
-        get(&t, "a_href").len() <= 20,
-        "got {}",
-        get(&t, "a_href").len()
+    assert_eq!(get(&t, "a_href").len(), 20);
+}
+
+#[test]
+fn link_urls_over_20_with_early_duplicates_still_yield_20_unique() {
+    let mut html = String::new();
+    for _ in 0..10 {
+        html.push_str("<a href='https://dup.example'>dup</a>");
+    }
+    for i in 0..25 {
+        html.push_str(&format!("<a href='https://u{0}.example'>t{0}</a>", i));
+    }
+    let t = tags(&html);
+    let hrefs = get(&t, "a_href");
+    assert_eq!(hrefs.len(), 20);
+    assert_eq!(hrefs[0], "https://dup.example/");
+    assert_eq!(hrefs[19], "https://u18.example/");
+}
+
+#[test]
+fn anchor_edge_cases_empty_text_valid_href_and_hrefless_anchor() {
+    let t = tags(
+        "<a href='https://icon-only.example'>   </a>\
+         <a>No href link</a>\
+         <a href='https://with-frag.example/p#sec'>Frag</a>",
+    );
+    assert_eq!(get(&t, "a"), vec!["No href link", "Frag"]);
+    assert_eq!(
+        get(&t, "a_href"),
+        vec![
+            "https://icon-only.example/",
+            "https://with-frag.example/p#sec/"
+        ]
     );
 }
 
@@ -260,12 +298,26 @@ fn image_sources_are_extracted() {
     assert!(imgs[0].starts_with("https://cdn.example.com/a.png"));
 }
 
-/// BUG: `add_slash = true` is also used for <img src>, so every image URL gets a
-/// trailing "/" ("a.png/") which points to a different (usually 404) resource.
 #[test]
 fn image_urls_are_not_modified() {
     let t = tags("<img src='https://cdn.example.com/a.png'>");
     assert_eq!(get(&t, "img_src"), vec!["https://cdn.example.com/a.png"]);
+}
+
+#[test]
+fn image_sources_dedup_trim_and_are_not_capped_at_20() {
+    let mut html = String::from(
+        "<img src='  https://cdn.example/dup.png  '>\
+         <img src='https://cdn.example/dup.png'>",
+    );
+    for i in 0..25 {
+        html.push_str(&format!("<img src='https://cdn.example/img{}.png'>", i));
+    }
+    let t = tags(&html);
+    let imgs = get(&t, "img_src");
+    assert_eq!(imgs.len(), 26);
+    assert_eq!(imgs[0], "https://cdn.example/dup.png");
+    assert_eq!(imgs[25], "https://cdn.example/img24.png");
 }
 
 /* ───────────────────────────── meta ───────────────────────────── */
@@ -288,14 +340,41 @@ fn meta_without_content_or_name_is_ignored() {
     assert!(t.get("meta").is_none());
 }
 
-/// BUG: name metas and property metas are both stored under the key "meta";
-/// the property pass overwrites the name pass, losing description/keywords/etc.
 #[test]
 fn meta_names_survive_when_properties_exist() {
     let t = tags("<meta name='description' content='Desc'><meta property='og:title' content='T'>");
     let m = get(&t, "meta");
     assert!(m.contains(&"description=Desc"), "{:?}", m);
     assert!(m.contains(&"og:title=T"), "{:?}", m);
+}
+
+#[test]
+fn meta_with_both_name_and_property_emits_both_entries() {
+    let t = tags("<meta name='description' property='og:description' content='Dual'>");
+    let m = get(&t, "meta");
+    assert_eq!(m, vec!["description=Dual", "og:description=Dual"]);
+}
+
+#[test]
+fn meta_with_empty_content_still_emits_key_equals_empty() {
+    let t = tags("<meta name='robots' content=''><meta property='og:locale' content=''>");
+    assert_eq!(get(&t, "meta"), vec!["robots=", "og:locale="]);
+}
+
+#[test]
+fn nested_tags_extract_text_at_every_matching_level() {
+    let t = tags(
+        "<h1>Title <span>sub</span></h1>\
+         <p>Outer <span>mid <a href='https://nested.example'>inner</a></span></p>\
+         <ul><li><label>Lab <span>val</span></label></li></ul>",
+    );
+    assert_eq!(get(&t, "h1"), vec!["Title sub"]);
+    assert_eq!(get(&t, "p"), vec!["Outer mid inner"]);
+    assert_eq!(get(&t, "span"), vec!["sub", "mid inner", "val"]);
+    assert_eq!(get(&t, "a"), vec!["inner"]);
+    assert_eq!(get(&t, "a_href"), vec!["https://nested.example/"]);
+    assert_eq!(get(&t, "li"), vec!["Lab val"]);
+    assert_eq!(get(&t, "label"), vec!["Lab val"]);
 }
 
 #[test]

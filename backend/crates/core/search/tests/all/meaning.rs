@@ -75,8 +75,6 @@ fn intent_heuristics_without_keywords() {
     );
 }
 
-/// BUG: a whitespace-only query has 0 tokens but is not `is_empty()`, so it is
-/// classified as Navigational instead of Unknown.
 #[test]
 fn intent_whitespace_only_query_is_unknown() {
     init();
@@ -98,8 +96,6 @@ fn intent_handles_unicode_queries() {
     let _ = intent("مرحبا", "ar");
 }
 
-/// BUG: keywords are matched as raw substrings without word boundaries:
-/// "pirates" contains "rates" (transactional).
 #[test]
 fn intent_pirates_is_not_a_purchase() {
     init();
@@ -109,15 +105,12 @@ fn intent_pirates_is_not_a_purchase() {
     );
 }
 
-/// BUG: "show tomorrow" contains "how to".
 #[test]
 fn intent_show_tomorrow_is_not_a_how_to() {
     init();
     assert_ne!(intent("show tomorrow", "en"), QueryIntent::Informational);
 }
 
-/// BUG: "stop" contains "top" (commercial), "homework" contains "home" (navigational),
-/// "playlist" contains "list" (informational).
 #[test]
 fn intent_keywords_inside_words_do_not_match() {
     init();
@@ -227,9 +220,6 @@ fn entities_do_not_modify_query() {
     assert_eq!(q, before);
 }
 
-/// BUG: patterns are lowercased place names, but the registry keys keep their
-/// original case ("Trnava pri Laborci"), so `places.get(matched_text)` never finds
-/// coordinates for any capitalised place.
 #[test]
 fn entities_place_returns_coordinates() {
     init();
@@ -239,6 +229,82 @@ fn entities_place_returns_coordinates() {
     // Trnava pri Laborci, Slovakia
     assert!((lat - 48.8).abs() < 1.0, "{}", lat);
     assert!((lon - 21.9).abs() < 1.0, "{}", lon);
+}
+
+#[test]
+fn entities_contains_name_suppresses_place_local_upgrade() {
+    init();
+    // Place + PersonName -> PersonName wins (Informational), Place does not upgrade to Local,
+    // while coordinates are still extracted.
+    let mut q = format!("barack {PLACE}");
+    let (intent_out, coords, _) = scan_entities(&mut q, QueryIntent::Unknown, "sk");
+    assert_eq!(intent_out, QueryIntent::Informational);
+    assert!(coords.is_some());
+
+    // Place + Business -> Business wins (Navigational), Place does not upgrade to Local.
+    let mut q2 = format!("{BIZ} {PLACE}");
+    let (intent_out2, coords2, _) = scan_entities(&mut q2, QueryIntent::Unknown, "sk");
+    assert_eq!(intent_out2, QueryIntent::Navigational);
+    assert!(coords2.is_some());
+}
+
+#[test]
+fn entities_place_disambiguates_by_user_loc_and_multi_place_uses_last() {
+    init();
+    // Find a multi-country place that is tagged as EntityType::Place by QU_PIPELINE
+    let (multi_name, c0, c1) = QU_PIPELINE
+        .archived_places
+        .places
+        .iter()
+        .find_map(|(name, coords)| {
+            if coords.len() < 2 {
+                return None;
+            }
+            let first = &coords[0];
+            let second = coords
+                .iter()
+                .find(|c| !c.country.eq_ignore_ascii_case(first.country.as_str()))?;
+            let tags = QU_PIPELINE.get_tags(name.as_str());
+            if tags
+                .iter()
+                .any(|t| t.entity_type == EntityType::Place && t.matched_text == name.as_str())
+            {
+                Some((
+                    name.as_str().to_string(),
+                    (
+                        first.country.as_str().to_string(),
+                        first.lat.to_native(),
+                        first.lon.to_native(),
+                    ),
+                    (
+                        second.country.as_str().to_string(),
+                        second.lat.to_native(),
+                        second.lon.to_native(),
+                    ),
+                ))
+            } else {
+                None
+            }
+        })
+        .expect("registry must contain a multi-country Place");
+
+    // Matching second country returns second country's coordinates
+    let mut q_second = multi_name.clone();
+    let (_, coords_second, _) = scan_entities(&mut q_second, QueryIntent::Unknown, &c1.0);
+    let (lat, lon) = coords_second.unwrap();
+    assert!((lat - c1.1).abs() < 1e-4 && (lon - c1.2).abs() < 1e-4);
+
+    // Non-matching loc falls back to first entry
+    let mut q_fallback = multi_name.clone();
+    let (_, coords_fb, _) = scan_entities(&mut q_fallback, QueryIntent::Unknown, "zz");
+    let (lat0, lon0) = coords_fb.unwrap();
+    assert!((lat0 - c0.1).abs() < 1e-4 && (lon0 - c0.2).abs() < 1e-4);
+
+    // Multi-place query returns coordinates of the LAST place
+    let mut q_two = format!("{multi_name} {PLACE}");
+    let (_, coords_last, _) = scan_entities(&mut q_two, QueryIntent::Unknown, "sk");
+    let (last_lat, last_lon) = coords_last.unwrap();
+    assert!((last_lat - 48.8).abs() < 1.0 && (last_lon - 21.9).abs() < 1.0);
 }
 
 /* ───────────────────────────── synynyms_and_optimize ───────────────────────────── */
@@ -267,16 +333,19 @@ fn optimize_skips_queries_with_operators() {
 }
 
 #[test]
-fn optimize_skips_definition_queries() {
-    assert_eq!(
-        opt("definition rust", QueryIntent::Unknown, &[]),
-        "definition rust"
-    );
-    assert_eq!(opt("def rust", QueryIntent::Unknown, &[]), "def rust");
+fn optimize_skips_definition_queries_case_insensitively() {
+    for q in [
+        "definition rust",
+        "DEFINITION rust",
+        "Definition of rust",
+        "def rust",
+        "DEF rust",
+        "rust Def",
+    ] {
+        assert_eq!(opt(q, QueryIntent::Unknown, &[]), q, "{}", q);
+    }
 }
 
-/// BUG: the "def" check is a substring test, so every query containing "def"
-/// (default, defense, undefined...) skips stop word removal and boosting.
 #[test]
 fn optimize_does_not_skip_words_containing_def() {
     assert_ne!(opt("the default", QueryIntent::Unknown, &[]), "the default");
@@ -413,10 +482,28 @@ fn optimize_tags_are_processed_in_position_order() {
 #[test]
 fn optimize_local_intent_never_expands_location_words() {
     init();
-    let mut q = String::from("near");
-    // even with a real synonym store, local words stay literal
-    synynyms_and_optimize(&mut q, "en", &QueryIntent::Local, &[]);
-    assert_eq!(q, "\"near\"^2.0");
+    // Pick a word in LOCAL_NO_EXPAND that has English synonyms so we verify both branches
+    let store = prieco_core_query::get_store("en").unwrap();
+    let word = [
+        "close", "open", "near", "place", "city", "area", "street", "town",
+    ]
+    .into_iter()
+    .find(|w| {
+        prieco_core_query::LOCAL_NO_EXPAND.contains(w)
+            && store.lookup(w).is_some_and(|s| !s.is_empty())
+    })
+    .expect("expected a LOCAL_NO_EXPAND word with English synonyms");
+
+    let mut local_q = word.to_string();
+    synynyms_and_optimize(&mut local_q, "en", &QueryIntent::Local, &[]);
+    assert_eq!(local_q, format!("\"{word}\"^2.0"));
+
+    let mut non_local_q = word.to_string();
+    synynyms_and_optimize(&mut non_local_q, "en", &QueryIntent::Unknown, &[]);
+    assert!(
+        non_local_q.contains(" OR "),
+        "non-Local intent should expand {word}, got {non_local_q}"
+    );
 }
 
 #[test]

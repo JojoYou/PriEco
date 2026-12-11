@@ -2,13 +2,15 @@
 //!
 //! Template / favicon files are created inside the test sandbox (cwd), never in the repo.
 
-use std::{fs, io::Write};
+use std::{fs, path::Path, sync::Mutex};
 
 use prieco_core::STATIC_DIR;
 use rocket::http::{ContentType, Status, uri::Host};
 
-use crate::support::{client, init, unique};
+use crate::support::{WithHost, client, init, unique};
 use crate::web::routes::assets::{self, osd, robots, script, security};
+
+static UNDUCK_LOCK: Mutex<()> = Mutex::new(());
 
 /* ───────────────────────────── static texts ───────────────────────────── */
 
@@ -39,11 +41,19 @@ async fn robots_disallows_search() {
 #[test]
 fn security_and_robots_routes() {
     let c = client(rocket::routes![assets::security, assets::robots]);
+
     let r = c.get("/.well-known/security.txt").dispatch();
     assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::Text));
+    assert_eq!(
+        r.into_string().unwrap(),
+        "Contact: mailto:support@prieco.net\nExpires: 2027-04-16T12:00:00.000Z\nPreferred-Languages: en,sk,cs"
+    );
+
     let r = c.get("/robots.txt").dispatch();
+    assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::Text));
+    assert_eq!(r.into_string().unwrap(), "User-agent: *\nDisallow: /search");
 }
 
 /* ───────────────────────────── OpenSearch ───────────────────────────── */
@@ -80,10 +90,37 @@ fn osd_any_other_host_points_to_prieco_net() {
 
 #[test]
 fn osd_xml_has_no_unescaped_ampersands() {
-    let x = osd(&Host::parse("prieco.net").unwrap()).0;
-    for (i, _) in x.match_indices('&') {
-        assert!(x[i..].starts_with("&amp;"), "raw & at {}", i);
+    for host in [
+        "prieco.net",
+        "priecovk7jsuh3tvkh62c6j4oep3l5bldigpzmay26rdpqz357t5dmad.onion",
+    ] {
+        let x = osd(&Host::parse(host).unwrap()).0;
+        for (i, _) in x.match_indices('&') {
+            assert!(x[i..].starts_with("&amp;"), "raw & at {} for {}", i, host);
+        }
     }
+}
+
+#[test]
+fn osd_route_serves_xml_for_clearnet_and_onion() {
+    let c = client(rocket::routes![assets::osd]);
+
+    let r = c.get("/osd.xml").with_host("prieco.net").dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.content_type(), Some(ContentType::XML));
+    let clearnet = r.into_string().unwrap();
+    assert!(clearnet.contains("<ShortName>PriEco</ShortName>"));
+    assert!(clearnet.contains("https://prieco.net/search?t=all&amp;q={searchTerms}"));
+
+    let r = c
+        .get("/osd.xml")
+        .with_host("priecovk7jsuh3tvkh62c6j4oep3l5bldigpzmay26rdpqz357t5dmad.onion")
+        .dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.content_type(), Some(ContentType::XML));
+    let onion = r.into_string().unwrap();
+    assert!(onion.contains("<ShortName>PriEco (Onion)</ShortName>"));
+    assert!(onion.contains("http://priecovk7jsuh3tvkh62c6j4oep3l5bldigpzmay26rdpqz357t5dmad.onion/search?t=all&amp;q={searchTerms}"));
 }
 
 /* ───────────────────────────── script templates ───────────────────────────── */
@@ -127,9 +164,18 @@ fn script_query_is_url_encoded_so_it_cannot_break_out_of_strings() {
 
 #[test]
 fn script_other_values_are_html_escaped() {
-    let name = template("{{t}}|{{lang}}");
-    let out = script(&name, Some("<img>"), Some("\"x\""), None, None, None).0;
+    let name = template("{{t}}|{{lang}}|{{loc}}");
+    let out = script(
+        &name,
+        Some("<img>"),
+        Some("\"x\""),
+        Some("<script>"),
+        None,
+        None,
+    )
+    .0;
     assert!(!out.contains('<') && !out.contains('"'), "{}", out);
+    assert_eq!(out, "&lt;img&gt;|&quot;x&quot;|&lt;script&gt;");
 }
 
 #[test]
@@ -160,9 +206,15 @@ fn script_invalid_template_reports_error() {
     assert!(out.starts_with("console.error("), "{}", out);
 }
 
-/// SECURITY (reflected JS injection): the requested file name is pasted into the
-/// "not found" JavaScript. A name like `x');alert(1);(` produces executable code
-/// served as application/javascript from PriEco's origin.
+#[test]
+fn script_render_error_reports_error() {
+    let name = template("{{unknown_helper \"x\"}}");
+    let out = script(&name, None, None, None, None, None).0;
+    assert_eq!(out, format!("console.error('Failed to render {}');", name));
+}
+
+/// Requested file name is JSON-escaped in the "not found" JavaScript error so it
+/// stays a single string literal and cannot inject executable code.
 #[test]
 fn script_name_cannot_inject_javascript() {
     init();
@@ -190,22 +242,43 @@ fn script_route_content_type() {
 
 /* ───────────────────────────── service worker / unduck ───────────────────────────── */
 
+struct FileCleanup(Vec<String>);
+
+impl Drop for FileCleanup {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            if Path::new(p).exists() {
+                let _ = fs::remove_file(p);
+            }
+        }
+    }
+}
+
 #[test]
 fn sw_and_unduck_are_served_when_present() {
     init();
+    let _guard = UNDUCK_LOCK.lock().unwrap();
+    let sw_path = format!("{}/js/unduck/sw.js", STATIC_DIR);
+    let unduck_path = format!("{}/js/unduck/unduck.js", STATIC_DIR);
+    let _cleanup = FileCleanup(vec![sw_path.clone(), unduck_path.clone()]);
+    let _ = fs::remove_file(&sw_path);
+    let _ = fs::remove_file(&unduck_path);
+
     let c = client(rocket::routes![assets::sw_js, assets::unduck_js]);
-    // the files never exist before this test in the sandbox
     assert_eq!(c.get("/sw.js").dispatch().status(), Status::NotFound);
     assert_eq!(c.get("/unduck.js").dispatch().status(), Status::NotFound);
 
     fs::create_dir_all(format!("{}/js/unduck", STATIC_DIR)).unwrap();
-    fs::write(format!("{}/js/unduck/sw.js", STATIC_DIR), "self.x=1;").unwrap();
-    fs::write(format!("{}/js/unduck/unduck.js", STATIC_DIR), "var u=2;").unwrap();
+    fs::write(&sw_path, "self.x=1;").unwrap();
+    fs::write(&unduck_path, "var u=2;").unwrap();
+
     let r = c.get("/sw.js").dispatch();
+    assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::JavaScript));
     assert_eq!(r.into_string().unwrap(), "self.x=1;");
-    assert_eq!(
-        c.get("/unduck.js").dispatch().into_string().unwrap(),
-        "var u=2;"
-    );
+
+    let r = c.get("/unduck.js").dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    assert_eq!(r.content_type(), Some(ContentType::JavaScript));
+    assert_eq!(r.into_string().unwrap(), "var u=2;");
 }

@@ -1,9 +1,13 @@
 //! Tests for embedded text data and text processing globals:
 //! tokenizer, synonyms, intent matchers, entity pipeline, domains, spell checker, model files.
 
+use std::sync::LazyLock;
+
 use prieco_core_base::VECTOR_DIM;
 use prieco_core_index::{CENTROPOIDS_BIN, Multilingual};
 use tantivy::tokenizer::{TokenStream, Tokenizer as _};
+
+static SHARED_TOKENIZER: LazyLock<Multilingual> = LazyLock::new(Multilingual::default);
 
 /* ───────────────────────────── Multilingual tokenizer ───────────────────────────── */
 
@@ -15,7 +19,7 @@ struct Tok {
 }
 
 fn tokens(text: &str) -> Vec<Tok> {
-    let mut t = Multilingual::new();
+    let mut t = SHARED_TOKENIZER.clone();
     let mut stream = t.token_stream(text);
     let mut out = Vec::new();
     while stream.advance() {
@@ -90,14 +94,30 @@ fn tokenizer_segments_chinese_without_spaces() {
 
 #[test]
 fn tokenizer_clones_share_behaviour() {
-    let a = Multilingual::new();
-    let mut b = a.clone();
+    let mut b = SHARED_TOKENIZER.clone();
     let mut s = b.token_stream("Clone works");
     let mut n = 0;
     while s.advance() {
         n += 1;
     }
     assert_eq!(n, 2);
+}
+
+#[test]
+fn tokenizer_default_and_token_mut_work() {
+    let mut tok = SHARED_TOKENIZER.clone();
+    let mut stream = tok.token_stream("Rust Search");
+    assert!(stream.advance());
+    assert_eq!(stream.token().text, "rust");
+    stream.token_mut().text.push_str("_lang");
+    assert_eq!(stream.token().text, "rust_lang");
+
+    assert!(stream.advance());
+    assert_eq!(stream.token().text, "search");
+    stream.token_mut().position = 99;
+    assert_eq!(stream.token().position, 99);
+
+    assert!(!stream.advance());
 }
 
 /* ───────────────────────────── Embedded model files ───────────────────────────── */
@@ -114,9 +134,12 @@ fn centroids_file_header_matches_vector_dim() {
 
 #[test]
 fn centroids_contain_only_finite_values() {
-    for chunk in CENTROPOIDS_BIN[8..].as_chunks::<4>().0.iter().step_by(9973) {
+    for (idx, chunk) in CENTROPOIDS_BIN[8..].as_chunks::<4>().0.iter().enumerate() {
         let v = f32::from_le_bytes(*chunk);
-        assert!(v.is_finite());
+        assert!(
+            v.is_finite(),
+            "non-finite centroid value at float index {idx}"
+        );
     }
 }
 

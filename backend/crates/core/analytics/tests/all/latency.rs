@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use prieco_core_analytics::{LatencySummary, Stage, lat_bucket_ms, percentile, summarize};
+use prieco_core_analytics::{Stage, lat_bucket_ms, percentile, summarize};
 
 fn hist(pairs: &[(u16, u64)]) -> BTreeMap<u16, u64> {
     pairs.iter().copied().collect()
@@ -68,13 +68,6 @@ fn stage_labels_and_descriptions_are_unique_and_non_empty() {
         assert!(!s.desc().trim().is_empty());
     }
     assert_eq!(Stage::Core.label(), "End to end");
-}
-
-#[test]
-fn stage_is_copy() {
-    let a = Stage::Fetch;
-    let b = a;
-    assert_eq!(a, b);
 }
 
 /* ───────────────────────────── lat_bucket_ms ───────────────────────────── */
@@ -180,6 +173,23 @@ fn percentile_nan_q_does_not_panic() {
 }
 
 #[test]
+fn percentile_infinity_and_neg_infinity_clamp_to_bounds() {
+    let h = hist(&[(1, 0), (10, 3), (20, 5), (30, 2)]);
+    assert_eq!(percentile(&h, f64::INFINITY), lat_bucket_ms(30));
+    assert_eq!(percentile(&h, f64::NEG_INFINITY), lat_bucket_ms(10));
+}
+
+#[test]
+fn percentile_large_counts_select_exact_bucket() {
+    let big = 1_000_000_000_000u64;
+    let h = hist(&[(5, big), (15, big), (25, big), (35, big)]);
+    assert_eq!(percentile(&h, 0.25), lat_bucket_ms(5));
+    assert_eq!(percentile(&h, 0.50), lat_bucket_ms(15));
+    assert_eq!(percentile(&h, 0.75), lat_bucket_ms(25));
+    assert_eq!(percentile(&h, 1.00), lat_bucket_ms(35));
+}
+
+#[test]
 fn percentile_is_monotonic_in_q() {
     let h = hist(&[(3, 10), (8, 7), (40, 2), (100, 1), (300, 5)]);
     let mut prev = 0.0;
@@ -228,14 +238,4 @@ fn summarize_percentiles_are_ordered() {
     assert!(s.p50 <= s.p95);
     assert!(s.p95 <= s.p99);
     assert_eq!(s.count, 1037);
-}
-
-#[test]
-fn latency_summary_default_is_zeroed_and_copy() {
-    let s = LatencySummary::default();
-    let c = s;
-    assert_eq!(c.count, 0);
-    assert_eq!(s.p50, 0.0);
-    assert_eq!(s.p95, 0.0);
-    assert_eq!(s.p99, 0.0);
 }

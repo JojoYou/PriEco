@@ -50,7 +50,7 @@ fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-6
 }
 
-/// "a b c": 3 tokens, no question word, no quotes, no long tokens -> weights 1.0 / 1.0
+/// "a b c": 3 tokens, no quotes, no long tokens -> FTS weight 1.0, IVF weight 0.25
 const NEUTRAL: &str = "a b c";
 
 /* ───────────────────────────── basics ───────────────────────────── */
@@ -251,7 +251,7 @@ fn fts_ivf_scores(query: &str) -> (f32, f32) {
 }
 
 #[test]
-fn neutral_query_has_equal_weights() {
+fn neutral_query_uses_base_weights() {
     let (f, i) = fts_ivf_scores(NEUTRAL);
     assert!(close(f, 1.0) && close(i, IVF), "{} {}", f, i);
 }
@@ -435,8 +435,6 @@ fn language_penalty_is_the_same_for_every_non_navigational_intent() {
     }
 }
 
-/// BUG: a document whose language could not be detected (`lang == ""`) is treated as
-/// foreign and loses 90% of its score. Unknown is not the same as "different language".
 #[test]
 fn documents_with_unknown_language_are_not_penalised() {
     for source in ["FTS", "IVF"] {
@@ -446,6 +444,79 @@ fn documents_with_unknown_language_are_not_penalised() {
             source
         );
     }
+}
+
+/* ───────────────────────────── intent matching boost ───────────────────────────── */
+
+#[test]
+fn matching_non_unknown_intent_boosts_score_by_30_percent() {
+    init();
+    let base = 1.0 / (K + 1.0);
+    let cases = [
+        (QueryIntent::Informational, 0u8),
+        (QueryIntent::Transactional, 1u8),
+        (QueryIntent::CommercialInvestigation, 2u8),
+        (QueryIntent::Navigational, 3u8),
+        (QueryIntent::Local, 4u8),
+    ];
+
+    for (query_intent, expected_code) in cases {
+        let mut matching = doc("https://match.example");
+        matching.intent = expected_code;
+        let out = rrf::run(RRFParams {
+            query: NEUTRAL,
+            lang: "all",
+            intent: &query_intent,
+            dir_results: vec![],
+            fts_results: vec![matching],
+            ivf_results: vec![],
+            dis_results: vec![],
+            dec_results: vec![],
+            k: K,
+        });
+        assert!(
+            close(out[0].search_score, base * 1.3),
+            "{:?}: got {}",
+            query_intent,
+            out[0].search_score
+        );
+
+        let mut non_matching = doc("https://other.example");
+        non_matching.intent = (expected_code + 1) % 5;
+        let out_non = rrf::run(RRFParams {
+            query: NEUTRAL,
+            lang: "all",
+            intent: &query_intent,
+            dir_results: vec![],
+            fts_results: vec![non_matching],
+            ivf_results: vec![],
+            dis_results: vec![],
+            dec_results: vec![],
+            k: K,
+        });
+        assert!(
+            close(out_non[0].search_score, base),
+            "non-matching {:?}: got {}",
+            query_intent,
+            out_non[0].search_score
+        );
+    }
+
+    // QueryIntent::Unknown never applies the 1.3x intent boost, even if doc.intent == 5
+    let mut unknown_doc = doc("https://unknown.example");
+    unknown_doc.intent = 5;
+    let out_unk = rrf::run(RRFParams {
+        query: NEUTRAL,
+        lang: "all",
+        intent: &QueryIntent::Unknown,
+        dir_results: vec![],
+        fts_results: vec![unknown_doc],
+        ivf_results: vec![],
+        dis_results: vec![],
+        dec_results: vec![],
+        k: K,
+    });
+    assert!(close(out_unk[0].search_score, base));
 }
 
 /* ───────────────────────────── site: / domain: filters ───────────────────────────── */
