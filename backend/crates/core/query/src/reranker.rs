@@ -18,12 +18,14 @@ use std::time::Instant;
 /*
   Import external libraries
 */
+use ahash::{AHashMap, RandomState};
 use ndarray::{Array2, CowArray};
 use once_cell::sync::Lazy;
 use ort::{
     Environment, ExecutionProvider, GraphOptimizationLevel, LoggingLevel, Session, SessionBuilder,
     Value,
 };
+use parking_lot::RwLock;
 use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
 
 /*
@@ -39,6 +41,8 @@ use prieco_core_base::{BGE_MODEL, colors};
 pub static BGE_TOKENIZER: &[u8] = include_bytes!("../../../../data/bge/tokenizer.json");
 /// BGE reranker.
 pub static RERANKER: Lazy<Reranker> = Lazy::new(Reranker::new);
+/// Max entries of [Reranker::scores] before it's cleared.
+const SCORE_CACHE_ITEMS: usize = 200_000;
 
 /// Cross encoder scoring how well a passage answers a query.
 pub struct Reranker {
@@ -46,6 +50,10 @@ pub struct Reranker {
     pub session: Arc<Session>,
     /// Tokenizer, max 512 tokens.
     pub tokenizer: Arc<Tokenizer>,
+    /// Hash of query and passage → score.
+    pub scores: RwLock<AHashMap<u64, f32>>,
+    /// Hasher of [Reranker::scores] keys.
+    pub hasher: RandomState,
 }
 
 impl Reranker {
@@ -99,6 +107,8 @@ impl Reranker {
         Self {
             session: Arc::new(session),
             tokenizer: Arc::new(tokenizer),
+            scores: RwLock::new(AHashMap::new()),
+            hasher: RandomState::new(),
         }
     }
 
@@ -127,8 +137,24 @@ impl Reranker {
             return Ok(Vec::new());
         }
 
+        let keys: Vec<u64> = passages
+            .iter()
+            .map(|p| self.hasher.hash_one((query, p.as_str())))
+            .collect();
+        let mut results: Vec<Option<f32>> = {
+            let cache = self.scores.read();
+            keys.iter().map(|k| cache.get(k).copied()).collect()
+        };
+
+        let missing: Vec<usize> = (0..passages.len())
+            .filter(|&i| results[i].is_none())
+            .collect();
+        if missing.is_empty() {
+            return Ok(results.into_iter().flatten().collect());
+        }
+
         let query = query.to_string();
-        let passages = passages.to_vec();
+        let passages: Vec<String> = missing.iter().map(|&i| passages[i].clone()).collect();
 
         let session = self.session.clone();
         let tokenizer = self.tokenizer.clone();
@@ -199,7 +225,17 @@ impl Reranker {
         )
         .await??;
 
-        Ok(scores)
+        let mut cache = self.scores.write();
+        if cache.len() > SCORE_CACHE_ITEMS {
+            cache.clear();
+        }
+
+        for (&i, score) in missing.iter().zip(scores) {
+            cache.insert(keys[i], score);
+            results[i] = Some(score);
+        }
+
+        Ok(results.into_iter().flatten().collect())
     }
 }
 

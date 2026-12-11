@@ -818,7 +818,13 @@ pub async fn run_core_search(
                 id_score_vec.push((url_to_id(&format!("{}{}/", prefix, domain)), 0.0));
             }
             println!("DIR lookup took {:.3}s", start.elapsed().as_secs_f32());
-            record_stage(record, dir_meter.as_deref(), Stage::Dir, Work::DirNs, start.elapsed());
+            record_stage(
+                record,
+                dir_meter.as_deref(),
+                Stage::Dir,
+                Work::DirNs,
+                start.elapsed(),
+            );
 
             return id_score_vec;
         }
@@ -837,7 +843,13 @@ pub async fn run_core_search(
         }
 
         println!("DIR lookup took {:.3}s", start.elapsed().as_secs_f32());
-        record_stage(record, dir_meter.as_deref(), Stage::Dir, Work::DirNs, start.elapsed());
+        record_stage(
+            record,
+            dir_meter.as_deref(),
+            Stage::Dir,
+            Work::DirNs,
+            start.elapsed(),
+        );
 
         id_score_vec
     });
