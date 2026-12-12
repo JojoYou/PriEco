@@ -9,9 +9,8 @@ use std::{
 
 use flate2::{Compression, write::GzEncoder};
 use prieco_benchmark::{
-    beir,
     dataset::{Dataset, Doc},
-    msmarco,
+    quality::{beir, msmarco},
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -32,7 +31,7 @@ impl TmpDir {
         ));
         let sub = root.join(leaf);
         let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&sub).unwrap();
+        fs::create_dir_all(sub.join("dataset")).unwrap();
         Self { root, sub }
     }
 

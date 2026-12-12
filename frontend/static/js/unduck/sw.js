@@ -15,6 +15,8 @@ const NETWORK_ONLY = [
   "/goggles",
   "/goggles/load",
   "/quick_tune_update",
+  "/architecture",
+  "/benchmark",
 ];
 
 function swLog(...args) {

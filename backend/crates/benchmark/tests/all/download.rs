@@ -1,4 +1,4 @@
-//! Integration tests for `prieco_benchmark::download::run` against a local 127.0.0.1 HTTP server.
+//! Integration tests for `prieco_benchmark::dataset::download::run` against a local 127.0.0.1 HTTP server.
 
 use std::{
     fs,
@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use prieco_benchmark::download;
+use prieco_benchmark::dataset::download;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 

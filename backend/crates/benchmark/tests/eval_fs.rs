@@ -1,4 +1,4 @@
-//! Dedicated test binary for filesystem-backed `prieco_benchmark::eval::run` and `eval::work`.
+//! Dedicated test binary for filesystem-backed `prieco_benchmark::quality::run` and `latency::work::work`.
 //!
 //! Changes the process working directory to a private temp dir per test (serialised with a mutex)
 //! so `runtime/benchmarks/...` paths never touch the repository.
@@ -14,7 +14,13 @@ use std::{
 };
 
 use flate2::{Compression, write::GzEncoder};
-use prieco_benchmark::eval::{self, mrr, ndcg, recall};
+use prieco_benchmark::{
+    latency,
+    quality::{
+        self,
+        metrics::{mrr, ndcg, recall},
+    },
+};
 
 static SERIAL: Mutex<()> = Mutex::new(());
 static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -78,8 +84,8 @@ fn eval_run_and_work_with_missing_dirs_return_empty() {
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let _sb = CwdSandbox::new("empty");
     assert!(!Path::new("runtime").exists());
-    assert!(eval::run().unwrap().is_empty());
-    assert!(eval::work().is_empty());
+    assert!(quality::run().unwrap().is_empty());
+    assert!(latency::work::work().is_empty());
 }
 
 #[test]
@@ -95,7 +101,7 @@ fn eval_run_plain_and_gz_qrels_filtering_tiebreak_exclusion_missing_query_and_ex
     // - q_missing_run: D9=2 (relevant=1), absent from run -> included with empty ranked -> 0.0 (drags mean to 0.5)
     // - malformed lines in both qrels and run -> ignored
     sb.write(
-        "runtime/benchmarks/msmarco/2019qrels-docs.txt",
+        "runtime/benchmarks/msmarco/dataset/2019qrels-docs.txt",
         "q1 0 D1 1\n\
          q1 0 D2 3\n\
          q1 0 D3 0\n\
@@ -105,7 +111,7 @@ fn eval_run_plain_and_gz_qrels_filtering_tiebreak_exclusion_missing_query_and_ex
          q1 0 Dbad not_a_grade\n",
     );
     sb.write(
-        "runtime/benchmarks/msmarco/run_trec_dl_2019.trec",
+        "runtime/benchmarks/msmarco/quality/run_trec_dl_2019.trec",
         "q1 Q0 D1 1 5.0 prieco\n\
          q1 Q0 D2 2 5.0 prieco\n\
          q1 Q0 D_unjudged 3 1.0 prieco\n\
@@ -115,40 +121,43 @@ fn eval_run_plain_and_gz_qrels_filtering_tiebreak_exclusion_missing_query_and_ex
 
     // Stage file (extra dot) and unknown query set must be ignored
     sb.write(
-        "runtime/benchmarks/msmarco/run_trec_dl_2019.fts.trec",
+        "runtime/benchmarks/msmarco/quality/run_trec_dl_2019.fts.trec",
         "q1 Q0 D1 1 9.0 prieco\n",
     );
     sb.write(
-        "runtime/benchmarks/msmarco/run_unknown_set.trec",
+        "runtime/benchmarks/msmarco/quality/run_unknown_set.trec",
         "q1 Q0 D1 1 9.0 prieco\n",
     );
-    sb.write("runtime/benchmarks/msmarco/notes.txt", "ignore me\n");
+    sb.write(
+        "runtime/benchmarks/msmarco/quality/notes.txt",
+        "ignore me\n",
+    );
 
     // 2) MS MARCO `.gz` qrels (`msmarco_dev` -> `msmarco-docdev-qrels.tsv.gz`)
     // - q10: D10=1; run ranks D_miss (score 10.0) then D10 (score 2.0)
     //   -> ranked = [None, Some(1)], ideal = [1]
     //   -> nDCG@10 = (1/log2(3)) / (1/log2(2)) = 1/log2(3), MRR@10 = 0.5, Recall@10 = 1.0
     sb.write_gz(
-        "runtime/benchmarks/msmarco/msmarco-docdev-qrels.tsv.gz",
+        "runtime/benchmarks/msmarco/dataset/msmarco-docdev-qrels.tsv.gz",
         "q10 0 D10 1\n",
     );
     sb.write(
-        "runtime/benchmarks/msmarco/run_msmarco_dev.trec",
+        "runtime/benchmarks/msmarco/quality/run_msmarco_dev.trec",
         "q10 Q0 D10 2 2.0 prieco\n\
          q10 Q0 D_miss 1 10.0 prieco\n",
     );
 
     // 3) BEIR dataset (`beir_scifact` -> `qrels.trec`)
     sb.write(
-        "runtime/benchmarks/beir/scifact/qrels.trec",
+        "runtime/benchmarks/beir/scifact/dataset/qrels.trec",
         "s1 0 docA 1\n",
     );
     sb.write(
-        "runtime/benchmarks/beir/scifact/run_beir_scifact.trec",
+        "runtime/benchmarks/beir/scifact/quality/run_beir_scifact.trec",
         "s1 Q0 docA 1 1.5 prieco\n",
     );
 
-    let evaluated = eval::run().unwrap();
+    let evaluated = quality::run().unwrap();
     assert_eq!(
         evaluated.len(),
         3,
@@ -200,7 +209,7 @@ fn eval_work_parses_tsvs_ignores_baseline_and_non_numeric_and_sorts_ascending() 
     let sb = CwdSandbox::new("work");
 
     sb.write(
-        "runtime/benchmarks/msmarco/work_trec_dl_2019.tsv",
+        "runtime/benchmarks/msmarco/latency/work_trec_dl_2019.tsv",
         "qid\ttotal_ns\tfts_ns\n\
          q1\t300\t50\n\
          q2\t100\tbad_num\n\
@@ -208,19 +217,19 @@ fn eval_work_parses_tsvs_ignores_baseline_and_non_numeric_and_sorts_ascending() 
     );
     // Baseline file must be ignored (contains '.')
     sb.write(
-        "runtime/benchmarks/msmarco/work_trec_dl_2019.baseline.tsv",
+        "runtime/benchmarks/msmarco/latency/work_trec_dl_2019.baseline.tsv",
         "qid\ttotal_ns\tfts_ns\nq1\t999\t999\n",
     );
     // Second dataset set that sorts before "trec_dl_2019"
     sb.write(
-        "runtime/benchmarks/beir/scifact/work_beir_scifact.tsv",
+        "runtime/benchmarks/beir/scifact/latency/work_beir_scifact.tsv",
         "qid\ttotal_ns\n\
          s1\t40.5\n\
          s2\t12.5\n\
          s3\tn/a\n",
     );
 
-    let work = eval::work();
+    let work = latency::work::work();
     assert_eq!(work.len(), 2);
 
     // Sorted ascending by set name

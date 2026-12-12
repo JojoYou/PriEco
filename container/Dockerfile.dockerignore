@@ -3,6 +3,5 @@ runtime/*
 !runtime/libs
 demo/
 .git/
-frontend/site/
 frontend/docs/api/
 backend/.env

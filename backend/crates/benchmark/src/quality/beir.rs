@@ -124,7 +124,7 @@ fn setup(dataset: &Dataset) -> Result<(), BoxError> {
     let source = source_dir(dataset);
     if !source.join("corpus.jsonl").exists() {
         let zip_path = dataset.path(&format!("{}.zip", beir_name(dataset)));
-        ZipArchive::new(File::open(zip_path)?)?.extract(dataset.dir)?;
+        ZipArchive::new(File::open(zip_path)?)?.extract(dataset.data_dir())?;
     }
 
     // Qrels

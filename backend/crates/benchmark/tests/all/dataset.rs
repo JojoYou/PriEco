@@ -9,8 +9,9 @@ use std::{
 };
 
 use flate2::{Compression, write::GzEncoder};
-use prieco_benchmark::dataset::{
-    Dataset, load_docids, no_setup, open_text, read_queries, write_run,
+use prieco_benchmark::{
+    dataset::{Dataset, load_docids, no_setup, open_text, read_queries},
+    quality::write_run,
 };
 use prieco_core::url_to_id;
 
@@ -29,7 +30,7 @@ impl TmpDir {
             COUNTER.fetch_add(1, Ordering::Relaxed)
         ));
         let _ = fs::remove_dir_all(&p);
-        fs::create_dir_all(&p).unwrap();
+        fs::create_dir_all(p.join("dataset")).unwrap();
         Self { path: p }
     }
 
@@ -200,8 +201,8 @@ fn load_docids_and_write_run_roundtrip_dedup_and_atomic_cleanup() {
 
     write_run(&ds, "test_set", &results, &docids);
 
-    let run_path = ds.path("run_test_set.trec");
-    let tmp_path = ds.path("run_test_set.trec.tmp");
+    let run_path = PathBuf::from(ds.quality_dir()).join("run_test_set.trec");
+    let tmp_path = PathBuf::from(ds.quality_dir()).join("run_test_set.trec.tmp");
     assert!(run_path.exists());
     assert!(!tmp_path.exists(), "atomic temp file must be renamed away");
 

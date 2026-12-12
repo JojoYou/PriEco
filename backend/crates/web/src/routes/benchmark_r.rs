@@ -1,11 +1,11 @@
 use rocket::{get, response::content::RawHtml};
 
-use prieco_benchmark::eval;
+use prieco_benchmark::{latency, quality};
 use prieco_core::colors;
 
 #[get("/benchmark")]
 pub async fn benchmark_r() -> RawHtml<String> {
-    let evaluated = match tokio::task::spawn_blocking(eval::run).await {
+    let evaluated = match tokio::task::spawn_blocking(quality::run).await {
         Ok(Ok(evaluated)) => evaluated,
         Ok(Err(e)) => {
             eprintln!("{}Failed /benchmark!{} {}", colors::RED, colors::RESET, e);
@@ -16,7 +16,7 @@ pub async fn benchmark_r() -> RawHtml<String> {
             return RawHtml("Failed to load: Server error!".to_string());
         }
     };
-    let work = tokio::task::spawn_blocking(eval::work)
+    let work = tokio::task::spawn_blocking(latency::work::work)
         .await
         .unwrap_or_default();
 
@@ -37,9 +37,9 @@ pub async fn benchmark_r() -> RawHtml<String> {
         out.push_str(&format!(
             "<tr><td>{}</td><td>{:.4}</td><td>{:.4}</td><td>{:.4}</td><td>{}</td></tr>",
             set,
-            eval::ndcg(judged, 10),
-            eval::mrr(judged, 10),
-            eval::recall(judged, 20),
+            quality::metrics::ndcg(judged, 10),
+            quality::metrics::mrr(judged, 10),
+            quality::metrics::recall(judged, 20),
             judged.len()
         ));
     }
@@ -51,16 +51,16 @@ pub async fn benchmark_r() -> RawHtml<String> {
     for (set, columns) in &work {
         out.push_str(&format!("<h3>{}</h3>", set));
         out.push_str("<table><tr><th>Stage</th><th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>Queries</th></tr>");
-        for (key, name) in eval::STAGES {
+        for (key, name) in latency::time::STAGES {
             let Some((_, ns)) = columns.iter().find(|(column, _)| column == key) else {
                 continue;
             };
             out.push_str(&format!(
                 "<tr><td>{}</td><td>{:.0}</td><td>{:.0}</td><td>{:.0}</td><td>{}</td></tr>",
                 name,
-                eval::percentile(ns, 50.0) / 1e6,
-                eval::percentile(ns, 95.0) / 1e6,
-                eval::percentile(ns, 99.0) / 1e6,
+                latency::time::percentile(ns, 50.0) / 1e6,
+                latency::time::percentile(ns, 95.0) / 1e6,
+                latency::time::percentile(ns, 99.0) / 1e6,
                 ns.len()
             ));
         }
@@ -68,7 +68,7 @@ pub async fn benchmark_r() -> RawHtml<String> {
 
         out.push_str("<table><tr><th>Work per query</th><th>Mean</th><th>p50</th><th>p95</th><th>p99</th></tr>");
         for (column, values) in columns {
-            if eval::STAGES.iter().any(|(key, _)| key == column) {
+            if latency::time::STAGES.iter().any(|(key, _)| key == column) {
                 continue;
             }
             let (name, unit) = if let Some(name) = column.strip_suffix("_ns") {
@@ -81,10 +81,10 @@ pub async fn benchmark_r() -> RawHtml<String> {
             out.push_str(&format!(
                 "<tr><td>{}</td><td>{:.1}</td><td>{:.1}</td><td>{:.1}</td><td>{:.1}</td></tr>",
                 name,
-                eval::average(values) / unit,
-                eval::percentile(values, 50.0) / unit,
-                eval::percentile(values, 95.0) / unit,
-                eval::percentile(values, 99.0) / unit
+                latency::time::average(values) / unit,
+                latency::time::percentile(values, 50.0) / unit,
+                latency::time::percentile(values, 95.0) / unit,
+                latency::time::percentile(values, 99.0) / unit
             ));
         }
         out.push_str("</table>");

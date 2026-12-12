@@ -44,24 +44,26 @@ fn benchmark_renders_metrics_latency_and_work_units() {
     init();
     let _lock = BENCHMARK_LOCK.lock().unwrap();
     let _ = fs::remove_dir_all(MSMARCO_DIR);
-    fs::create_dir_all(MSMARCO_DIR).unwrap();
+    for sub in ["dataset", "quality", "latency"] {
+        fs::create_dir_all(format!("{}/{}", MSMARCO_DIR, sub)).unwrap();
+    }
     let _cleanup = DirCleanup(MSMARCO_DIR.to_string());
 
     // Synthetic qrels + perfect TREC run for trec_dl_2019 (nDCG@10=1.0, MRR@10=1.0, Recall@20=1.0)
     fs::write(
-        format!("{}/2019qrels-docs.txt", MSMARCO_DIR),
+        format!("{}/dataset/2019qrels-docs.txt", MSMARCO_DIR),
         "q1 0 d1 2\nq1 0 d2 1\nq1 0 d3 0\n",
     )
     .unwrap();
     fs::write(
-        format!("{}/run_trec_dl_2019.trec", MSMARCO_DIR),
+        format!("{}/quality/run_trec_dl_2019.trec", MSMARCO_DIR),
         "q1 Q0 d1 1 10.0 prieco\nq1 Q0 d2 2 5.0 prieco\n",
     )
     .unwrap();
 
     // Synthetic work TSV covering latency stage columns + _ns, _bytes, and plain count columns
     fs::write(
-        format!("{}/work_trec_dl_2019.tsv", MSMARCO_DIR),
+        format!("{}/latency/work_trec_dl_2019.tsv", MSMARCO_DIR),
         concat!(
             "qid\ttotal_ns\tfts_ns\textra_ns\tmem_bytes\tdocs_scored\n",
             "q1\t10000000\t4000000\t2000000\t5000000\t100\n",

@@ -1,11 +1,15 @@
-//! Unit tests for `prieco_benchmark::eval` metrics and `DATASETS`/`STAGES` invariants.
+//! Unit tests for `prieco_benchmark::quality::metrics` and `DATASETS`/`STAGES` invariants.
 
 use std::collections::HashSet;
 
 use prieco_benchmark::{
     DATASETS,
     dataset::no_setup,
-    eval::{Judged, STAGES, average, mrr, ndcg, percentile, recall},
+    latency::time::{STAGES, average, percentile},
+    quality::{
+        Judged,
+        metrics::{mrr, ndcg, recall},
+    },
 };
 
 fn assert_approx(got: f64, expected: f64, eps: f64) {

@@ -87,9 +87,9 @@ pub static MSMARCO: Dataset = Dataset {
     corpus,
 };
 
-/// [dataset::prepare] of [MSMARCO].
+/// [dataset::index::prepare] of [MSMARCO].
 pub async fn prepare(service: &EmbeddingService) -> Option<Arc<PriecoIndex>> {
-    dataset::prepare(&MSMARCO, service).await
+    dataset::index::prepare(&MSMARCO, service).await
 }
 
 /// [dataset::load_docids] of [MSMARCO].
@@ -105,13 +105,13 @@ pub fn read_queries(
     dataset::read_queries(&MSMARCO, queries_file, qrels_file)
 }
 
-/// [dataset::write_run] of [MSMARCO].
+/// [crate::quality::write_run] of [MSMARCO].
 pub fn write_run(
     name: &str,
     results: &[(String, Vec<(String, f32)>)],
     docids: &HashMap<u64, String>,
 ) {
-    dataset::write_run(&MSMARCO, name, results, docids)
+    crate::quality::write_run(&MSMARCO, name, results, docids)
 }
 
 /* Helper functions */

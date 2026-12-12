@@ -2,25 +2,22 @@
 //!
 //! Measures PriEco search quality on public datasets.
 //!
-//! * [dataset] - Pipeline shared by every dataset.
-//! * [msmarco] - MS MARCO Document, TREC DL 2019 and 2020.
-//! * [beir] - BEIR, 13 datasets.
-//! * [eval] - Run files against qrels.
-//! * [download] - Dataset download.
+//! * [dataset] - Pipeline shared by every dataset, download and index.
+//! * [quality] - MS MARCO and BEIR run files against qrels.
+//! * [latency] - Time and work per query.
 //! * [runner] - Runs benchmarks through the search pipeline, started by `prieco_rs`.
 //! * [constants] - Paths.
 
-pub mod beir;
 pub mod constants;
 pub mod dataset;
-pub mod download;
-pub mod eval;
-pub mod msmarco;
+pub mod latency;
+pub mod quality;
 pub mod runner;
 
 pub use runner::run;
 
 use dataset::Dataset;
+use quality::{beir, msmarco};
 
 /// Every benchmark, `make benchmark` runs them in this order.
 pub static DATASETS: &[&Dataset] = &[

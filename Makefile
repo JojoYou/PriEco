@@ -135,7 +135,7 @@ logs: ## Follow the service log
 ###
 # Server (podman container "prieco")
 ###
-podman-image: ## Build the image, PROFILE=release-dev for a faster build
+podman-image: docs ## Build the image, PROFILE=release-dev for a faster build
 	podman build -f container/Dockerfile --build-arg PROFILE=$(PROFILE) --build-arg BUILD_ID=$(shell date +%s) -t prieco:new .
 
 podman-deploy: podman-image podman-swap ## Build, then start or swap the container without downtime
