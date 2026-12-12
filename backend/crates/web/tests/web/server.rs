@@ -153,6 +153,29 @@ fn global_headers_relaxes_csp_for_docs_paths() {
 }
 
 #[test]
+fn global_headers_allows_only_inline_styles_on_benchmark() {
+    let c = headers_client();
+    let res = c.get("/benchmark").dispatch();
+    let csp = res
+        .headers()
+        .get_one("Content-Security-Policy")
+        .expect("missing CSP header")
+        .to_string();
+    assert!(csp.contains("default-src 'self';"), "{}", csp);
+    assert!(csp.contains("style-src 'self' 'unsafe-inline';"), "{}", csp);
+    assert!(!csp.contains("script-src"), "{}", csp);
+    assert!(csp.contains("object-src 'none';"), "{}", csp);
+
+    let sub = c.get("/benchmark/x").dispatch();
+    let sub_csp = sub
+        .headers()
+        .get_one("Content-Security-Policy")
+        .expect("missing CSP header")
+        .to_string();
+    assert!(sub_csp.contains("style-src 'self';"), "{}", sub_csp);
+}
+
+#[test]
 fn global_headers_parses_accept_language_variants() {
     let cases: &[(&str, Option<&str>, Option<&str>)] = &[
         ("en-US,en;q=0.9", Some("en"), Some("us")),

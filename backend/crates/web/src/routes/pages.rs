@@ -634,6 +634,9 @@ pub async fn results_htmls(
     ctx.insert(String::from("lang"), json!(params.lang));
     ctx.insert(String::from("loc"), json!(params.loc));
     ctx.insert(String::from("no_js"), json!(false));
+    if cookie_jar.get("newtab").is_some() {
+        ctx.insert(String::from("newtab"), json!("target='_blank'"));
+    }
 
     if let Some(ip_widget) = get_ip_widget(params.q, client_ip.0) {
         ctx.insert(String::from("ip_widget"), ip_widget);

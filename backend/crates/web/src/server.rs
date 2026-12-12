@@ -116,6 +116,12 @@ impl Fairing for GlobalHeaders {
              frame-ancestors 'self'; \
              object-src 'none'; \
              base-uri 'self';"
+        } else if req.uri().path().as_str() == "/benchmark" {
+            "default-src 'self'; \
+             style-src 'self' 'unsafe-inline'; \
+             frame-ancestors 'self'; \
+             object-src 'none'; \
+             base-uri 'self';"
         } else {
             "default-src 'self'; \
              script-src 'self' 'inline-speculation-rules'; \

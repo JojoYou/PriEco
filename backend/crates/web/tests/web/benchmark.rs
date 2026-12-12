@@ -81,7 +81,7 @@ fn benchmark_renders_metrics_latency_and_work_units() {
     assert!(html.contains("<h1>msmarco</h1>"), "{}", html);
     assert!(
         html.contains(
-            "<tr><td>trec_dl_2019</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1</td></tr>"
+            "<tr><td>trec_dl_2019</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(24,70%,88%)\">0.2000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(24,70%,88%)\">0.2000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td>0.2129</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td>1</td></tr>"
         ),
         "{}",
         html
