@@ -7,50 +7,261 @@
 <link rel="stylesheet" href="{{css_path}}analytics.css">
 </head>
 <body>
-<main class="page">
 
-  <header class="masthead">
+<section class="scene{{#if tree.dark}} scene--dark{{/if}}">
+  <svg class="scene-svg" viewBox="0 0 2400 1000" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Index tree grown from {{tree.docs_aria}} documents">
+    <defs>
+      {{#if tree.round}}
+      <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.sky.r}}">
+        {{#each tree.sky.stops}}<stop class="sky-s{{this.i}}" offset="{{this.off}}"/>{{/each}}
+      </radialGradient>
+      {{else}}
+      <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{tree.sky.y1}}" y2="{{tree.sky.y2}}">
+        {{#each tree.sky.stops}}<stop class="sky-s{{this.i}}" offset="{{this.off}}"/>{{/each}}
+      </linearGradient>
+      {{/if}}
+      <linearGradient id="ground" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{tree.by}}" y2="{{tree.ground_y2}}">
+        <stop offset="0" stop-color="{{tree.planet.fill}}"/>
+        <stop offset="1" stop-color="{{tree.planet.fill_dark}}"/>
+      </linearGradient>
+      <radialGradient id="halo">
+        <stop offset="0.8" class="halo-s0"/>
+        <stop offset="0.87" class="halo-s1"/>
+        <stop offset="1" class="halo-s2"/>
+      </radialGradient>
+      <radialGradient id="planet-shade" cx="0.36" cy="0.3" r="0.85">
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/>
+        <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+        <stop offset="1" stop-color="#000000" stop-opacity="0.5"/>
+      </radialGradient>
+      <radialGradient id="moon-shade" cx="0.35" cy="0.35" r="0.8">
+        <stop offset="0" stop-color="#f4f1e8"/>
+        <stop offset="1" stop-color="#8d8a84"/>
+      </radialGradient>
+      <radialGradient id="tip-light">
+        <stop offset="0" stop-color="#fff6c4" stop-opacity="0.95"/>
+        <stop offset="0.35" stop-color="#ffe27a" stop-opacity="0.45"/>
+        <stop offset="1" stop-color="#ffe27a" stop-opacity="0"/>
+      </radialGradient>
+      <clipPath id="planet-clip"><circle cx="0" cy="0" r="100"/></clipPath>
+      <g id="cloud">
+        <ellipse class="cloud-shade" cx="0" cy="-20" rx="50" ry="20"/>
+        <circle class="cloud-puff" cx="-24" cy="-42" r="24"/>
+        <circle class="cloud-puff" cx="6" cy="-60" r="32"/>
+        <circle class="cloud-puff" cx="32" cy="-40" r="20"/>
+        <circle class="cloud-puff" cx="-42" cy="-26" r="15"/>
+        <ellipse class="cloud-puff" cx="0" cy="-26" rx="48" ry="18"/>
+      </g>
+      <g id="cirrus">
+        <ellipse class="cloud-puff" cx="-10" cy="-50" rx="40" ry="18"/>
+        <ellipse class="cloud-puff" cx="20" cy="-30" rx="30" ry="12"/>
+        <ellipse class="cloud-puff" cx="-25" cy="-78" rx="22" ry="9"/>
+      </g>
+      <g id="mountain">
+        <path class="mtn" d="M-50 0 L-9 -100 L2 -86 L11 -94 L50 0Z"/>
+        <path class="mtn-shade" d="M-9 -100 L2 -86 L11 -94 L50 0 L4 0 L-2 -60Z"/>
+        <path class="mtn-snow" d="M-9 -100 L-19 -77 L-11 -81 L-5 -72 L2 -86 L11 -94 L17 -80 L11 -82 L6 -76 L2 -86 L-3 -80Z"/>
+      </g>
+      <path id="hill" d="M-50 0 C-30 -70 -15 -100 0 -100 C15 -100 30 -70 50 0Z"/>
+      <g id="fir">
+        <rect class="t-trunk" x="-5" y="-8" width="10" height="8"/>
+        <path class="fir-body" d="M0 -100 L24 -62 L12 -62 L36 -27 L20 -27 L46 -4 L-46 -4 L-20 -27 L-36 -27 L-12 -62 L-24 -62Z"/>
+        <path class="fir-lit" d="M0 -100 L-24 -62 L-12 -62 L-36 -27 L-20 -27 L-46 -4 L-8 -4 L-4 -40Z"/>
+      </g>
+      <g id="hiker">
+        <rect class="hiker-pack" x="-46" y="-82" width="24" height="30" rx="6"/>
+        <ellipse class="hiker" cx="0" cy="-91" rx="18" ry="6.5"/>
+        <path class="hiker" d="M-20 -83 L20 -83 L26 -46 L15 -46 L19 0 L7 0 L0 -38 L-7 0 L-19 0 L-15 -46 L-26 -46Z"/>
+        <path class="hiker-stick" d="M30 -58 L46 0"/>
+      </g>
+      <path id="bird" d="M-50 -50 Q-25 -72 0 -46 Q25 -72 50 -50 Q25 -60 0 -38 Q-25 -60 -50 -50Z"/>
+      <g id="sat">
+        <rect class="sat-panel" x="-17" y="-3" width="12" height="6"/>
+        <rect class="sat-panel" x="5" y="-3" width="12" height="6"/>
+        <rect class="sat-body" x="-5" y="-4" width="10" height="8" rx="2"/>
+      </g>
+    </defs>
+
+    <rect class="space" x="-2000" y="-1000" width="6400" height="3000"/>
+    <g class="stars">
+      {{#each tree.stars}}<circle class="tw{{this.tw}}" cx="{{this.x}}" cy="{{this.y}}" r="{{this.r}}"/>{{/each}}
+      <path class="shooting" d="M0 0 L-140 46"/>
+    </g>
+
+    {{#if tree.round}}
+    <circle fill="url(#sky)" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.sky.r}}"/>
+    {{else}}
+    <rect fill="url(#sky)" x="-2000" y="-1000" width="6400" height="3000"/>
+    {{/if}}
+
+    {{#if tree.planet.halo}}
+    <circle class="halo" fill="url(#halo)" opacity="{{tree.planet.halo_o}}" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.planet.halo_r}}"/>
+    {{/if}}
+
+    {{#if tree.moon.show}}
+    <g class="moon">
+      <circle fill="url(#moon-shade)" cx="{{tree.moon.x}}" cy="{{tree.moon.y}}" r="{{tree.moon.r}}"/>
+    </g>
+    {{/if}}
+
+    {{#if tree.geo.show}}
+    <circle class="orbit" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.geo.r}}"/>
+    <g transform="rotate(0 {{tree.planet.cx}} {{tree.planet.cy}})"><g><animateTransform attributeName="transform" type="rotate" from="0 {{tree.planet.cx}} {{tree.planet.cy}}" to="360 {{tree.planet.cx}} {{tree.planet.cy}}" dur="240s" repeatCount="indefinite"/><use href="#sat" transform="translate({{tree.planet.cx}} {{tree.geo.sat}})"/></g></g>
+    <g transform="rotate(120 {{tree.planet.cx}} {{tree.planet.cy}})"><g><animateTransform attributeName="transform" type="rotate" from="0 {{tree.planet.cx}} {{tree.planet.cy}}" to="360 {{tree.planet.cx}} {{tree.planet.cy}}" dur="240s" repeatCount="indefinite"/><use href="#sat" transform="translate({{tree.planet.cx}} {{tree.geo.sat}})"/></g></g>
+    <g transform="rotate(240 {{tree.planet.cx}} {{tree.planet.cy}})"><g><animateTransform attributeName="transform" type="rotate" from="0 {{tree.planet.cx}} {{tree.planet.cy}}" to="360 {{tree.planet.cx}} {{tree.planet.cy}}" dur="240s" repeatCount="indefinite"/><use href="#sat" transform="translate({{tree.planet.cx}} {{tree.geo.sat}})"/></g></g>
+    {{/if}}
+
+    {{#if tree.leo.show}}
+    <circle class="orbit" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.leo.r}}"/>
+    <g transform="rotate(-14 {{tree.planet.cx}} {{tree.planet.cy}})"><g><animateTransform attributeName="transform" type="rotate" from="0 {{tree.planet.cx}} {{tree.planet.cy}}" to="360 {{tree.planet.cx}} {{tree.planet.cy}}" dur="92s" repeatCount="indefinite"/><use href="#sat" transform="translate({{tree.planet.cx}} {{tree.leo.sat}})"/></g></g>
+    {{/if}}
+
+    <g class="land">
+      {{#each tree.cirrus}}<g transform="{{this.t}}" opacity="{{this.o}}"><g class="drift d{{this.d}}"><use href="#cirrus"/></g></g>{{/each}}
+      {{#each tree.mountains}}<use href="#mountain" class="{{#if this.far}}far{{/if}}" transform="{{this.t}}"/>{{/each}}
+      {{#each tree.clouds_back}}<g transform="{{this.t}}" opacity="{{this.o}}"><g class="drift d{{this.d}}"><use href="#cloud"/></g></g>{{/each}}
+      {{#each tree.hills}}<use href="#hill" class="hill{{#if this.far}} far{{/if}}" transform="{{this.t}}"/>{{/each}}
+
+      {{#if tree.round}}
+      <circle fill="url(#ground)" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.planet.r}}"/>
+      {{else}}
+      <rect fill="url(#ground)" x="-2000" y="{{tree.by}}" width="6400" height="2000"/>
+      {{/if}}
+
+      {{#if tree.planet.detail}}
+      <g transform="{{tree.planet.detail_t}}" opacity="{{tree.planet.detail_o}}">
+        <g clip-path="url(#planet-clip)">
+          <circle class="ocean" cx="0" cy="0" r="100"/>
+          <path class="landmass" d="M36.7 -82 Q39.2 -78 41.4 -72.9 Q43.6 -67.8 36.9 -64.4 Q30.2 -61 24.4 -56.8 Q18.6 -52.6 9.3 -51.4 Q0 -50.2 -6.7 -55 Q-13.3 -59.8 -18.5 -62.2 Q-23.7 -64.6 -37.1 -65.4 Q-50.5 -66.2 -45.2 -72.1 Q-39.8 -78 -38 -82.2 Q-36.2 -86.5 -38.9 -94 Q-41.6 -101.5 -29.4 -101.6 Q-17.3 -101.6 -8.7 -105.3 Q-0 -108.9 8.7 -105.3 Q17.4 -101.7 26.2 -99.8 Q35.1 -97.8 34.6 -91.9 Q34.2 -86 36.7 -82Z M-34 -28.9 Q-34.2 -20 -34.1 -11.1 Q-33.9 -2.2 -39.4 2.4 Q-44.8 6.9 -49.4 12.3 Q-53.9 17.6 -59.9 17 Q-65.9 16.3 -68.6 8.2 Q-71.3 0.1 -78 -1.5 Q-84.8 -3.1 -85 -11.6 Q-85.2 -20 -82.2 -26.6 Q-79.2 -33.1 -75.1 -36.4 Q-71 -39.6 -68.7 -49.8 Q-66.4 -59.9 -60.6 -56.3 Q-54.7 -52.6 -49 -51.2 Q-43.2 -49.8 -38.5 -43.9 Q-33.8 -37.9 -34 -28.9Z M80.8 5.8 Q85.6 10 85.5 15.9 Q85.4 21.8 77.5 24 Q69.6 26.2 64.7 30.6 Q59.8 35.1 52.7 32.9 Q45.5 30.8 37.1 31.1 Q28.7 31.4 24 26.5 Q19.2 21.6 24 15.8 Q28.8 10 29.6 6.2 Q30.5 2.4 33.4 -1 Q36.3 -4.5 39.9 -10.8 Q43.6 -17 51 -13.9 Q58.4 -10.7 65.2 -9.6 Q72 -8.4 74 -3.5 Q76 1.5 80.8 5.8Z M33.5 43.1 Q32.1 48 30.3 51.7 Q28.6 55.3 25.6 58.1 Q22.6 60.9 18.9 63.6 Q15.1 66.4 10 66.4 Q4.9 66.4 -1 65.8 Q-6.8 65.3 -9.3 60.9 Q-11.8 56.6 -14.6 52.3 Q-17.3 48 -15.5 43.3 Q-13.8 38.6 -10.6 34.3 Q-7.5 30.1 -1.4 29.4 Q4.6 28.8 9.3 31.3 Q14 33.8 20.2 32.4 Q26.5 31.1 30.7 34.6 Q35 38.2 33.5 43.1Z M-14.4 59.9 Q-10.4 62 -12.7 64.7 Q-15 67.4 -16.9 70 Q-18.8 72.5 -22.9 72.2 Q-27 71.8 -30.6 73.8 Q-34.2 75.9 -37.3 73.8 Q-40.4 71.8 -41.5 69.2 Q-42.7 66.6 -42.4 64.3 Q-42.1 62 -44.7 58.9 Q-47.3 55.8 -45 52.9 Q-42.7 50 -37.7 51.5 Q-32.7 53 -29.3 50.7 Q-25.8 48.3 -23.2 50.7 Q-20.5 53.1 -19.5 55.5 Q-18.4 57.8 -14.4 59.9Z M83 -49.7 Q84.4 -48 85.4 -45.5 Q86.5 -43 84.5 -40.8 Q82.6 -38.5 78.4 -39.6 Q74.3 -40.7 71.5 -39.2 Q68.7 -37.6 67.1 -39.9 Q65.5 -42.2 61.7 -42.7 Q57.8 -43.1 58.6 -45.6 Q59.3 -48 58 -50.6 Q56.7 -53.3 58.8 -55.6 Q60.9 -57.9 64.9 -57.9 Q68.9 -57.8 72.4 -59.1 Q76 -60.5 77.9 -57.7 Q79.8 -55 80.7 -53.1 Q81.6 -51.3 83 -49.7Z"/>
+          <path class="desert" d="M60.4 9 Q60.7 12 57.9 13.7 Q55.2 15.5 53.1 16.9 Q51.1 18.3 47.8 18.8 Q44.5 19.2 41.1 18.1 Q37.7 17 38 14.5 Q38.3 12 39.5 10.3 Q40.8 8.5 42.2 5.7 Q43.5 2.8 47.4 4 Q51.3 5.2 55.8 5.6 Q60.2 6.1 60.4 9Z M-48.8 -17.5 Q-47 -14 -49.1 -10.7 Q-51.2 -7.4 -53.2 -5.1 Q-55.3 -2.8 -58 -2.6 Q-60.8 -2.5 -63.3 -4.4 Q-65.9 -6.4 -66.7 -10.2 Q-67.5 -14 -66.5 -17.6 Q-65.5 -21.3 -63.2 -23.7 Q-61 -26.2 -57.8 -27.2 Q-54.5 -28.2 -52.6 -24.7 Q-50.7 -21.1 -48.8 -17.5Z"/>
+          <path class="ice" d="M47 97.4 Q48.6 100 47.9 102.7 Q47.1 105.4 34.7 106.6 Q22.4 107.8 11.2 108.5 Q0 109.2 -14.9 109.8 Q-29.8 110.3 -36.7 107.7 Q-43.7 105 -47.3 102.5 Q-51 100 -42.9 98 Q-34.8 96 -29.5 93.8 Q-24.2 91.6 -12.1 90.7 Q-0 89.7 10.1 91.3 Q20.2 93 32.8 93.9 Q45.3 94.8 47 97.4Z"/>
+          <g class="planet-clouds">
+            <path d="M48.1 -71.6 Q52.2 -70.4 47.4 -69.2 Q42.6 -68.1 38.1 -66.8 Q33.6 -65.6 25 -65.6 Q16.4 -65.5 14.3 -67.1 Q12.2 -68.7 10.3 -69.5 Q8.5 -70.4 5.9 -71.8 Q3.3 -73.3 9.3 -74.6 Q15.3 -75.9 23.3 -74.9 Q31.2 -73.8 37.6 -73.4 Q44 -72.9 48.1 -71.6Z M33.1 -29.7 Q35.6 -28.8 35.2 -27.6 Q34.7 -26.3 28.8 -26 Q22.9 -25.6 17.4 -25.5 Q12 -25.4 5.3 -25.7 Q-1.5 -26 1.4 -27.4 Q4.3 -28.8 2.6 -30 Q0.8 -31.2 5.6 -32.2 Q10.5 -33.2 16.7 -32.6 Q22.9 -32 26.7 -31.4 Q30.5 -30.7 33.1 -29.7Z M75 -43.2 Q77.1 -41.8 72.4 -40.9 Q67.6 -40 65 -39.1 Q62.3 -38.2 57.7 -38.2 Q53.1 -38.2 46.9 -38.4 Q40.8 -38.7 41.1 -40.2 Q41.5 -41.8 41 -43.4 Q40.5 -45 47.1 -45 Q53.7 -45 58 -45.2 Q62.4 -45.4 67.6 -45 Q72.9 -44.6 75 -43.2Z M88.5 -8.7 Q91.1 -7.8 87.7 -7 Q84.3 -6.3 82 -5.1 Q79.7 -3.9 73.1 -3.9 Q66.4 -3.9 64.2 -5.1 Q62 -6.3 60.2 -7.1 Q58.3 -7.8 57 -9 Q55.8 -10.2 61.5 -10.8 Q67.2 -11.3 73.4 -11.5 Q79.7 -11.7 82.8 -10.6 Q85.8 -9.6 88.5 -8.7Z M-44 -34.8 Q-46.5 -33.3 -48.3 -32.2 Q-50 -31.2 -56.3 -30.5 Q-62.6 -29.9 -70.3 -29.9 Q-78.1 -29.9 -88.2 -30.1 Q-98.3 -30.4 -94.5 -31.8 Q-90.6 -33.3 -87.6 -34 Q-84.5 -34.8 -82.8 -36.4 Q-81.2 -38 -70.5 -38 Q-59.9 -37.9 -50.7 -37.1 Q-41.4 -36.3 -44 -34.8Z M14.4 71.1 Q21.3 72 18.8 73.4 Q16.4 74.7 6.9 75.3 Q-2.5 75.9 -12 75.7 Q-21.5 75.6 -26.9 74.7 Q-32.4 73.9 -35.2 72.9 Q-38.1 72 -34.7 71.2 Q-31.4 70.3 -25 69.9 Q-18.7 69.6 -10.8 69 Q-3 68.3 2.2 69.3 Q7.4 70.2 14.4 71.1Z M89.1 -74.3 Q95.8 -72.8 92.1 -70.9 Q88.4 -69 79.3 -67.8 Q70.2 -66.6 59.9 -67.1 Q49.7 -67.7 46.7 -69.3 Q43.8 -70.8 34.7 -71.8 Q25.6 -72.8 33.4 -73.9 Q41.2 -75.1 46.3 -76 Q51.4 -76.9 60.1 -77.6 Q68.7 -78.2 75.5 -77 Q82.4 -75.8 89.1 -74.3Z M5 68.8 Q3.3 70.2 5.5 71.7 Q7.7 73.2 -0.7 73.6 Q-9.2 74 -17.2 74.4 Q-25.2 74.8 -29.4 73.6 Q-33.6 72.4 -34.4 71.3 Q-35.1 70.2 -35.6 69 Q-36.1 67.8 -30.7 66.7 Q-25.4 65.6 -18 66.4 Q-10.7 67.3 -2 67.3 Q6.8 67.4 5 68.8Z M102.1 48.4 Q109.8 49 108.7 50.1 Q107.7 51.2 96.8 51.1 Q85.9 50.9 79.5 51.2 Q73.1 51.4 67.4 50.9 Q61.7 50.5 57.1 49.7 Q52.4 49 55.9 48.1 Q59.3 47.3 65.6 46.7 Q71.9 46.1 81 45.8 Q90.2 45.5 92.3 46.7 Q94.5 47.8 102.1 48.4Z"/>
+            <path transform="translate(200 0)" d="M48.1 -71.6 Q52.2 -70.4 47.4 -69.2 Q42.6 -68.1 38.1 -66.8 Q33.6 -65.6 25 -65.6 Q16.4 -65.5 14.3 -67.1 Q12.2 -68.7 10.3 -69.5 Q8.5 -70.4 5.9 -71.8 Q3.3 -73.3 9.3 -74.6 Q15.3 -75.9 23.3 -74.9 Q31.2 -73.8 37.6 -73.4 Q44 -72.9 48.1 -71.6Z M33.1 -29.7 Q35.6 -28.8 35.2 -27.6 Q34.7 -26.3 28.8 -26 Q22.9 -25.6 17.4 -25.5 Q12 -25.4 5.3 -25.7 Q-1.5 -26 1.4 -27.4 Q4.3 -28.8 2.6 -30 Q0.8 -31.2 5.6 -32.2 Q10.5 -33.2 16.7 -32.6 Q22.9 -32 26.7 -31.4 Q30.5 -30.7 33.1 -29.7Z M75 -43.2 Q77.1 -41.8 72.4 -40.9 Q67.6 -40 65 -39.1 Q62.3 -38.2 57.7 -38.2 Q53.1 -38.2 46.9 -38.4 Q40.8 -38.7 41.1 -40.2 Q41.5 -41.8 41 -43.4 Q40.5 -45 47.1 -45 Q53.7 -45 58 -45.2 Q62.4 -45.4 67.6 -45 Q72.9 -44.6 75 -43.2Z M88.5 -8.7 Q91.1 -7.8 87.7 -7 Q84.3 -6.3 82 -5.1 Q79.7 -3.9 73.1 -3.9 Q66.4 -3.9 64.2 -5.1 Q62 -6.3 60.2 -7.1 Q58.3 -7.8 57 -9 Q55.8 -10.2 61.5 -10.8 Q67.2 -11.3 73.4 -11.5 Q79.7 -11.7 82.8 -10.6 Q85.8 -9.6 88.5 -8.7Z M-44 -34.8 Q-46.5 -33.3 -48.3 -32.2 Q-50 -31.2 -56.3 -30.5 Q-62.6 -29.9 -70.3 -29.9 Q-78.1 -29.9 -88.2 -30.1 Q-98.3 -30.4 -94.5 -31.8 Q-90.6 -33.3 -87.6 -34 Q-84.5 -34.8 -82.8 -36.4 Q-81.2 -38 -70.5 -38 Q-59.9 -37.9 -50.7 -37.1 Q-41.4 -36.3 -44 -34.8Z M14.4 71.1 Q21.3 72 18.8 73.4 Q16.4 74.7 6.9 75.3 Q-2.5 75.9 -12 75.7 Q-21.5 75.6 -26.9 74.7 Q-32.4 73.9 -35.2 72.9 Q-38.1 72 -34.7 71.2 Q-31.4 70.3 -25 69.9 Q-18.7 69.6 -10.8 69 Q-3 68.3 2.2 69.3 Q7.4 70.2 14.4 71.1Z M89.1 -74.3 Q95.8 -72.8 92.1 -70.9 Q88.4 -69 79.3 -67.8 Q70.2 -66.6 59.9 -67.1 Q49.7 -67.7 46.7 -69.3 Q43.8 -70.8 34.7 -71.8 Q25.6 -72.8 33.4 -73.9 Q41.2 -75.1 46.3 -76 Q51.4 -76.9 60.1 -77.6 Q68.7 -78.2 75.5 -77 Q82.4 -75.8 89.1 -74.3Z M5 68.8 Q3.3 70.2 5.5 71.7 Q7.7 73.2 -0.7 73.6 Q-9.2 74 -17.2 74.4 Q-25.2 74.8 -29.4 73.6 Q-33.6 72.4 -34.4 71.3 Q-35.1 70.2 -35.6 69 Q-36.1 67.8 -30.7 66.7 Q-25.4 65.6 -18 66.4 Q-10.7 67.3 -2 67.3 Q6.8 67.4 5 68.8Z M102.1 48.4 Q109.8 49 108.7 50.1 Q107.7 51.2 96.8 51.1 Q85.9 50.9 79.5 51.2 Q73.1 51.4 67.4 50.9 Q61.7 50.5 57.1 49.7 Q52.4 49 55.9 48.1 Q59.3 47.3 65.6 46.7 Q71.9 46.1 81 45.8 Q90.2 45.5 92.3 46.7 Q94.5 47.8 102.1 48.4Z"/>
+          </g>
+          <circle fill="url(#planet-shade)" cx="0" cy="0" r="100"/>
+        </g>
+      </g>
+      {{/if}}
+
+      {{#if tree.haze.show}}
+      <circle class="haze" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.haze.r}}" stroke-width="{{tree.haze.w}}" opacity="{{tree.haze.o}}"/>
+      {{/if}}
+
+      {{#if tree.karman.show}}
+      <circle class="orbit orbit--karman" cx="{{tree.planet.cx}}" cy="{{tree.planet.cy}}" r="{{tree.karman.r}}"/>
+      {{/if}}
+
+      {{#each tree.firs}}<use href="#fir" transform="{{this.t}}"/>{{/each}}
+      {{#if tree.hiker}}<use href="#hiker" transform="{{tree.hiker}}"/>{{/if}}
+
+      {{#each tree.roots}}<path class="root" d="{{this}}"/>{{/each}}
+    </g>
+
+    <g class="tree" transform="{{tree.tree}}">
+      <g class="sway">
+        <path class="t-trunk" d="M-34 0 Q-20 -10 -17 -60 L-5 -940 L5 -940 L17 -60 Q20 -10 34 0Z"/><path class="t-trunk-lit" d="M-30 0 Q-17 -10 -14 -60 L-4 -900 L-1 -900 L-6 -60 Q-8 -10 -12 0Z"/>
+        <g class="tier"><path class="t-base" d="M0 -310 L49.4 -291.5 65.3 -279.1 109.1 -250.8 121.2 -233.9 162.5 -202.2 172.8 -182.4 212.7 -148.2 221.9 -126.3 250 -95 Q225 -90 200 -98.2 Q175 -94 150 -101.4 Q125 -94.7 100 -104.6 Q75 -100.8 50 -107.8 Q25 -101.7 0 -111 Q-25 -102.6 -50 -107.8 Q-75 -100.9 -100 -104.6 Q-125 -95.5 -150 -101.4 Q-175 -94.6 -200 -98.2 Q-225 -89.4 -250 -95 L-221.9 -126.3 -212.7 -148.2 -172.8 -182.4 -162.5 -202.2 -121.2 -233.9 -109.1 -250.8 -65.3 -279.1 -49.4 -291.5 -0 -310Z"/><path class="t-shade" d="M240 -97 Q225 -107 192 -99.2 Q175 -107 144 -102.4 Q125 -107 96 -105.6 Q75 -107 48 -108.8 Q25 -107 0 -112 Q-25 -107 -48 -108.8 Q-75 -107 -96 -105.6 Q-125 -107 -144 -102.4 Q-175 -107 -192 -99.2 Q-225 -107 -240 -96 Q0 -141 240 -97Z"/><path class="t-lit" d="M0 -310 L-41.4 -294 -74.6 -272 -105.4 -246.9 -134.5 -219.6 -162.6 -190.5 -189.9 -159.9 -216.5 -128.1 -242.5 -95 Q-125 -103 -20 -119 Q-12.5 -202.5 0 -304Z"/><path class="t-needle" d="M-26.2 -264.1 Q-61.2 -250.1 -87.5 -240.1 M-41.2 -220.2 Q-96.2 -206.2 -137.5 -196.2 M-56.2 -171.9 Q-131.2 -157.9 -187.5 -147.9 M26.2 -264.1 Q61.2 -250.1 87.5 -240.1 M41.2 -220.2 Q96.2 -206.2 137.5 -196.2 M56.2 -171.9 Q131.2 -157.9 187.5 -147.9"/></g><g class="tier"><path class="t-base" d="M0 -372 L46 -354.4 60.1 -342.5 101.1 -315.5 111.7 -299.4 150.4 -269.1 159.4 -250.2 196.8 -217.6 204.7 -196.7 230.9 -166.8 Q207.8 -163.1 184.7 -170 Q161.6 -166.2 138.5 -173.2 Q115.4 -167.7 92.3 -176.4 Q69.3 -168.9 46.2 -179.6 Q23.1 -175.6 -0 -182.8 Q-23.1 -175.1 -46.2 -179.6 Q-69.3 -169.9 -92.3 -176.4 Q-115.4 -165.1 -138.5 -173.2 Q-161.6 -163.7 -184.7 -170 Q-207.8 -161.4 -230.9 -166.8 L-204.7 -196.7 -196.8 -217.6 -159.4 -250.2 -150.4 -269.1 -111.7 -299.4 -101.1 -315.5 -60.1 -342.5 -46 -354.4 -0 -372Z"/><path class="t-shade" d="M221.6 -168.8 Q207.8 -178.8 177.3 -171 Q161.6 -178.8 133 -174.2 Q115.4 -178.8 88.6 -177.4 Q69.3 -178.8 44.3 -180.6 Q23.1 -178.8 -0 -183.8 Q-23.1 -178.8 -44.3 -180.6 Q-69.3 -178.8 -88.6 -177.4 Q-115.4 -178.8 -133 -174.2 Q-161.6 -178.8 -177.3 -171 Q-207.8 -178.8 -221.6 -167.8 Q0 -212.8 221.6 -168.8Z"/><path class="t-lit" d="M0 -372 L-38.2 -356.8 -68.9 -335.8 -97.3 -311.8 -124.2 -285.8 -150.2 -258 -175.4 -228.8 -199.9 -198.4 -223.9 -166.8 Q-115.4 -174.8 -18.5 -190.8 Q-11.5 -269.4 0 -366Z"/><path class="t-needle" d="M-24.2 -328.8 Q-56.6 -314.8 -80.8 -304.8 M-38.1 -286.8 Q-88.9 -272.8 -127 -262.8 M-51.9 -240.8 Q-121.2 -226.8 -173.1 -216.8 M24.2 -328.8 Q56.6 -314.8 80.8 -304.8 M38.1 -286.8 Q88.9 -272.8 127 -262.8 M51.9 -240.8 Q121.2 -226.8 173.1 -216.8"/></g><g class="tier"><path class="t-base" d="M0 -434.1 L42.6 -417.2 55 -406 93 -380.3 102.2 -364.9 138.2 -336 145.9 -318.1 180.7 -287 187.5 -267.1 211.6 -238.6 Q188.1 -230.5 164.6 -242.2 Q141 -238.7 117.5 -245.7 Q94 -238.2 70.5 -249.3 Q47 -244.6 23.5 -252.9 Q0 -248.9 -23.5 -252.9 Q-47 -245.5 -70.5 -249.3 Q-94 -241 -117.5 -245.7 Q-141 -234.9 -164.6 -242.2 Q-188.1 -234.5 -211.6 -238.6 L-187.5 -267.1 -180.7 -287 -145.9 -318.1 -138.2 -336 -102.2 -364.9 -93 -380.3 -55 -406 -42.6 -417.2 -0 -434.1Z"/><path class="t-shade" d="M203.1 -240.6 Q188.1 -250.6 158 -243.2 Q141 -250.6 112.8 -246.7 Q94 -250.6 67.7 -250.3 Q47 -250.6 22.6 -253.9 Q0 -250.6 -22.6 -253.9 Q-47 -250.6 -67.7 -250.3 Q-94 -250.6 -112.8 -246.7 Q-141 -250.6 -158 -243.2 Q-188.1 -250.6 -203.1 -239.6 Q0 -284.6 203.1 -240.6Z"/><path class="t-lit" d="M0 -434.1 L-35 -419.6 -63.2 -399.5 -89.2 -376.7 -113.9 -351.9 -137.6 -325.5 -160.7 -297.7 -183.2 -268.7 -205.2 -238.6 Q-105.8 -246.6 -16.9 -262.6 Q-10.6 -336.4 0 -428.1Z"/><path class="t-needle" d="M-22.2 -393.5 Q-51.8 -379.5 -74 -369.5 M-34.9 -353.5 Q-81.5 -339.5 -116.4 -329.5 M-47.6 -309.7 Q-111.1 -295.7 -158.7 -285.7 M22.2 -393.5 Q51.8 -379.5 74 -369.5 M34.9 -353.5 Q81.5 -339.5 116.4 -329.5 M47.6 -309.7 Q111.1 -295.7 158.7 -285.7"/></g><g class="tier"><path class="t-base" d="M0 -496.1 L39.1 -480.1 49.7 -469.5 84.9 -445 92.7 -430.4 126 -403 132.3 -385.9 164.6 -356.4 170 -337.5 192.1 -310.5 Q168.1 -304.5 144.1 -314.5 Q120.1 -308.3 96 -318.5 Q72 -313.6 48 -322.5 Q24 -316.7 0 -326.5 Q-24 -319.1 -48 -322.5 Q-72 -315.2 -96 -318.5 Q-120.1 -310.4 -144.1 -314.5 Q-168.1 -304.1 -192.1 -310.5 L-170 -337.5 -164.6 -356.4 -132.3 -385.9 -126 -403 -92.7 -430.4 -84.9 -445 -49.7 -469.5 -39.1 -480.1 -0 -496.1Z"/><path class="t-shade" d="M184.4 -312.5 Q168.1 -322.5 138.3 -315.5 Q120.1 -322.5 92.2 -319.5 Q72 -322.5 46.1 -323.5 Q24 -322.5 0 -327.5 Q-24 -322.5 -46.1 -323.5 Q-72 -322.5 -92.2 -319.5 Q-120.1 -322.5 -138.3 -315.5 Q-168.1 -322.5 -184.4 -311.5 Q0 -356.5 184.4 -312.5Z"/><path class="t-lit" d="M0 -496.1 L-31.8 -482.3 -57.4 -463.3 -81 -441.6 -103.4 -418.1 -125 -393 -145.9 -366.5 -166.3 -339 -186.3 -310.5 Q-96 -318.5 -15.4 -334.5 Q-9.6 -403.3 0 -490.1Z"/><path class="t-needle" d="M-20.2 -458.1 Q-47.1 -444.1 -67.2 -434.1 M-31.7 -420.2 Q-74 -406.2 -105.7 -396.2 M-43.2 -378.5 Q-100.9 -364.5 -144.1 -354.5 M20.2 -458.1 Q47.1 -444.1 67.2 -434.1 M31.7 -420.2 Q74 -406.2 105.7 -396.2 M43.2 -378.5 Q100.9 -364.5 144.1 -354.5"/></g><g class="tier"><path class="t-base" d="M0 -558.2 L35.6 -543 44.4 -532.9 76.7 -509.7 83 -495.9 113.6 -469.9 118.6 -453.8 148.2 -425.8 152.4 -407.9 172.4 -382.3 Q147.8 -377.4 123.2 -386.8 Q98.5 -382.6 73.9 -391.4 Q49.3 -385.8 24.6 -396 Q-0 -391 -24.6 -396 Q-49.3 -387.2 -73.9 -391.4 Q-98.5 -380.2 -123.2 -386.8 Q-147.8 -376.1 -172.4 -382.3 L-152.4 -407.9 -148.2 -425.8 -118.6 -453.8 -113.6 -469.9 -83 -495.9 -76.7 -509.7 -44.4 -532.9 -35.6 -543 -0 -558.2Z"/><path class="t-shade" d="M165.5 -384.3 Q147.8 -394.3 118.2 -387.8 Q98.5 -394.3 70.9 -392.4 Q49.3 -394.3 23.6 -397 Q0 -394.3 -23.6 -397 Q-49.3 -394.3 -70.9 -392.4 Q-98.5 -394.3 -118.2 -387.8 Q-147.8 -394.3 -165.5 -383.3 Q0 -428.3 165.5 -384.3Z"/><path class="t-lit" d="M0 -558.2 L-28.6 -545.1 -51.5 -527.1 -72.7 -506.6 -92.8 -484.2 -112.2 -460.4 -131 -435.4 -149.3 -409.3 -167.3 -382.3 Q-86.2 -390.3 -13.8 -406.3 Q-8.6 -470.2 0 -552.2Z"/><path class="t-needle" d="M-18.1 -522.8 Q-42.2 -508.8 -60.4 -498.8 M-28.5 -486.9 Q-66.4 -472.9 -94.8 -462.9 M-38.8 -447.4 Q-90.5 -433.4 -129.3 -423.4 M18.1 -522.8 Q42.2 -508.8 60.4 -498.8 M28.5 -486.9 Q66.4 -472.9 94.8 -462.9 M38.8 -447.4 Q90.5 -433.4 129.3 -423.4"/></g><g class="tier"><path class="t-base" d="M0 -620.2 L32 -605.9 39.1 -596.4 68.4 -574.4 73.2 -561.4 101 -536.8 104.7 -521.6 131.7 -495.2 134.6 -478.3 152.5 -454.1 Q127.1 -450.5 101.7 -459.4 Q76.3 -454.2 50.8 -464.8 Q25.4 -459.8 0 -470.1 Q-25.4 -458 -50.8 -464.8 Q-76.3 -453.4 -101.7 -459.4 Q-127.1 -450.3 -152.5 -454.1 L-134.6 -478.3 -131.7 -495.2 -104.7 -521.6 -101 -536.8 -73.2 -561.4 -68.4 -574.4 -39.1 -596.4 -32 -605.9 -0 -620.2Z"/><path class="t-shade" d="M146.4 -456.1 Q127.1 -466.1 97.6 -460.4 Q76.3 -466.1 48.8 -465.8 Q25.4 -466.1 0 -471.1 Q-25.4 -466.1 -48.8 -465.8 Q-76.3 -466.1 -97.6 -460.4 Q-127.1 -466.1 -146.4 -455.1 Q0 -500.1 146.4 -456.1Z"/><path class="t-lit" d="M0 -620.2 L-25.3 -607.9 -45.5 -590.9 -64.3 -571.5 -82.1 -550.4 -99.2 -527.9 -115.9 -504.3 -132.1 -479.6 -148 -454.1 Q-76.3 -462.1 -12.2 -478.1 Q-7.6 -537.2 0 -614.2Z"/><path class="t-needle" d="M-16 -587.5 Q-37.4 -573.5 -53.4 -563.5 M-25.2 -553.5 Q-58.7 -539.5 -83.9 -529.5 M-34.3 -516.3 Q-80.1 -502.3 -114.4 -492.3 M16 -587.5 Q37.4 -573.5 53.4 -563.5 M25.2 -553.5 Q58.7 -539.5 83.9 -529.5 M34.3 -516.3 Q80.1 -502.3 114.4 -492.3"/></g><g class="tier"><path class="t-base" d="M0 -682.3 L28.4 -668.8 33.7 -659.8 60 -639.2 63.3 -626.9 88.3 -603.8 90.6 -589.5 114.9 -564.6 116.6 -548.7 132.4 -525.9 Q110.3 -518.7 88.3 -531.2 Q66.2 -528.3 44.1 -536.6 Q22.1 -532.2 0 -541.9 Q-22.1 -530.5 -44.1 -536.6 Q-66.2 -528.1 -88.3 -531.2 Q-110.3 -521.1 -132.4 -525.9 L-116.6 -548.7 -114.9 -564.6 -90.6 -589.5 -88.3 -603.8 -63.3 -626.9 -60 -639.2 -33.7 -659.8 -28.4 -668.8 -0 -682.3Z"/><path class="t-shade" d="M127.1 -527.9 Q110.3 -537.9 84.7 -532.2 Q66.2 -537.9 42.4 -537.6 Q22.1 -537.9 0 -542.9 Q-22.1 -537.9 -42.4 -537.6 Q-66.2 -537.9 -84.7 -532.2 Q-110.3 -537.9 -127.1 -526.9 Q0 -571.9 127.1 -527.9Z"/><path class="t-lit" d="M0 -682.3 L-21.9 -670.7 -39.5 -654.6 -55.8 -636.4 -71.2 -616.5 -86.1 -595.4 -100.6 -573.1 -114.6 -549.9 -128.4 -525.9 Q-66.2 -533.9 -10.6 -549.9 Q-6.6 -604.1 0 -676.3Z"/><path class="t-needle" d="M-13.9 -652.2 Q-32.4 -638.2 -46.3 -628.2 M-21.8 -620.2 Q-51 -606.2 -72.8 -596.2 M-29.8 -585.1 Q-69.5 -571.1 -99.3 -561.1 M13.9 -652.2 Q32.4 -638.2 46.3 -628.2 M21.8 -620.2 Q51 -606.2 72.8 -596.2 M29.8 -585.1 Q69.5 -571.1 99.3 -561.1"/></g><g class="tier"><path class="t-base" d="M0 -744.3 L24.8 -731.6 28.2 -723.3 51.5 -703.9 53.2 -692.4 75.4 -670.7 76.3 -657.3 97.9 -634 98.2 -619.1 111.9 -597.7 Q89.5 -595.7 67.1 -604.1 Q44.8 -599 22.4 -610.5 Q0 -604.9 -22.4 -610.5 Q-44.8 -599.5 -67.1 -604.1 Q-89.5 -591.5 -111.9 -597.7 L-98.2 -619.1 -97.9 -634 -76.3 -657.3 -75.4 -670.7 -53.2 -692.4 -51.5 -703.9 -28.2 -723.3 -24.8 -731.6 -0 -744.3Z"/><path class="t-shade" d="M107.4 -599.7 Q89.5 -609.7 64.5 -605.1 Q44.8 -609.7 21.5 -611.5 Q0 -609.7 -21.5 -611.5 Q-44.8 -609.7 -64.5 -605.1 Q-89.5 -609.7 -107.4 -598.7 Q0 -643.7 107.4 -599.7Z"/><path class="t-lit" d="M0 -744.3 L-18.5 -733.4 -33.4 -718.4 -47.2 -701.3 -60.2 -682.7 -72.8 -662.9 -85 -642 -96.9 -620.3 -108.5 -597.7 Q-55.9 -605.7 -9 -621.7 Q-5.6 -671 0 -738.3Z"/><path class="t-needle" d="M-11.7 -716.9 Q-27.4 -702.9 -39.2 -692.9 M-18.5 -686.9 Q-43.1 -672.9 -61.5 -662.9 M-25.2 -654 Q-58.7 -640 -83.9 -630 M11.7 -716.9 Q27.4 -702.9 39.2 -692.9 M18.5 -686.9 Q43.1 -672.9 61.5 -662.9 M25.2 -654 Q58.7 -640 83.9 -630"/></g>
+        <g class="sway-tip">
+          <g class="tier"><path class="t-base" d="M0 -806.4 L21 -794.5 22.5 -786.7 42.7 -768.7 42.9 -757.9 62.2 -737.7 61.7 -725.2 80.5 -703.4 79.5 -689.5 91 -669.5 Q68.2 -667 45.5 -677.5 Q22.7 -673.1 0 -685.5 Q-22.7 -673.6 -45.5 -677.5 Q-68.2 -665.6 -91 -669.5 L-79.5 -689.5 -80.5 -703.4 -61.7 -725.2 -62.2 -737.7 -42.9 -757.9 -42.7 -768.7 -22.5 -786.7 -21 -794.5 -0 -806.4Z"/><path class="t-shade" d="M87.4 -671.5 Q68.2 -681.5 43.7 -678.5 Q22.7 -681.5 0 -686.5 Q-22.7 -681.5 -43.7 -678.5 Q-68.2 -681.5 -87.4 -670.5 Q0 -715.5 87.4 -671.5Z"/><path class="t-lit" d="M0 -806.4 L-15.1 -796.2 -27.2 -782.2 -38.3 -766.2 -49 -748.8 -59.2 -730.3 -69.1 -710.9 -78.8 -690.6 -88.3 -669.5 Q-45.5 -677.5 -7.3 -693.5 Q-4.5 -738 0 -800.4Z"/><path class="t-needle" d="M-9.6 -781.5 Q-22.3 -767.5 -31.8 -757.5 M-15 -753.6 Q-35 -739.6 -50 -729.6 M-20.5 -722.9 Q-47.8 -708.9 -68.2 -698.9 M9.6 -781.5 Q22.3 -767.5 31.8 -757.5 M15 -753.6 Q35 -739.6 50 -729.6 M20.5 -722.9 Q47.8 -708.9 68.2 -698.9"/></g><g class="tier"><path class="t-base" d="M0 -868.4 L17.2 -857.4 16.8 -850.2 33.8 -833.4 32.3 -823.4 48.6 -804.6 46.7 -793 62.6 -772.8 60.3 -759.9 69.5 -741.4 Q46.3 -739.4 23.2 -752 Q-0 -748.2 -23.2 -752 Q-46.3 -737 -69.5 -741.4 L-60.3 -759.9 -62.6 -772.8 -46.7 -793 -48.6 -804.6 -32.3 -823.4 -33.8 -833.4 -16.8 -850.2 -17.2 -857.4 -0 -868.4Z"/><path class="t-shade" d="M66.7 -743.4 Q46.3 -753.4 22.2 -753 Q0 -753.4 -22.2 -753 Q-46.3 -753.4 -66.7 -742.4 Q0 -787.4 66.7 -743.4Z"/><path class="t-lit" d="M0 -868.4 L-11.5 -859 -20.8 -846 -29.3 -831.1 -37.4 -815 -45.2 -797.8 -52.8 -779.7 -60.2 -760.9 -67.4 -741.4 Q-34.8 -749.4 -5.6 -765.4 Q-3.5 -804.9 0 -862.4Z"/><path class="t-needle" d="M-7.3 -846.2 Q-17 -832.2 -24.3 -822.2 M-11.5 -820.2 Q-26.8 -806.2 -38.2 -796.2 M-15.6 -791.7 Q-36.5 -777.7 -52.1 -767.7 M7.3 -846.2 Q17 -832.2 24.3 -822.2 M11.5 -820.2 Q26.8 -806.2 38.2 -796.2 M15.6 -791.7 Q36.5 -777.7 52.1 -767.7"/></g><g class="tier"><path class="t-base" d="M0 -930.5 L13.2 -920.3 10.7 -913.6 24.4 -898.2 21.3 -888.9 34.5 -871.6 31 -860.8 44 -842.2 40.3 -830.3 47.1 -813.2 Q31.4 -811.1 15.7 -823.8 Q0 -820.9 -15.7 -823.8 Q-31.4 -813.2 -47.1 -813.2 L-40.3 -830.3 -44 -842.2 -31 -860.8 -34.5 -871.6 -21.3 -888.9 -24.4 -898.2 -10.7 -913.6 -13.2 -920.3 -0 -930.5Z"/><path class="t-shade" d="M45.2 -815.2 Q31.4 -825.2 15.1 -824.8 Q0 -825.2 -15.1 -824.8 Q-31.4 -825.2 -45.2 -814.2 Q0 -859.2 45.2 -815.2Z"/><path class="t-lit" d="M0 -930.5 L-7.8 -921.7 -14.1 -909.7 -19.9 -896 -25.4 -881.1 -30.6 -865.3 -35.8 -848.6 -40.8 -831.2 -45.7 -813.2 Q-23.6 -821.2 -3.8 -837.2 Q-2.4 -871.8 0 -924.5Z"/><path class="t-needle" d="M-4.9 -910.9 Q-11.5 -896.9 -16.5 -886.9 M-7.8 -886.9 Q-18.1 -872.9 -25.9 -862.9 M-10.6 -860.6 Q-24.7 -846.6 -35.3 -836.6 M4.9 -910.9 Q11.5 -896.9 16.5 -886.9 M7.8 -886.9 Q18.1 -872.9 25.9 -862.9 M10.6 -860.6 Q24.7 -846.6 35.3 -836.6"/></g><g class="tier"><path class="t-base" d="M0 -992.5 L8.7 -983.3 4 -977 14 -962.9 8.9 -954.4 18.7 -938.6 13.5 -928.7 23.1 -911.6 17.8 -900.6 22 -885 Q14.7 -881.8 7.3 -895.7 Q0 -892.8 -7.3 -895.7 Q-14.7 -880.4 -22 -885 L-17.8 -900.6 -23.1 -911.6 -13.5 -928.7 -18.7 -938.6 -8.9 -954.4 -14 -962.9 -4 -977 -8.7 -983.3 -0 -992.5Z"/><path class="t-shade" d="M21.1 -887 Q14.7 -897 7 -896.7 Q0 -897 -7 -896.7 Q-14.7 -897 -21.1 -886 Q0 -931 21.1 -887Z"/><path class="t-lit" d="M0 -992.5 L-3.6 -984.5 -6.6 -973.5 -9.3 -961 -11.8 -947.3 -14.3 -932.8 -16.7 -917.5 -19.1 -901.5 -21.3 -885 Q-11 -893 -1.8 -909 Q-1.1 -938.8 0 -986.5Z"/><path class="t-needle" d="M-2.3 -975.6 Q-5.4 -961.6 -7.7 -951.6 M-3.6 -953.6 Q-8.5 -939.6 -12.1 -929.6 M-5 -929.5 Q-11.5 -915.5 -16.5 -905.5 M2.3 -975.6 Q5.4 -961.6 7.7 -951.6 M3.6 -953.6 Q8.5 -939.6 12.1 -929.6 M5 -929.5 Q11.5 -915.5 16.5 -905.5"/></g><path class="t-base" d="M0 -1000 Q5 -960 12 -962.5 L-12 -962.5 Q-5 -960 0 -1000Z"/><path class="t-lit" d="M0 -1000 Q-5 -960 -12 -962.5 L-2 -962.5Z"/>
+          {{#if tree.tip_glow}}<circle class="tip-glow" fill="url(#tip-light)" cx="0" cy="-1000" r="70"/>{{/if}}
+        </g>
+      </g>
+    </g>
+
+    <g class="land">
+      {{#each tree.clouds_front}}<g transform="{{this.t}}" opacity="{{this.o}}"><g class="drift drift--front d{{this.d}}"><use href="#cloud"/></g></g>{{/each}}
+      {{#each tree.birds}}<g transform="{{this.t}}"><g class="fly d{{this.d}}"><g class="flap d{{this.d}}"><use href="#bird" class="bird"/></g></g></g>{{/each}}
+    </g>
+
+    {{#if tree.karman.label_show}}<text class="ring-label" x="{{tree.karman.lx}}" y="{{tree.karman.ly}}">{{tree.karman.label}}</text>{{/if}}
+    {{#if tree.leo.label_show}}<text class="ring-label" x="{{tree.leo.lx}}" y="{{tree.leo.ly}}">{{tree.leo.label}}</text>{{/if}}
+    {{#if tree.geo.label_show}}<text class="ring-label" x="{{tree.geo.lx}}" y="{{tree.geo.ly}}">{{tree.geo.label}}</text>{{/if}}
+  </svg>
+
+  <header class="hero">
     <div class="brand">
       <span class="dot"></span>
       <h1>Search Analytics</h1>
+      <span class="ts">{{generated_at}}</span>
     </div>
-    <span class="ts">{{generated_at}}</span>
+    <div class="hero-label">Index size</div>
+    <div class="hero-value">{{index_size_display}}<span class="unit">{{index_size_unit}}</span></div>
+    {{#if tree.all_reached}}
+    <div class="hero-next">Every milestone reached · the planet is a seed now</div>
+    {{else}}
+    <div class="hero-next">Next: <strong>{{tree.next_label}}</strong> · {{tree.next_name}} · {{tree.next_pct}}%</div>
+    <svg class="hero-bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+      <rect class="hero-bar-track" x="0" y="0" width="100" height="4"/>
+      <rect class="hero-bar-fill" x="0" y="0" width="{{tree.next_bar}}" height="4"/>
+    </svg>
+    {{/if}}
   </header>
+</section>
 
-  <nav class="jump">
-    <a href="#search">Search</a>
-    <a href="#performance">Performance</a>
-    <a href="#audience">Audience</a>
-    <a href="#network">Decentralization</a>
-    <a href="#crawler">Mini crawler</a>
-  </nav>
+<section class="soil">
+  <svg class="soil-roots" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+    <g class="soil-root">
+      <path d="M600 0 C590 60 520 92 430 122 S262 172 150 246 S40 300 -20 320"/>
+      <path d="M600 0 C612 72 700 102 790 132 S962 192 1080 252 S1180 300 1240 320"/>
+      <path d="M600 0 C596 84 584 156 566 330"/>
+      <path d="M600 0 C608 48 652 62 704 70 S824 60 904 92 S1010 118 1110 108"/>
+      <path d="M600 0 C592 40 540 52 482 56 S330 50 260 82 S140 108 70 100"/>
+      <path class="thin" d="M430 122 C410 170 400 220 360 300"/>
+      <path class="thin" d="M790 132 C812 182 850 230 900 310"/>
+      <path class="thin" d="M704 70 C730 110 726 150 760 200"/>
+      <path class="thin" d="M482 56 C462 96 470 140 430 190"/>
+      <path class="thin" d="M262 172 C220 200 200 240 180 320"/>
+      <path class="thin" d="M962 192 C1000 220 1010 270 1030 320"/>
+    </g>
+    <g class="soil-sap">
+      <path d="M600 0 C590 60 520 92 430 122 S262 172 150 246 S40 300 -20 320"/>
+      <path d="M600 0 C612 72 700 102 790 132 S962 192 1080 252 S1180 300 1240 320"/>
+      <path d="M600 0 C596 84 584 156 566 330"/>
+      <path d="M600 0 C608 48 652 62 704 70 S824 60 904 92 S1010 118 1110 108"/>
+      <path d="M600 0 C592 40 540 52 482 56 S330 50 260 82 S140 108 70 100"/>
+    </g>
+  </svg>
 
-  <section class="kpis">
-    <article class="kpi">
-      <div class="label">Index size</div>
-      <div class="kpi-value">{{index_size_display}}<span class="unit">{{index_size_unit}}</span></div>
-    </article>
-    <article class="kpi kpi--blue">
-      <div class="label">Queries today</div>
-      <div class="kpi-value">{{search_today}}</div>
-    </article>
-    <article class="kpi kpi--violet">
-      <div class="label">Search p95</div>
-      <div class="kpi-value">{{lat_p95}}</div>
-    </article>
-    <article class="kpi">
-      <div class="label">Visitors 24h</div>
-      <div class="kpi-value">{{visitors_24h}}</div>
-    </article>
-    <article class="kpi kpi--warn">
-      <div class="label">Peers online</div>
-      <div class="kpi-value">{{p2p.peers_online}}</div>
-    </article>
-    <article class="kpi">
-      <div class="label">Crawled today</div>
-      <div class="kpi-value">{{crawler.pages_today}}<span class="unit">pages</span></div>
-    </article>
-  </section>
+  <div class="soil-inner">
+    <nav class="jump">
+      <a href="#search">Search</a>
+      <a href="#performance">Performance</a>
+      <a href="#audience">Audience</a>
+      <a href="#network">Decentralization</a>
+      <a href="#crawler">Mini crawler</a>
+    </nav>
+
+    <div class="kpis">
+      <article class="kpi">
+        <div class="label">Index size</div>
+        <div class="kpi-value">{{index_size_display}}<span class="unit">{{index_size_unit}}</span></div>
+      </article>
+      <article class="kpi kpi--blue">
+        <div class="label">Queries today</div>
+        <div class="kpi-value">{{search_today}}</div>
+      </article>
+      <article class="kpi kpi--violet">
+        <div class="label">Search p95</div>
+        <div class="kpi-value">{{lat_p95}}</div>
+      </article>
+      <article class="kpi">
+        <div class="label">Visitors 24h</div>
+        <div class="kpi-value">{{visitors_24h}}</div>
+      </article>
+      <article class="kpi kpi--warn">
+        <div class="label">Peers online</div>
+        <div class="kpi-value">{{p2p.peers_online}}</div>
+      </article>
+      <article class="kpi">
+        <div class="label">Crawled today</div>
+        <div class="kpi-value">{{crawler.pages_today}}<span class="unit">pages</span></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<main class="page">
 
   <section class="section" id="search">
     <div class="section-head">

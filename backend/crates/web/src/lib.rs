@@ -15,6 +15,7 @@ pub mod routes {
     pub mod assets;
     pub mod mcp;
     pub mod pages;
+    pub mod stats_tree;
 
     /// Search Quality Benchmark
     pub mod benchmark_r;

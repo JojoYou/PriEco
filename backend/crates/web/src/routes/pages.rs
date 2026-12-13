@@ -1104,6 +1104,10 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
         // index
         (String::from("index_size_display"), json!(index_display.0)),
         (String::from("index_size_unit"), json!(index_display.1)),
+        (
+            String::from("tree"),
+            crate::routes::stats_tree::scene(index_size_raw),
+        ),
         // search
         (String::from("search_bars"), json!(search_bars)),
         (String::from("search_x_labels"), json!(search_x_labels)),
