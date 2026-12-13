@@ -206,9 +206,9 @@ fn load_query_parser(index: &Index) -> QueryParser {
         ],
     );
 
-    parser.set_field_boost(title_field, 3.0);
+    parser.set_field_boost(title_field, 1.5);
     parser.set_field_boost(keywords_field, 2.0);
-    parser.set_field_boost(description_field, 1.5);
+    parser.set_field_boost(description_field, 0.5);
 
     // parser.set_conjunction_by_default();// AND
 

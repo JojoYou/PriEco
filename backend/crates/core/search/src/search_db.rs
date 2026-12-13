@@ -72,7 +72,7 @@ use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 /// Max full text results.
 const MAX_FTS: usize = 160;
 /// Max vector results.
-const MAX_IVF: usize = 20;
+const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
 const NPROBS: usize = 4;
 /// Top results that get PageRank.
@@ -898,10 +898,14 @@ pub async fn run_core_search(
     let vector_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
         if q_clone3.contains('"')
-            || q_clone3.contains(':')
-            || q_clone3.contains('-')
             || q_clone3.contains('|')
             || q_clone3.contains(" OR ")
+            || q_clone3.split_whitespace().any(|word| {
+                (word.len() > 1 && word.starts_with('-'))
+                    || word.starts_with("intitle:")
+                    || SITE_EXTRACT_RE.is_match(word)
+                    || DATE_OPERATOR_RE.is_match(word)
+            })
         {
             return Vec::new();
         }

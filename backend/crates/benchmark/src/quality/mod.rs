@@ -92,6 +92,10 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
                 return;
             };
 
+            if qid == docid {
+                return;
+            }
+
             runs.entry(qid.to_string())
                 .or_default()
                 .push((docid.to_string(), score));

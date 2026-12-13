@@ -8,7 +8,6 @@ const STYLE: &str = "<style>\
 body{font-family:system-ui,sans-serif;margin:2rem;color:#1f2328;background:#fff}\
 h1{font-size:1.4rem;margin:2.5rem 0 .75rem}\
 h3{font-size:1.1rem;margin:1.75rem 0 .5rem}\
-.legend{color:#57606a;font-size:.9rem}\
 table{border-collapse:collapse;margin-bottom:1.25rem;font-variant-numeric:tabular-nums}\
 th,td{border:1px solid #d0d7de;padding:.45rem .85rem;text-align:right}\
 th{background:#eef1f5;font-weight:600}\
@@ -47,7 +46,6 @@ pub async fn benchmark_r() -> RawHtml<String> {
     );
     out.push_str(STYLE);
     out.push_str("</head><body>");
-    out.push_str("<p class=\"legend\">Cell color: red 0 → green 1. ERR@10 is not colored, its maximum is below 1.</p>");
 
     let mut last_dataset = "";
     for (dataset, set, judged) in &evaluated {
