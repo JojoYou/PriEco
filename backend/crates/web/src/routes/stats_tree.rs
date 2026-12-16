@@ -96,9 +96,7 @@ fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
 
 /// Deterministic noise in [0, 1), so the scene stays the same between visits.
 fn rnd(i: u64, salt: u64) -> f64 {
-    let mut z = i
-        .wrapping_add(1)
-        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    let mut z = i.wrapping_add(1).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         ^ salt.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
@@ -285,22 +283,47 @@ pub fn scene(docs: u64) -> Value {
         }
     }
 
-    let cloud_layer = |n: u64, spread: f64, alt: (f64, f64), w: (f64, f64), ratio: f64, op: f64, salt: u64| {
-        let mut out = Vec::new();
-        for i in 0..n {
-            let x = (rnd(i, salt) * 2.0 - 1.0) * spread;
-            let a = alt.0 + rnd(i, salt + 1) * (alt.1 - alt.0);
-            let cw = w.0 + rnd(i, salt + 2) * (w.1 - w.0);
-            if let Some((t, px)) = cam.sprite(x, a, cw, cw * ratio, 6.0) {
-                let o = op * smoothstep(6.0, 30.0, px);
-                out.push(json!({ "t": t, "o": format!("{o:.2}"), "d": i % 4 }));
+    let cloud_layer =
+        |n: u64, spread: f64, alt: (f64, f64), w: (f64, f64), ratio: f64, op: f64, salt: u64| {
+            let mut out = Vec::new();
+            for i in 0..n {
+                let x = (rnd(i, salt) * 2.0 - 1.0) * spread;
+                let a = alt.0 + rnd(i, salt + 1) * (alt.1 - alt.0);
+                let cw = w.0 + rnd(i, salt + 2) * (w.1 - w.0);
+                if let Some((t, px)) = cam.sprite(x, a, cw, cw * ratio, 6.0) {
+                    let o = op * smoothstep(6.0, 30.0, px);
+                    out.push(json!({ "t": t, "o": format!("{o:.2}"), "d": i % 4 }));
+                }
             }
-        }
-        out
-    };
-    let clouds_back = cloud_layer(16, 12_000.0, (1_500.0, 2_700.0), (900.0, 2_500.0), 0.42, 0.95, 20);
-    let clouds_front = cloud_layer(7, 3_000.0, (1_700.0, 2_300.0), (700.0, 1_500.0), 0.42, 0.85, 30);
-    let cirrus = cloud_layer(6, 30_000.0, (8_000.0, 10_000.0), (3_000.0, 6_000.0), 0.12, 0.6, 40);
+            out
+        };
+    let clouds_back = cloud_layer(
+        16,
+        12_000.0,
+        (1_500.0, 2_700.0),
+        (900.0, 2_500.0),
+        0.42,
+        0.95,
+        20,
+    );
+    let clouds_front = cloud_layer(
+        7,
+        3_000.0,
+        (1_700.0, 2_300.0),
+        (700.0, 1_500.0),
+        0.42,
+        0.85,
+        30,
+    );
+    let cirrus = cloud_layer(
+        6,
+        30_000.0,
+        (8_000.0, 10_000.0),
+        (3_000.0, 6_000.0),
+        0.12,
+        0.6,
+        40,
+    );
 
     let ring = |alt: f64, label: &str| -> Value {
         let r = (PLANET_R + alt) * s;

@@ -178,7 +178,11 @@ async fn main() -> Result<(), rocket::Error> {
             model: Arc::new(tokio::sync::Mutex::new(create_embeder())),
         })
     };
-    let mut embedding_service = if gpu_early { new_embedding_service() } else { None };
+    let mut embedding_service = if gpu_early {
+        new_embedding_service()
+    } else {
+        None
+    };
 
     if handover {
         if gpu_early {
