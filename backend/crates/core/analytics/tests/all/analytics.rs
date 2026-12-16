@@ -12,7 +12,8 @@ use std::{
     time::Duration as StdDuration,
 };
 
-use prieco_core_analytics::{ANALYTICS, Stage, lat_bucket_ms};
+use prieco_core_analytics::{ANALYTICS, SEARCH_WORK, Stage, lat_bucket_ms};
+use prieco_core_base::work::{WORK_KINDS, Work};
 use prieco_core_meta::PRIECO_META;
 use time::{Date, Duration, OffsetDateTime};
 
@@ -589,6 +590,57 @@ fn latency_stages_do_not_leak_into_each_other() {
     assert_eq!(ANALYTICS.latency_summary(Stage::PeerRtt, 30).count, 0);
 }
 
+/* ───────────────────────────── work per search ───────────────────────────── */
+
+/// Work tests share today's work keys
+static WORK_TESTS: Mutex<()> = Mutex::new(());
+
+#[test]
+fn work_summary_percentiles_average_and_zeros() {
+    sandbox();
+    let _guard = WORK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let before = ANALYTICS.work_summary(Work::RerankTokens, 1);
+
+    let mut work = [0u64; WORK_KINDS];
+    for tokens in [0u64, 1_000, 1_000, 1_000] {
+        work[Work::RerankTokens as usize] = tokens;
+        ANALYTICS.record_work(&work);
+    }
+
+    let after = ANALYTICS.work_summary(Work::RerankTokens, 1);
+    assert_eq!(after.count, before.count + 4);
+    if before.count == 0 {
+        assert!((after.avg - 750.0).abs() < 1e-9, "avg {}", after.avg);
+        assert!(
+            (after.p50 - 1_000.0).abs() / 1_000.0 < 0.04,
+            "p50 {}",
+            after.p50
+        );
+        assert!(
+            (after.p99 - 1_000.0).abs() / 1_000.0 < 0.04,
+            "p99 {}",
+            after.p99
+        );
+    }
+
+    // Every kept kind got one sample per search, kinds outside SEARCH_WORK are not kept
+    for kind in SEARCH_WORK {
+        assert_eq!(ANALYTICS.work_summary(kind, 1).count, after.count);
+    }
+    assert_eq!(ANALYTICS.work_summary(Work::TotalNs, 1).count, 0);
+}
+
+#[test]
+fn work_summary_without_data_is_zero() {
+    sandbox();
+    let none = ANALYTICS.work_summary(Work::MajorFaults, 7);
+    assert_eq!(none.count, 0);
+    assert_eq!(
+        (none.avg, none.p50, none.p95, none.p99),
+        (0.0, 0.0, 0.0, 0.0)
+    );
+}
+
 /* ───────────────────────────── purge ───────────────────────────── */
 
 #[test]
@@ -610,6 +662,7 @@ fn purge_removes_only_entries_older_than_30_days() {
         format!("ctr:{d31}:{tag}"),
         format!("hll:{d31}:visitors"),
         format!("hll:{d31}:country:sk"),
+        format!("work:{d31}:cpu_ns:100"),
         format!("seen:{d31}:{tag}"),
         format!("seen:{}:{tag}", day(0)),
         format!("qseen:{}:{tag}", day(0)),
@@ -626,6 +679,7 @@ fn purge_removes_only_entries_older_than_30_days() {
         format!("ctr:{d30}:{tag}"),
         format!("hll:{d30}:{tag}"),
         format!("hll:{d30}:country:{tag}"),
+        format!("work:{d30}:{tag}:100"),
         format!("ctr:{}:{}", day(29), tag),
         format!("ctr:{}:{}", day(0), tag),
         format!("ctr:notadate:{}", tag),

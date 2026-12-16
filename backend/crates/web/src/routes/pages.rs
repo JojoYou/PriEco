@@ -76,11 +76,12 @@ use crate::{
 };
 use prieco_core::{
     ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, CSS_VERSION, EmbeddingService, JS_VERSION,
-    LatencySummary, PRIECO_BLOBS, Stage, TANTIVY_INDEX, get_domain, local_redirect,
+    LatencySummary, PRIECO_BLOBS, SEARCH_WORK, Stage, TANTIVY_INDEX, get_domain, local_redirect,
     search::{
         decentralized::PROFILE_CACHE,
         ranking::goggles::{fetch_and_store, load_goggles, refresh_stale_goggles},
     },
+    work::Work,
 };
 
 /// User IP, used for location and language auto detection.
@@ -908,6 +909,30 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
         })
         .collect();
 
+    let work_rows: Vec<Value> = SEARCH_WORK
+        .iter()
+        .map(|kind| (*kind, ANALYTICS.work_summary(*kind, 7)))
+        .filter(|(_, w)| w.count > 0)
+        .map(|(kind, w)| {
+            let (name, fmt): (&str, fn(f64) -> String) = match kind {
+                Work::CpuNs => ("CPU time", |v| fmt_ms(v / 1e6)),
+                Work::GpuNs => ("GPU time", |v| fmt_ms(v / 1e6)),
+                Work::ReadBytes => ("Read from disk", |v| fmt_bytes(v.round() as u64)),
+                Work::AllocBytes => ("Memory allocated", |v| fmt_bytes(v.round() as u64)),
+                Work::EmbedTokens => ("Embedder tokens", |v| fmt_num(v.round() as u64)),
+                Work::RerankTokens => ("Reranker tokens", |v| fmt_num(v.round() as u64)),
+                _ => ("Vectors scored", |v| fmt_num(v.round() as u64)),
+            };
+            json!({
+                "name": name,
+                "avg": fmt(w.avg),
+                "p50": fmt(w.p50),
+                "p95": fmt(w.p95),
+                "p99": fmt(w.p99),
+            })
+        })
+        .collect();
+
     let lat_daily = ANALYTICS.latency_daily(Stage::Core, 30);
     let lat_trend_max = lat_daily
         .iter()
@@ -1029,6 +1054,7 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
         (String::from("lat_p95"), json!(fmt_ms(lat_core.p95))),
         (String::from("lat_p99"), json!(fmt_ms(lat_core.p99))),
         (String::from("lat_rows"), json!(lat_rows)),
+        (String::from("work_rows"), json!(work_rows)),
         (String::from("lat_trend"), lat_trend),
         (
             String::from("lat_x_labels"),

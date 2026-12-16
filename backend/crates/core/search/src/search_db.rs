@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-11-27
+//! * Last Modified: 2026-12-16
 //!
 //! ## Planned Improvements
 //!
@@ -41,9 +41,9 @@ use regex::Regex;
 use serde_json::Value as Json_Value;
 use tantivy::{
     Term,
-    collector::TopDocs,
+    collector::{Collector, TopDocs},
     columnar::Column,
-    query::{BooleanQuery, Occur, Query, TermQuery, TermSetQuery},
+    query::{BooleanQuery, EnableScoring, Occur, Query, TermQuery, TermSetQuery},
     schema::{IndexRecordOption, Value},
 };
 use time::{Date, macros::format_description};
@@ -355,6 +355,12 @@ pub async fn run_json(
     let official_index = Arc::ptr_eq(&index, &PRIECO_INDEX);
     let decentralize = decentralize && official_index;
 
+    let search_work = official_index.then(|| SearchWork(Arc::new(WorkMeter::default())));
+    let meter = index
+        .meter
+        .clone()
+        .or_else(|| search_work.as_ref().map(|w| w.0.clone()));
+
     let cache_key = format!("{}_{}_{}_{}", query, lang, loc, safe_search);
     let cached_data = if official_index {
         let cache = QUERY_CACHE.read();
@@ -377,7 +383,7 @@ pub async fn run_json(
         };
 
         let embed: Vec<f32> = embedding_manager
-            .embed_query(&contextual_query, index.meter.clone())
+            .embed_query(&contextual_query, meter.clone())
             .await
             .unwrap_or_default();
 
@@ -392,6 +398,7 @@ pub async fn run_json(
         let g_clone = goggles.clone();
 
         let index_clone = index.clone();
+        let core_meter = meter.clone();
 
         let local_task = tokio::spawn(async move {
             run_core_search(
@@ -403,6 +410,7 @@ pub async fn run_json(
                 official_index,
                 g_clone,
                 index_clone,
+                core_meter,
             )
             .await
         });
@@ -506,7 +514,7 @@ pub async fn run_json(
         });
 
         let (local_res, dec_res) = tokio::join!(local_task, experts_task);
-        let _rrf_work = work::span(index.meter.as_deref());
+        let _rrf_work = work::span(meter.as_deref());
 
         let (dir_results, tantivy_results, vector_results, discovery_results) = local_res.unwrap();
         let decentralized_results = dec_res.unwrap();
@@ -586,7 +594,7 @@ pub async fn run_json(
         rrf_results
     };
 
-    let prep_work = work::span(index.meter.as_deref());
+    let prep_work = work::span(meter.as_deref());
 
     // Goggle Discard filter
     results.retain(|doc| {
@@ -630,8 +638,9 @@ pub async fn run_json(
             })
             .collect();
         drop(prep_work);
+
         let scores = RERANKER
-            .score_batch(query, &passages, index.meter.clone())
+            .score_batch(query, &passages, meter.clone())
             .await
             .unwrap_or_else(|e| {
                 println!("{}Reranker failed: {}{}", colors::RED, e, colors::RESET);
@@ -645,7 +654,7 @@ pub async fn run_json(
 
         record_stage(
             official_index,
-            index.meter.as_deref(),
+            meter.as_deref(),
             Stage::Rerank,
             Work::RerankNs,
             rerank_start.elapsed(),
@@ -659,8 +668,9 @@ pub async fn run_json(
         ));
     }
 
-    let _rank_work = work::span(index.meter.as_deref());
+    let _rank_work = work::span(meter.as_deref());
     let (reranked, rest) = results.split_at_mut(nn_candidates);
+
     ranking::hand::run_logits(reranked, query, lang, loc, &intent, &goggles, mobile);
     ranking::hand::run(rest, query, lang, loc, &intent, &goggles, mobile);
 
@@ -762,6 +772,7 @@ pub async fn run_json(
 /// * `_run_discovery` - Discovery search, currently off.
 /// * `goggles` - Filters.
 /// * `index` - Index to search.
+/// * `meter` - Counts the work, `None` doesn't count.
 ///
 /// # Returns
 ///
@@ -780,6 +791,7 @@ pub async fn run_core_search(
     _run_discovery: bool,
     goggles: Vec<Arc<GoggleRules>>,
     index: Arc<PriecoIndex>,
+    meter: Option<Arc<WorkMeter>>,
 ) -> (
     Vec<WebDocument>,
     Vec<WebDocument>,
@@ -798,7 +810,7 @@ pub async fn run_core_search(
     let lang_clone = lang.to_string();
     let loc_clone = loc.to_string();
 
-    let dir_meter = index.meter.clone();
+    let dir_meter = meter.clone();
     let dir_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
         let trimmed = sanitize_string(q_clone.trim()).to_lowercase();
@@ -857,9 +869,10 @@ pub async fn run_core_search(
     let intent_clone = *intent;
     let goggles_clone = goggles.clone();
     let index_clone = index.clone();
+    let fts_meter = meter.clone();
     let tantivy_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
-        let _work = work::span(index_clone.meter.as_deref());
+        let _work = work::span(fts_meter.as_deref());
         if (matches!(lang_clone.as_str(), "zh" | "ja" | "ko" | "th")
             && fts_original_query.chars().count() >= 15)
         //|| fts_original_query.split_whitespace().count() >= 8
@@ -875,6 +888,7 @@ pub async fn run_core_search(
             &intent_clone,
             MAX_FTS,
             &goggles_clone,
+            fts_meter.as_deref(),
         )
         .unwrap_or_default();
 
@@ -885,7 +899,7 @@ pub async fn run_core_search(
         );
         record_stage(
             record,
-            index_clone.meter.as_deref(),
+            fts_meter.as_deref(),
             Stage::Fts,
             Work::FtsNs,
             start.elapsed(),
@@ -895,6 +909,7 @@ pub async fn run_core_search(
     });
 
     let vector_index = index.clone();
+    let ivf_meter = meter.clone();
     let vector_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
         if q_clone3.contains('"')
@@ -915,7 +930,7 @@ pub async fn run_core_search(
                 0,
                 NPROBS,
                 &vector_index.vector_path,
-                vector_index.meter.as_deref(),
+                ivf_meter.as_deref(),
             )
             .unwrap_or_default();
 
@@ -923,7 +938,7 @@ pub async fn run_core_search(
         println!("Vector search took {:.3}s", start.elapsed().as_secs_f32());
         record_stage(
             record,
-            vector_index.meter.as_deref(),
+            ivf_meter.as_deref(),
             Stage::Vector,
             Work::IvfNs,
             start.elapsed(),
@@ -955,11 +970,11 @@ pub async fn run_core_search(
     engines_map.insert("DIR", dir_ids.unwrap_or_default());
 
     let fetch_start = std::time::Instant::now();
-    let mut fetched_results = fetch_documents(&index, engines_map);
+    let mut fetched_results = fetch_documents(&index, engines_map, meter.as_deref());
     println!("Fetch took {:.3}s", fetch_start.elapsed().as_secs_f32());
     record_stage(
         record,
-        index.meter.as_deref(),
+        meter.as_deref(),
         Stage::Fetch,
         Work::FetchNs,
         fetch_start.elapsed(),
@@ -985,6 +1000,15 @@ pub async fn run_core_search(
     }
 
     (dir_results, tantivy_results, vector_results, dis_results)
+}
+
+/// Work of one search of the official index, sent to [ANALYTICS] when dropped.
+struct SearchWork(Arc<WorkMeter>);
+
+impl Drop for SearchWork {
+    fn drop(&mut self) {
+        ANALYTICS.record_work(&self.0.snapshot());
+    }
 }
 
 /// Stage time to [ANALYTICS] for the official index, to the work meter of the others.
@@ -1037,6 +1061,7 @@ fn search_tantivy(
     intent: &QueryIntent,
     limit: usize,
     goggles: &[Arc<GoggleRules>],
+    meter: Option<&WorkMeter>,
 ) -> Option<Vec<(u64, f32)>> {
     let schema = index.tantivy.schema();
     let doc_id = schema.get_field("doc_id").ok()?;
@@ -1113,9 +1138,22 @@ fn search_tantivy(
     };
 
     let searcher = index.reader.searcher();
-    let top_docs = searcher
-        .search(&final_query, &TopDocs::with_limit(limit).order_by_score())
+    let collector = TopDocs::with_limit(limit).order_by_score();
+    let weight = final_query
+        .weight(EnableScoring::enabled_from_searcher(&searcher))
         .ok()?;
+    let segments = searcher
+        .index()
+        .search_executor()
+        .map(
+            |(ord, segment)| {
+                let _work = work::span(meter);
+                collector.collect_segment(weight.as_ref(), ord as u32, segment)
+            },
+            searcher.segment_readers().iter().enumerate(),
+        )
+        .ok()?;
+    let top_docs = collector.merge_fruits(segments).ok()?;
 
     let mut id_score_vec: Vec<(u64, f32)> = Vec::with_capacity(top_docs.len());
 
@@ -1186,6 +1224,7 @@ fn search_tantivy(
 fn fetch_documents(
     index: &PriecoIndex,
     engines: HashMap<&'static str, Vec<(u64, f32)>>,
+    meter: Option<&WorkMeter>,
 ) -> HashMap<&'static str, Vec<WebDocument>> {
     let mut unique_ids = HashSet::new();
     for id_scores in engines.values() {
@@ -1209,7 +1248,7 @@ fn fetch_documents(
                 None => Decompressor::new().unwrap(),
             },
             |decompressor, chunk| {
-                let _work = work::span(index.meter.as_deref());
+                let _work = work::span(meter);
                 let mut local_docs = Vec::with_capacity(chunk.len());
 
                 for &id in chunk {
@@ -1223,7 +1262,7 @@ fn fetch_documents(
                         }
                     };
                     work::add(
-                        index.meter.as_deref(),
+                        meter,
                         Work::MetaBytes,
                         compressed_data.as_ref().len() as u64,
                     );

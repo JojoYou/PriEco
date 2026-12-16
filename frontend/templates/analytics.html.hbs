@@ -282,6 +282,16 @@
   <p>No data yet.</p>
   {{/if}}
 
+  <h3>Work per search, 7 days</h3>
+  {{#if work_rows}}
+  <table>
+    <tr><th></th><th>avg</th><th>p50</th><th>p95</th><th>p99</th></tr>
+    {{#each work_rows}}<tr><td>{{this.name}}</td><td>{{this.avg}}</td><td>{{this.p50}}</td><td>{{this.p95}}</td><td>{{this.p99}}</td></tr>{{/each}}
+  </table>
+  {{else}}
+  <p>No data yet.</p>
+  {{/if}}
+
   <h3>Federation</h3>
   <dl>
     <dt>Peers online</dt><dd>{{p2p.peers_online}}</dd>

@@ -34,7 +34,10 @@ use twox_hash::XxHash3_64;
 /*
   Import own libraries
 */
-use prieco_core_base::{DAILY_SALT_FILE, read_file};
+use prieco_core_base::{
+    DAILY_SALT_FILE, read_file,
+    work::{WORK_KINDS, Work},
+};
 use prieco_core_meta::PRIECO_META;
 
 /*
@@ -283,6 +286,53 @@ fn hll_tau(x: f64) -> f64 {
     }
 }
 
+/*
+  Work per search: same log histogram as latency, bucket 0 holds zeros.
+*/
+/// [Work] kinds kept for every search of the official index.
+pub const SEARCH_WORK: [Work; 7] = [
+    Work::CpuNs,
+    Work::GpuNs,
+    Work::ReadBytes,
+    Work::AllocBytes,
+    Work::EmbedTokens,
+    Work::RerankTokens,
+    Work::IvfVectors,
+];
+
+/// Histogram bucket of a work amount, 0 only for 0.
+fn work_bucket(amount: u64) -> u16 {
+    if amount == 0 {
+        0
+    } else {
+        lat_bucket(amount) + 1
+    }
+}
+
+/// Geometric middle of a work bucket, in the unit of its [Work].
+fn work_bucket_value(bucket: u16) -> f64 {
+    if bucket == 0 {
+        0.0
+    } else {
+        lat_bucket_ms(bucket - 1) * 1000.0
+    }
+}
+
+/// Work of one kind per search, in the unit of its [Work].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WorkSummary {
+    /// Searches.
+    pub count: u64,
+    /// Average.
+    pub avg: f64,
+    /// Median.
+    pub p50: f64,
+    /// 95th percentile.
+    pub p95: f64,
+    /// 99th percentile.
+    pub p99: f64,
+}
+
 /// Daily counters in the analytics keyspace.
 ///
 /// No IPs or user agents are stored. Unique visitors, searchers and workers are a salted
@@ -381,6 +431,32 @@ impl AnalyticsDb {
             lat_bucket(elapsed.as_micros() as u64)
         );
         *self.pending.lock().entry(key).or_insert(0) += 1;
+        self.maybe_flush();
+    }
+
+    /// Records the work of one search, `work` in [Work::ALL] order. Buffered.
+    pub fn record_work(&self, work: &[u64; WORK_KINDS]) {
+        let date = self.today();
+        {
+            let mut pending = self.pending.lock();
+            for kind in SEARCH_WORK {
+                let amount = work[kind as usize];
+                *pending
+                    .entry(format!(
+                        "work:{}:{}:{:03}",
+                        date,
+                        kind.key(),
+                        work_bucket(amount)
+                    ))
+                    .or_insert(0) += 1;
+                *pending
+                    .entry(format!("ctr:{}:work_sum_{}", date, kind.key()))
+                    .or_insert(0) += amount;
+            }
+            *pending
+                .entry(format!("ctr:{}:work_searches", date))
+                .or_insert(0) += 1;
+        }
         self.maybe_flush();
     }
 
@@ -530,6 +606,64 @@ impl AnalyticsDb {
             .collect()
     }
 
+    /// [WorkSummary] of `kind` over the last `days` days (1 = today only).
+    pub fn work_summary(&self, kind: Work, days: u32) -> WorkSummary {
+        self.flush();
+        let today = self.today();
+        let mut hist: BTreeMap<u16, u64> = BTreeMap::new();
+        let (mut sum, mut searches) = (0u64, 0u64);
+
+        for i in 0..days {
+            let date = today - Duration::days(i as i64);
+            sum += self.get_u64(&format!("ctr:{}:work_sum_{}", date, kind.key()));
+            searches += self.get_u64(&format!("ctr:{}:work_searches", date));
+
+            let prefix = format!("work:{}:{}:", date, kind.key());
+            for item in self.ks.prefix(prefix.as_bytes()) {
+                let Ok((k, v)) = item.into_inner() else {
+                    continue;
+                };
+                let Some(bucket) = std::str::from_utf8(&k)
+                    .ok()
+                    .and_then(|s| s.rsplit(':').next())
+                    .and_then(|s| s.parse::<u16>().ok())
+                else {
+                    continue;
+                };
+                *hist.entry(bucket).or_insert(0) +=
+                    u64::from_le_bytes((&v[..]).try_into().unwrap_or([0; 8]));
+            }
+        }
+
+        let count: u64 = hist.values().sum();
+        let pick = |q: f64| -> f64 {
+            if count == 0 {
+                return 0.0;
+            }
+            let rank = ((q * count as f64).ceil() as u64).clamp(1, count);
+            let mut cumulative = 0u64;
+            for (bucket, n) in &hist {
+                cumulative += n;
+                if cumulative >= rank {
+                    return work_bucket_value(*bucket);
+                }
+            }
+            0.0
+        };
+
+        WorkSummary {
+            count,
+            avg: if searches == 0 {
+                0.0
+            } else {
+                sum as f64 / searches as f64
+            },
+            p50: pick(0.50),
+            p95: pick(0.95),
+            p99: pick(0.99),
+        }
+    }
+
     /// Merged histogram of the last `days` days (1 = today only)
     pub fn latency_hist(&self, stage: Stage, days: u32) -> BTreeMap<u16, u64> {
         self.flush();
@@ -585,6 +719,7 @@ impl AnalyticsDb {
             "wseen:",
             "qseen:",
             "hll:",
+            "work:",
         ] {
             let legacy = matches!(prefix, "seen:" | "wseen:" | "qseen:");
             for item in self.ks.prefix(prefix.as_bytes()) {

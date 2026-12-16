@@ -9,6 +9,7 @@
 //!     * CPU time, storage reads and major page faults from Linux per thread counters.
 //!     * Allocations from [CountingAlloc].
 //!     * Never held across an `.await` or around rayon calls, the thread may run other work there.
+//!     * Nested spans on one thread count once, only the outer one measures.
 //! 3. [**add()**:][add] Counted amounts: GPU time, tokens, vectors and bytes.
 //!
 //! ## Metadata
@@ -16,7 +17,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-01
-//! * Last Modified: 2026-12-01
+//! * Last Modified: 2026-12-16
 //!
 //! ## Planned Improvements
 //!
@@ -145,11 +146,14 @@ impl WorkMeter {
         std::array::from_fn(|i| self.counters[i].load(Ordering::Relaxed))
     }
 
-    /// Starts measuring the current thread.
+    /// Starts measuring the current thread, does nothing inside another span of this thread.
     pub fn span(&self) -> WorkSpan<'_> {
+        let outer = !SPAN_ACTIVE
+            .try_with(|active| active.replace(true))
+            .unwrap_or(true);
         WorkSpan {
             meter: self,
-            start: ThreadSample::start(),
+            start: outer.then(ThreadSample::start),
         }
     }
 }
@@ -170,23 +174,27 @@ pub fn span(meter: Option<&WorkMeter>) -> Option<WorkSpan<'_>> {
 pub struct WorkSpan<'a> {
     /// Where the work is added.
     meter: &'a WorkMeter,
-    /// Thread counters at start.
-    start: ThreadSample,
+    /// Thread counters at start, `None` for a nested span.
+    start: Option<ThreadSample>,
 }
 
 impl Drop for WorkSpan<'_> {
     fn drop(&mut self) {
+        let Some(start) = &self.start else {
+            return;
+        };
         let end = ThreadSample::finish();
         let pairs = [
-            (Work::CpuNs, end.cpu_ns, self.start.cpu_ns),
-            (Work::ReadBytes, end.read_bytes, self.start.read_bytes),
-            (Work::MajorFaults, end.major_faults, self.start.major_faults),
-            (Work::AllocBytes, end.alloc_bytes, self.start.alloc_bytes),
-            (Work::Allocs, end.allocs, self.start.allocs),
+            (Work::CpuNs, end.cpu_ns, start.cpu_ns),
+            (Work::ReadBytes, end.read_bytes, start.read_bytes),
+            (Work::MajorFaults, end.major_faults, start.major_faults),
+            (Work::AllocBytes, end.alloc_bytes, start.alloc_bytes),
+            (Work::Allocs, end.allocs, start.allocs),
         ];
         for (work, end, start) in pairs {
             self.meter.add(work, end.saturating_sub(start));
         }
+        let _ = SPAN_ACTIVE.try_with(|active| active.set(false));
     }
 }
 
@@ -278,6 +286,8 @@ fn thread_read_bytes() -> u64 {
   Allocation counting
 */
 thread_local! {
+    /// A [WorkSpan] is measuring this thread.
+    static SPAN_ACTIVE: Cell<bool> = const { Cell::new(false) };
     /// Bytes allocated by this thread.
     static ALLOC_BYTES: Cell<u64> = const { Cell::new(0) };
     /// Allocations of this thread.

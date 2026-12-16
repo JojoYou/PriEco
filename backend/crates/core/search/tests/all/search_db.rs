@@ -14,6 +14,7 @@ use prieco_core_search::{
 };
 use tantivy::{
     Executor, Index, ReloadPolicy,
+    indexer::NoMergePolicy,
     query::QueryParser,
     schema::{
         FAST, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions,
@@ -227,6 +228,7 @@ async fn run_core_search_dir_fts_and_work_meter_accounting() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
 
@@ -262,6 +264,7 @@ async fn run_core_search_dir_fts_and_work_meter_accounting() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(dir_site.len(), 1);
@@ -320,6 +323,7 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     let urls: Vec<&str> = fts.iter().map(|d| d.url.as_str()).collect();
@@ -337,6 +341,7 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(before_res.len(), 1);
@@ -351,6 +356,7 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(after_res.len(), 2);
@@ -366,6 +372,7 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
 
@@ -379,6 +386,7 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(or_res.len(), 3);
@@ -397,6 +405,7 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
             false,
             vec![],
             index.clone(),
+            index.meter.clone(),
         )
         .await;
         assert_eq!(site_res.len(), 2, "failed for {op}");
@@ -442,6 +451,7 @@ async fn run_core_search_local_intent_filters_loc_and_discard_goggle_restricts_d
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(local_sk.len(), 1);
@@ -457,6 +467,7 @@ async fn run_core_search_local_intent_filters_loc_and_discard_goggle_restricts_d
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(local_all.len(), 2);
@@ -478,6 +489,7 @@ async fn run_core_search_local_intent_filters_loc_and_discard_goggle_restricts_d
         false,
         vec![Arc::new(rules)],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(goggle_res.len(), 1);
@@ -512,6 +524,7 @@ async fn run_core_search_cjk_cutoff_skips_fts_at_15_chars() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert_eq!(short_res.len(), 1);
@@ -528,6 +541,7 @@ async fn run_core_search_cjk_cutoff_skips_fts_at_15_chars() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
     assert!(long_res.is_empty());
@@ -585,6 +599,7 @@ async fn run_core_search_skips_corrupt_zstd_and_invalid_json_meta() {
         false,
         vec![],
         index.clone(),
+        index.meter.clone(),
     )
     .await;
 
@@ -670,10 +685,103 @@ async fn run_core_search_supports_non_fast_doc_id_fallback_schema() {
         vec![],
         false,
         vec![],
-        index,
+        index.clone(),
+        index.meter.clone(),
     )
     .await;
 
     assert_eq!(fts.len(), 1);
     assert_eq!(fts[0].url, "https://fallback.example/");
+}
+
+/* ───────────────────────────── work on tantivy executor threads ───────────────────────────── */
+
+async fn search_cpu_ns(index: &Arc<PriecoIndex>) -> u64 {
+    let run = || {
+        run_core_search(
+            "\"alpha beta\" gamma",
+            "en",
+            "us",
+            &QueryIntent::Unknown,
+            vec![],
+            false,
+            vec![],
+            index.clone(),
+            index.meter.clone(),
+        )
+    };
+    run().await;
+    let cpu = || index.meter.as_ref().unwrap().snapshot()[Work::CpuNs as usize];
+    let before = cpu();
+    run().await;
+    cpu() - before
+}
+
+#[tokio::test]
+async fn tantivy_work_on_executor_threads_is_counted() {
+    init();
+    let dir = TmpIndexDir::new("executor_work");
+    let single = Arc::new(PriecoIndex::open(&dir.path_str()));
+
+    let schema = single.tantivy.schema();
+    let doc_id = schema.get_field("doc_id").unwrap();
+    let content = schema.get_field("content").unwrap();
+    let mut writer = single
+        .tantivy
+        .writer_with_num_threads(1, 50_000_000)
+        .unwrap();
+    writer.set_merge_policy(Box::new(NoMergePolicy));
+    for segment in 0..4u64 {
+        for i in 0..10_000u64 {
+            writer
+                .add_document(tantivy::doc!(
+                    doc_id => segment * 10_000 + i,
+                    content => format!("alpha beta gamma {} alpha delta alpha beta", i % 97)
+                ))
+                .unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    drop(writer);
+    single.reader.reload().unwrap();
+
+    let mut tantivy = Index::open_in_dir(dir.0.join("tantivy")).unwrap();
+    tantivy.set_multithread_executor(4).unwrap();
+    tantivy.tokenizers().register(
+        "multilingual",
+        TextAnalyzer::from(prieco_core_index::Multilingual::new()),
+    );
+    let tantivy = Arc::new(tantivy);
+    let reader = Arc::new(
+        tantivy
+            .reader_builder()
+            .reload_policy(ReloadPolicy::Manual)
+            .try_into()
+            .unwrap(),
+    );
+    let multi = Arc::new(PriecoIndex {
+        tantivy,
+        reader,
+        query_parser: single.query_parser.clone(),
+        meta_db: single.meta_db.clone(),
+        meta_ks: single.meta_ks.clone(),
+        vector_path: single.vector_path.clone(),
+        meter: Some(Arc::new(WorkMeter::default())),
+    });
+    assert_eq!(multi.reader.searcher().segment_readers().len(), 4);
+
+    let single_cpu = search_cpu_ns(&single).await;
+    let multi_cpu = search_cpu_ns(&multi).await;
+
+    assert!(
+        single_cpu > 1_000_000,
+        "search too cheap to compare: {} ns",
+        single_cpu
+    );
+    assert!(
+        multi_cpu * 2 > single_cpu,
+        "executor threads not counted: {} ns with 4 threads, {} ns with 1",
+        multi_cpu,
+        single_cpu
+    );
 }

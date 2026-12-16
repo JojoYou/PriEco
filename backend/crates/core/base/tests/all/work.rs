@@ -203,3 +203,38 @@ fn span_on_other_thread_does_not_see_this_threads_work() {
     });
     assert!(meter.snapshot()[Work::CpuNs as usize] < 20_000_000);
 }
+
+fn burn_cpu() {
+    let mut x: u64 = 1;
+    for i in 0..20_000_000u64 {
+        x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(i));
+    }
+    std::hint::black_box(x);
+}
+
+#[test]
+fn nested_span_on_same_thread_counts_once() {
+    let outer = WorkMeter::default();
+    let inner = WorkMeter::default();
+    {
+        let _outer = outer.span();
+        let _inner = inner.span();
+        burn_cpu();
+    }
+    assert!(outer.snapshot()[Work::CpuNs as usize] > 0);
+    assert_eq!(inner.snapshot(), [0; WORK_KINDS]);
+}
+
+#[test]
+fn span_after_finished_span_measures_again() {
+    let meter = WorkMeter::default();
+    {
+        let _first = meter.span();
+    }
+    let before = meter.snapshot()[Work::CpuNs as usize];
+    {
+        let _second = meter.span();
+        burn_cpu();
+    }
+    assert!(meter.snapshot()[Work::CpuNs as usize] > before);
+}

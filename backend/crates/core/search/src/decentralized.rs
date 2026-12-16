@@ -481,6 +481,7 @@ impl ProtocolHandler for SearchProtocol {
                     false,
                     Vec::new(),
                     PRIECO_INDEX.clone(),
+                    None,
                 )
                 .await;
 
