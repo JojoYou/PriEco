@@ -6,6 +6,7 @@
 //!
 //! 1. [**Free**:][free] [MAX_IP_CALLS] requests a day per IP, counted in api keyspace.
 //!     * IPv6 is counted per /64.
+//!     * [Deleted][purge_free_loop] every midnight UTC.
 //! 2. [**Paid**:][paid] License key validated on Polar.sh, then customer state.
 //!     * Access with subscription or credits left.
 //!     * Results cached for [CACHE_EXPIRE] seconds, invalid keys too.
@@ -22,7 +23,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-16
 //!
 //! ## Planned Improvements
 //!
@@ -70,8 +71,7 @@ pub fn free(ip: IpAddr) -> bool {
         IpAddr::V6(v6) => key.extend_from_slice(&v6.octets()[..8]),
     }
 
-    let today =
-        ((OffsetDateTime::now_utc().date().to_julian_day() - 1_721_425) as u32).to_le_bytes();
+    let today = today_stamp();
 
     // Get value
     let value = PRIECO_META.api_ks.get(&key).unwrap_or(None);
@@ -98,6 +98,50 @@ pub fn free(ip: IpAddr) -> bool {
 
     // Allow free call
     true
+}
+
+/// Today as stored with free request counts.
+fn today_stamp() -> [u8; 4] {
+    ((OffsetDateTime::now_utc().date().to_julian_day() - 1_721_425) as u32).to_le_bytes()
+}
+
+/// Removes free request counts of IPs from previous days.
+pub fn purge_free() {
+    let today = today_stamp();
+    let mut batch = PRIECO_META.meta_db.batch();
+
+    for item in PRIECO_META.api_ks.prefix(b"f:") {
+        let Ok((k, v)) = item.into_inner() else {
+            continue;
+        };
+        if v.len() != 5 || v[0..4] != today {
+            batch.remove(&PRIECO_META.api_ks, k);
+        }
+    }
+
+    if let Err(e) = batch.commit() {
+        eprintln!(
+            "{}Free API purge failed:{} {}",
+            colors::RED,
+            colors::RESET,
+            e
+        );
+    }
+}
+
+/// Calls [purge_free] now and every midnight UTC. Never returns.
+pub async fn purge_free_loop() {
+    loop {
+        purge_free();
+        let now = OffsetDateTime::now_utc();
+        let midnight = (now.date() + time::Duration::days(1))
+            .midnight()
+            .assume_utc();
+        sleep(Duration::from_secs(
+            (midnight - now).whole_seconds().max(1) as u64
+        ))
+        .await;
+    }
 }
 
 /// Cached API key.

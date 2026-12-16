@@ -187,7 +187,6 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 api,
                 stats,
                 cache_ver,
-                pageview,
                 om_sug, // Omnibox suggestions
                 // MCP
                 mcp,

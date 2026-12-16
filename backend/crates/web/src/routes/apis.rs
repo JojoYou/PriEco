@@ -7,7 +7,6 @@
 //!     * Paid: API key with credits, bought on Polar, see [manage][crate::functions::api::manage].
 //! * [**Proxy**:][proxy_get] `GET`/`POST /proxy`, images and Search Expander files without leaking user IP.
 //! * [**Suggestions**:][om_sug] `GET /api/om_sug`, browser omnibox suggestions.
-//! * [**Analytics**:][pageview] `GET /pv`, anonymous page view.
 //! * [**Feedback**:][send_signal] `POST /submit_msg`, roadmap message to Signal.
 //! * [**Cache version**:][cache_ver] `GET /cache-ver`.
 //!
@@ -16,7 +15,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-16
 //!
 //! ## Planned Improvements
 //!
@@ -38,7 +37,7 @@ use rocket::{
     FromForm, State,
     form::Form,
     get,
-    http::{ContentType, CookieJar, Status, uri::Host},
+    http::{ContentType, Status},
     post,
     response::Redirect,
     serde::json::{Json, Value as RocketValue},
@@ -56,7 +55,6 @@ use crate::{
         general::{get_goggle_ids, is_valid_url},
     },
     routes::pages::ClientIp,
-    server::UserAgent,
 };
 use prieco_core::{
     ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
@@ -586,29 +584,6 @@ pub fn cache_ver() -> String {
     read_to_string(CACHE_VERSION_FILE)
         .map(|v| v.trim().to_string())
         .unwrap_or_else(|_| String::from("unknown"))
-}
-
-/// Counts anonymous page view, `GET /pv`.
-///
-/// See [prieco_core::AnalyticsDb::record_visitor], host is the counted entity.
-///
-/// # Returns
-///
-/// 'ok'
-#[get("/pv")]
-pub fn pageview(
-    client_ip: ClientIp,
-    user_agent: UserAgent<'_>,
-    cookie_jar: &CookieJar<'_>,
-    host: &Host<'_>,
-) -> &'static str {
-    ANALYTICS.record_visitor(
-        &client_ip.0.to_string(),
-        user_agent.0,
-        &host.to_string(),
-        cookie_jar.get("loc").map(|c| c.value()),
-    );
-    "ok"
 }
 
 /// Roadmap feedback form.

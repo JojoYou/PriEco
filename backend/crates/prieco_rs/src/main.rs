@@ -95,7 +95,7 @@ use prieco_insert::{
 use prieco_mini_crawler::mini_crawler;
 use prieco_pagerank as pagerank;
 use prieco_web::{
-    functions::api::manage::{flush, flush_loop},
+    functions::api::manage::{flush, flush_loop, purge_free_loop},
     server,
 };
 
@@ -275,6 +275,7 @@ async fn main() -> Result<(), rocket::Error> {
         }
     });
     tokio::spawn(flush_loop());
+    tokio::spawn(purge_free_loop());
 
     // Spawn Thread Manager
     let _thread_handle = std::thread::spawn(move || {

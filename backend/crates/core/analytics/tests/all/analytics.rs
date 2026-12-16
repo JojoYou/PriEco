@@ -152,8 +152,17 @@ fn visitors_pageviews_countries_and_dedup() {
     put_u64(&format!("visitors:{}", day(1)), 7);
     put_u64(&format!("pageviews:{}", day(1)), 9);
 
+    // Days before sketches fall back to the old counter
     let (v0, vy, p0, py) = ANALYTICS.visitor_stats();
     assert_eq!((vy, py), (7, 9));
+    let country = |code: &str| {
+        ANALYTICS
+            .top_countries()
+            .into_iter()
+            .find(|(c, _)| c == code)
+            .map_or(0, |(_, n)| n)
+    };
+    let (us0, sk0) = (country("us"), country("sk"));
 
     // first visit
     ANALYTICS.record_visitor("203.0.113.1", "UA-1", "prieco.net", Some("SK"));
@@ -179,11 +188,9 @@ fn visitors_pageviews_countries_and_dedup() {
     assert_eq!(p, p0 + 6);
     assert_eq!(ANALYTICS.daily_visitors(1)[0].1, v);
 
-    let countries = ANALYTICS.top_countries();
-    assert_eq!(countries[0], ("us".to_string(), 2));
-    assert_eq!(countries[1], ("sk".to_string(), 1), "codes are lowercased");
-    assert!(!countries.iter().any(|(c, _)| c == "all"));
-    assert_eq!(countries.len(), 2);
+    assert_eq!(country("us"), us0 + 2);
+    assert_eq!(country("sk"), sk0 + 1, "codes are lowercased");
+    assert_eq!(country("all"), 0);
 
     // The daily salt was persisted in the sandbox
     let salt = fs::read_to_string(prieco_core_base::DAILY_SALT_FILE).unwrap();
@@ -192,21 +199,22 @@ fn visitors_pageviews_countries_and_dedup() {
     assert_eq!(hex.len(), 64);
     assert!(hex.chars().all(|c| c.is_ascii_hexdigit()));
 
-    // and fingerprints are stored hashed, never as raw ips
-    let seen: Vec<String> = PRIECO_META
-        .analytics_ks
-        .prefix(format!("seen:{}:", day(0)).as_bytes())
-        .filter_map(|g| g.key().ok())
-        .map(|k| String::from_utf8_lossy(&k).into_owned())
-        .collect();
-    assert!(seen.len() >= 5);
-    for k in seen {
-        assert!(
-            !k.contains("203.0.113"),
-            "raw ip leaked into analytics key {}",
-            k
-        );
-    }
+    // Only fixed size sketches are stored, no per visitor keys
+    assert_eq!(
+        raw(&format!("hll:{}:visitors", day(0))).map(|v| v.len()),
+        Some(1 << 14)
+    );
+    assert_eq!(
+        raw(&format!("hll:{}:country:us", day(0))).map(|v| v.len()),
+        Some(1 << 10)
+    );
+    assert_eq!(
+        PRIECO_META
+            .analytics_ks
+            .prefix(format!("seen:{}:", day(0)).as_bytes())
+            .count(),
+        0
+    );
 }
 
 #[test]
@@ -216,15 +224,12 @@ fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys(
 
     let t = day(0);
     let y = day(1);
-    let k_high = format!("country:{t}:zz_high");
-    let k_mid = format!("country:{t}:zz_mid");
-    let k_corrupt = format!("country:{t}:zz_corrupt");
-    let k_yest = format!("country:{y}:zz_yest");
-    let k_case = format!("country:{t}:zz_case");
-    let mut k_non_utf8 = format!("country:{t}:").into_bytes();
+    let k_corrupt = format!("hll:{t}:country:zz_corrupt");
+    let k_yest = format!("hll:{y}:country:zz_yest");
+    let mut k_non_utf8 = format!("hll:{t}:country:").into_bytes();
     k_non_utf8.extend_from_slice(&[0xff, 0xfe]);
 
-    // Guard ensures injected test keys are always removed even if an assertion fails.
+    // Guard ensures test keys are always removed even if an assertion fails.
     struct RemoveOnDrop(Vec<Vec<u8>>);
     impl Drop for RemoveOnDrop {
         fn drop(&mut self) {
@@ -233,42 +238,55 @@ fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys(
             }
         }
     }
-    let _cleanup = RemoveOnDrop(vec![
-        k_high.as_bytes().to_vec(),
-        k_mid.as_bytes().to_vec(),
-        k_corrupt.as_bytes().to_vec(),
-        k_yest.as_bytes().to_vec(),
-        k_case.as_bytes().to_vec(),
-        k_non_utf8.clone(),
-    ]);
+    let _cleanup = RemoveOnDrop(
+        ["zz_high", "zz_mid", "zz_case"]
+            .iter()
+            .map(|c| format!("hll:{t}:country:{c}").into_bytes())
+            .chain([
+                k_corrupt.as_bytes().to_vec(),
+                k_yest.as_bytes().to_vec(),
+                k_non_utf8.clone(),
+            ])
+            .collect(),
+    );
 
-    put_u64(&k_high, 50);
-    put_u64(&k_mid, 20);
-    put_raw(&k_corrupt, &[1, 2, 3]);
-    put_u64(&k_yest, 999);
-    PRIECO_META
-        .analytics_ks
-        .insert(&k_non_utf8, 77u64.to_le_bytes())
-        .unwrap();
-
-    // Case merging: "ZZ_CASE" and "zz_case" merge into "zz_case" with count 2.
+    for i in 0..5 {
+        ANALYTICS.record_visitor(
+            &format!("198.18.1.{i}"),
+            "UA-C",
+            "case-test",
+            Some("zz_high"),
+        );
+    }
+    for i in 0..3 {
+        ANALYTICS.record_visitor(
+            &format!("198.18.2.{i}"),
+            "UA-C",
+            "case-test",
+            Some("zz_mid"),
+        );
+    }
+    // Case merging: "ZZ_CASE" and "zz_case" go to one sketch
     ANALYTICS.record_visitor("198.18.0.1", "UA-C", "case-test", Some("ZZ_CASE"));
     ANALYTICS.record_visitor("198.18.0.2", "UA-C", "case-test", Some("zz_case"));
 
+    put_raw(&k_corrupt, &[1, 2, 3]);
+    put_raw(&k_yest, &[1u8; 1 << 10]);
+    PRIECO_META
+        .analytics_ks
+        .insert(&k_non_utf8, [1u8; 1 << 10])
+        .unwrap();
+
     let top = ANALYTICS.top_countries();
+    let count = |code: &str| top.iter().find(|(c, _)| c == code).map(|(_, n)| *n);
 
-    // Non-UTF8 key skipped, yesterday excluded.
-    assert!(!top.iter().any(|(c, _)| c == "zz_yest"));
-    assert_eq!(
-        top.iter().find(|(c, _)| c == "zz_case").map(|(_, n)| *n),
-        Some(2)
-    );
-    assert_eq!(
-        top.iter().find(|(c, _)| c == "zz_corrupt").map(|(_, n)| *n),
-        Some(0)
-    );
+    // Non-UTF8 key skipped, yesterday excluded, corrupt sketch reads as 0.
+    assert_eq!(count("zz_yest"), None);
+    assert_eq!(count("zz_high"), Some(5));
+    assert_eq!(count("zz_mid"), Some(3));
+    assert_eq!(count("zz_case"), Some(2));
+    assert_eq!(count("zz_corrupt"), Some(0));
 
-    // Strictly non-increasing counts; zz_high (50) before zz_mid (20) before zz_case (2) before zz_corrupt (0).
     for pair in top.windows(2) {
         assert!(pair[0].1 >= pair[1].1, "not sorted descending: {:?}", top);
     }
@@ -276,6 +294,24 @@ fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys(
     assert!(pos("zz_high") < pos("zz_mid"));
     assert!(pos("zz_mid") < pos("zz_case"));
     assert!(pos("zz_case") < pos("zz_corrupt"));
+}
+
+#[test]
+fn searchers_are_unique_per_day() {
+    sandbox();
+    let get = || ANALYTICS.unique_series("searchers", 1)[0].1;
+    let s0 = get();
+
+    ANALYTICS.record_searcher("192.0.2.10", "UA-S");
+    ANALYTICS.record_searcher("192.0.2.10", "UA-S");
+    assert_eq!(get(), s0 + 1);
+
+    ANALYTICS.record_searcher("192.0.2.11", "UA-S");
+    assert_eq!(get(), s0 + 2);
+    assert_eq!(
+        ANALYTICS.unique_series("no_such_sketch", 2),
+        vec![(day(1), 0), (day(0), 0)]
+    );
 }
 
 /* ───────────────────────────── api requests ───────────────────────────── */
@@ -409,48 +445,42 @@ fn worker_batches_count_pages_bytes_and_unique_workers() {
     sandbox();
     let _guard = WORKER_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let get = |n: &str| ANALYTICS.counter_series(n, 1)[0].1;
+    let workers = || ANALYTICS.unique_series("workers", 1)[0].1;
     let (b0, p0, by0, w0) = (
         get("worker_batches"),
         get("worker_pages"),
         get("worker_bytes"),
-        get("workers"),
+        workers(),
     );
 
     ANALYTICS.record_worker_batch("198.51.100.1", 10, 1000);
     assert_eq!(get("worker_batches"), b0 + 1);
     assert_eq!(get("worker_pages"), p0 + 10);
     assert_eq!(get("worker_bytes"), by0 + 1000);
-    assert_eq!(get("workers"), w0 + 1);
+    assert_eq!(workers(), w0 + 1);
 
     // same worker again: not a new contributor
     ANALYTICS.record_worker_batch("198.51.100.1", 5, 0);
     assert_eq!(get("worker_batches"), b0 + 2);
     assert_eq!(get("worker_pages"), p0 + 15);
     assert_eq!(get("worker_bytes"), by0 + 1000);
-    assert_eq!(get("workers"), w0 + 1);
+    assert_eq!(workers(), w0 + 1);
 
     // a new worker with zero pages and zero bytes still increments batches and workers
     ANALYTICS.record_worker_batch("198.51.100.2", 0, 0);
     assert_eq!(get("worker_batches"), b0 + 3);
     assert_eq!(get("worker_pages"), p0 + 15);
     assert_eq!(get("worker_bytes"), by0 + 1000);
-    assert_eq!(get("workers"), w0 + 2);
+    assert_eq!(workers(), w0 + 2);
 
-    // Worker fingerprints are hashed, never storing raw IPs in keys
-    let wseen: Vec<String> = PRIECO_META
-        .analytics_ks
-        .prefix(format!("wseen:{}:", day(0)).as_bytes())
-        .filter_map(|g| g.key().ok())
-        .map(|k| String::from_utf8_lossy(&k).into_owned())
-        .collect();
-    assert!(wseen.len() >= 2);
-    for k in wseen {
-        assert!(
-            !k.contains("198.51.100"),
-            "raw worker IP leaked into analytics key {}",
-            k
-        );
-    }
+    // Workers are a sketch, no per worker keys
+    assert_eq!(
+        PRIECO_META
+            .analytics_ks
+            .prefix(format!("wseen:{}:", day(0)).as_bytes())
+            .count(),
+        0
+    );
 }
 
 /* ───────────────────────────── latency ───────────────────────────── */
@@ -568,29 +598,34 @@ fn purge_removes_only_entries_older_than_30_days() {
     let d31 = day(31);
     let d30 = day(30);
 
-    // Exact 31-day purge boundary across all 9 analytics prefixes
+    // Exact 31-day purge boundary across the dated analytics prefixes,
+    // old per visitor keys are removed whatever their date
     let old = [
         format!("queries:{d31}"),
         format!("visitors:{d31}"),
         format!("pageviews:{d31}"),
         format!("country:{d31}:sk"),
-        format!("seen:{d31}:{tag}"),
         format!("api:total:{d31}"),
         format!("lat:{d31}:core:010"),
         format!("ctr:{d31}:{tag}"),
-        format!("wseen:{d31}:{tag}"),
+        format!("hll:{d31}:visitors"),
+        format!("hll:{d31}:country:sk"),
+        format!("seen:{d31}:{tag}"),
+        format!("seen:{}:{tag}", day(0)),
+        format!("qseen:{}:{tag}", day(0)),
+        format!("wseen:{}:{tag}", day(0)),
     ];
-    // Exact 30-day keep boundary across all 9 analytics prefixes + non-date/future/unrelated keys
+    // Exact 30-day keep boundary + non-date/future/unrelated keys
     let keep = [
         format!("queries:{d30}"),
         format!("visitors:{d30}"),
         format!("pageviews:{d30}"),
         format!("country:{d30}:sk"),
-        format!("seen:{d30}:{tag}"),
         format!("api:total:{d30}"),
         format!("lat:{d30}:core:010"),
         format!("ctr:{d30}:{tag}"),
-        format!("wseen:{d30}:{tag}"),
+        format!("hll:{d30}:{tag}"),
+        format!("hll:{d30}:country:{tag}"),
         format!("ctr:{}:{}", day(29), tag),
         format!("ctr:{}:{}", day(0), tag),
         format!("ctr:notadate:{}", tag),

@@ -4,4 +4,5 @@
 mod common;
 
 mod analytics;
+mod hll;
 mod latency;

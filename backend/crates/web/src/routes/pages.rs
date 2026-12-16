@@ -19,7 +19,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-16
 //!
 //! ## Planned Improvements
 //!
@@ -29,7 +29,7 @@
   Import system libraries
 */
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fs::{read_dir, read_to_string},
     io::Cursor,
     net::IpAddr,
@@ -76,7 +76,7 @@ use crate::{
 };
 use prieco_core::{
     ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, CSS_VERSION, EmbeddingService, JS_VERSION,
-    LatencySummary, PRIECO_BLOBS, Stage, TANTIVY_INDEX, get_domain, lat_bucket_ms, local_redirect,
+    LatencySummary, PRIECO_BLOBS, Stage, TANTIVY_INDEX, get_domain, local_redirect,
     search::{
         decentralized::PROFILE_CACHE,
         ranking::goggles::{fetch_and_store, load_goggles, refresh_stale_goggles},
@@ -124,8 +124,20 @@ pub fn index_head() -> &'static str {
 ///
 /// Shortcuts come from 'shortcuts' cookie, icons go through the proxy.
 #[get("/")]
-pub fn index(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
+pub fn index(
+    client_ip: ClientIp,
+    user_agent: UserAgent<'_>,
+    cookie_jar: &CookieJar<'_>,
+    host: &Host,
+) -> Template {
     let ip_addr = client_ip.0;
+
+    ANALYTICS.record_visitor(
+        &ip_addr.to_string(),
+        user_agent.0,
+        &host.to_string(),
+        cookie_jar.get("loc").map(|c| c.value()),
+    );
 
     let mut context: HashMap<String, RocketValue> = HashMap::new();
 
@@ -491,6 +503,7 @@ pub async fn search(
 
         context.insert(String::from("search_results"), json!(results_ctx));
         ANALYTICS.record_query();
+        ANALYTICS.record_searcher(&client_ip.0.to_string(), user_agent.0);
 
         // Settings
         context.insert(String::from("settings"), json!(settings_ctx));
@@ -602,6 +615,7 @@ pub async fn results_htmls(
     client_ip: ClientIp,
 ) -> Template {
     ANALYTICS.record_query();
+    ANALYTICS.record_searcher(&client_ip.0.to_string(), user_agent.0);
 
     let active_goggles = load_goggles(&get_goggle_ids(None, Some(cookie_jar)));
     let user_qt_prefs = get_user_qt_prefs(cookie_jar);
@@ -725,16 +739,6 @@ fn fmt_bytes(b: u64) -> String {
     }
 }
 
-/// (abs percent change as string, is_up)
-fn delta(today: u64, yesterday: u64) -> (String, bool) {
-    let d = if yesterday == 0 {
-        0.0
-    } else {
-        (today as f64 - yesterday as f64) / yesterday as f64 * 100.0
-    };
-    (format!("{:.1}", d.abs()), d >= 0.0)
-}
-
 /// (today, yesterday) from a series that ends with today
 fn today_yesterday(series: &[(String, u64)]) -> (u64, u64) {
     let n = series.len();
@@ -809,122 +813,101 @@ fn line_points(
         .join(" ")
 }
 
-/// Upper bounds of latency distribution bins, ms.
-const DIST_EDGES: [f64; 9] = [5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2500.0];
-/// Labels of latency distribution bins.
-const DIST_LABELS: [&str; 10] = [
-    "5", "10", "25", "50", "100", "250", "500", "1k", "2.5k", ">2.5k",
-];
+/// `part` of `whole` in percent, '–' when `whole` is 0.
+fn pct(part: u64, whole: u64) -> String {
+    if whole == 0 {
+        "–".to_string()
+    } else {
+        format!("{:.1}%", (part as f64 / whole as f64 * 100.0).min(100.0))
+    }
+}
+
+/// `a` divided by `b` with one decimal, '–' when `b` is 0.
+fn ratio(a: u64, b: u64) -> String {
+    if b == 0 {
+        "–".to_string()
+    } else {
+        format!("{:.1}", a as f64 / b as f64)
+    }
+}
+
+/// Today's value of a counter.
+fn today_count(name: &str) -> u64 {
+    today_yesterday(&ANALYTICS.counter_series(name, 1)).0
+}
 
 /// Analytics page, `GET /stats`.
 ///
-/// Index size, visitors, searches, API requests, mini crawler contributions and latency of every [Stage].
+/// Index size, then analytics (reach, impressions, engagement, API) and telemetry (latency, federation, mini crawler).
 #[get("/stats")]
 pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<'_>) -> Template {
-    // Make sure buffered counters / latency samples are visible
     ANALYTICS.flush();
 
-    // ---------------- Index ----------------
+    // Index
     let index_size_raw: u64 = match TANTIVY_INDEX.reader() {
-        Ok(reader) => {
-            let searcher = reader.searcher();
-            searcher
-                .segment_readers()
-                .iter()
-                .map(|s| s.num_docs() as u64)
-                .sum()
-        }
+        Ok(reader) => reader
+            .searcher()
+            .segment_readers()
+            .iter()
+            .map(|s| s.num_docs() as u64)
+            .sum(),
         Err(_) => 0,
     };
 
     let index_display = if index_size_raw >= 1_000_000_000 {
         (
             format!("{:.2}", index_size_raw as f64 / 1_000_000_000.0),
-            "B results",
+            "B",
         )
     } else if index_size_raw >= 1_000_000 {
-        (
-            format!("{:.2}", index_size_raw as f64 / 1_000_000.0),
-            "M results",
-        )
+        (format!("{:.2}", index_size_raw as f64 / 1_000_000.0), "M")
     } else if index_size_raw >= 1_000 {
-        (
-            format!("{:.1}", index_size_raw as f64 / 1_000.0),
-            "K results",
-        )
+        (format!("{:.1}", index_size_raw as f64 / 1_000.0), "K")
     } else {
-        (index_size_raw.to_string(), "results")
+        (index_size_raw.to_string(), "")
     };
 
-    // ---------------- Search volume ----------------
-    let raw_days = ANALYTICS.daily_queries(30);
-    let (search_today, search_yesterday) = today_yesterday(&raw_days);
-    let search_total: u64 = raw_days.iter().map(|(_, c)| *c).sum();
-    let (search_delta, search_up) = delta(search_today, search_yesterday);
-    let search_bars = bar_series(&raw_days);
-    let search_x_labels = x_labels(&dates_of(&raw_days));
-
-    // ---------------- Visitors + pageviews ----------------
-    let (visitors_today, visitors_yesterday, pageviews_today, _) = ANALYTICS.visitor_stats();
-    let (visitors_delta, visitors_up) = delta(visitors_today, visitors_yesterday);
+    // Reach and impressions
+    let (visitors_today, _, pageviews_today, _) = ANALYTICS.visitor_stats();
     let visitor_days = ANALYTICS.daily_visitors(30);
-    let visitor_bars = bar_series(&visitor_days);
-    let visitor_x_labels = x_labels(&dates_of(&visitor_days));
 
-    // ---------------- Countries ----------------
     let countries: Vec<Value> = ANALYTICS
         .top_countries()
         .into_iter()
         .take(10)
         .map(|(cc, count)| {
             let (name, flag) = country_info(&cc);
-            let pct = if visitors_today == 0 {
-                0.0
-            } else {
-                (count as f64 / visitors_today as f64 * 100.0).min(100.0)
-            };
-            json!({ "flag": flag, "name": name, "pct": format!("{:.1}", pct) })
+            json!({ "flag": flag, "name": name, "pct": pct(count, visitors_today) })
         })
         .collect();
 
-    // ---------------- API ----------------
-    let (api_today, api_yesterday) = ANALYTICS.api_stats_today_yesterday();
-    let (api_delta, api_up) = delta(api_today, api_yesterday);
+    // Engagement
+    let search_days = ANALYTICS.daily_queries(30);
+    let search_today = today_yesterday(&search_days).0;
+    let searchers_today = ANALYTICS.unique_series("searchers", 1)[0].1;
+    let engaged = searchers_today.min(visitors_today);
+
+    // API
+    let (api_today, _) = ANALYTICS.api_stats_today_yesterday();
     let api_days = ANALYTICS.daily_api_requests(30);
-    let api_bars = bar_series(&api_days);
 
-    // ---------------- Latency (p50 / p95 / p99) ----------------
-    let lat_core_7d = ANALYTICS.latency_summary(Stage::Core, 7);
-    let lat_core_today = ANALYTICS.latency_summary(Stage::Core, 1);
+    // Latency
+    let lat_core = ANALYTICS.latency_summary(Stage::Core, 7);
 
-    // Stage table (7 days)
-    let stage_summaries: Vec<(Stage, LatencySummary)> = Stage::ALL
+    let lat_rows: Vec<Value> = Stage::ALL
         .iter()
         .map(|s| (*s, ANALYTICS.latency_summary(*s, 7)))
         .filter(|(_, sum)| sum.count > 0)
-        .collect();
-    let max_p95 = stage_summaries
-        .iter()
-        .map(|(_, s)| s.p95)
-        .fold(0.0_f64, f64::max)
-        .max(0.001);
-
-    let lat_rows: Vec<Value> = stage_summaries
-        .iter()
         .map(|(stage, s)| {
             json!({
                 "name": stage.label(),
-                "desc": stage.desc(),
-                "count": fmt_num(s.count),
                 "p50": fmt_ms(s.p50),
                 "p95": fmt_ms(s.p95),
                 "p99": fmt_ms(s.p99),
-                "bar": format!("{:.1}", (s.p95 / max_p95 * 100.0).clamp(1.0, 100.0)),
             })
         })
         .collect();
 
-    // 30 day trend of end-to-end percentiles
     let lat_daily = ANALYTICS.latency_daily(Stage::Core, 30);
     let lat_trend_max = lat_daily
         .iter()
@@ -936,220 +919,127 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
         "p95": line_points(&lat_daily, lat_trend_max, |s| s.p95),
         "p99": line_points(&lat_daily, lat_trend_max, |s| s.p99),
         "max": fmt_ms(lat_trend_max),
-        "mid": fmt_ms(lat_trend_max / 2.0),
     });
-    let lat_x_labels = x_labels(
-        &lat_daily
-            .iter()
-            .map(|(d, _)| d.clone())
-            .collect::<Vec<String>>(),
-    );
 
-    // Distribution of end-to-end latency (7 days)
-    let mut bins = [0u64; 10];
-    for (bucket, count) in ANALYTICS.latency_hist(Stage::Core, 7) {
-        let ms = lat_bucket_ms(bucket);
-        let idx = DIST_EDGES
-            .iter()
-            .position(|edge| ms < *edge)
-            .unwrap_or(DIST_EDGES.len());
-        bins[idx] += count;
-    }
-    let lat_dist_data: Vec<(String, u64)> = DIST_LABELS
-        .iter()
-        .zip(bins.iter())
-        .map(|(l, c)| (l.to_string(), *c))
-        .collect();
-    let lat_dist = bar_series(&lat_dist_data);
-    let lat_dist_labels: Vec<String> = DIST_LABELS.iter().map(|s| s.to_string()).collect();
-
-    // ---------------- Decentralization (gossip network) ----------------
-    let (peers_online, shards_union, avg_fill, peer_rows) = {
+    // Federation
+    let (peers_online, avg_fill) = {
         let cache = PROFILE_CACHE.read();
-        let mut shards: HashSet<usize> = HashSet::new();
-        let mut fill_sum = 0.0_f64;
-        let mut rows: Vec<(String, usize, f64)> = Vec::with_capacity(cache.len());
-
-        for (key, profile) in cache.iter() {
-            shards.extend(profile.top_centroids.iter().copied());
-
-            let ones: u32 = profile.keyword.bits.iter().map(|b| b.count_ones()).sum();
-            let total_bits = (profile.keyword.bits.len().max(1) * 8) as f64;
-            let fill = ones as f64 / total_bits * 100.0;
-            fill_sum += fill;
-
-            let short: String = key.to_string().chars().take(8).collect();
-            rows.push((short, profile.top_centroids.len(), fill));
-        }
-
-        let n = cache.len();
-        let avg = if n == 0 { 0.0 } else { fill_sum / n as f64 };
-
-        rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let rows: Vec<Value> = rows
-            .into_iter()
-            .take(8)
-            .map(|(id, shards, fill)| {
-                json!({
-                    "id": id,
-                    "shards": shards,
-                    "fill": format!("{:.0}", fill),
-                    "fill_bar": format!("{:.1}", fill.clamp(0.0, 100.0)),
-                })
+        let fill_sum: f64 = cache
+            .values()
+            .map(|profile| {
+                let ones: u32 = profile.keyword.bits.iter().map(|b| b.count_ones()).sum();
+                ones as f64 / (profile.keyword.bits.len().max(1) * 8) as f64 * 100.0
             })
-            .collect();
-
-        (n, shards.len(), avg, rows)
+            .sum();
+        let n = cache.len();
+        (n, if n == 0 { 0.0 } else { fill_sum / n as f64 })
     };
 
     let served = ANALYTICS.counter_series("p2p_served", 30);
-    let (served_today, served_yesterday) = today_yesterday(&served);
-    let (served_delta, served_up) = delta(served_today, served_yesterday);
-    let served_total: u64 = served.iter().map(|(_, c)| *c).sum();
-
-    let sent = ANALYTICS.counter_series("p2p_sent", 30);
-    let sent_ok = ANALYTICS.counter_series("p2p_sent_ok", 30);
-    let sent_today = sent.last().map(|(_, c)| *c).unwrap_or(0);
-    let sent_ok_today = sent_ok.last().map(|(_, c)| *c).unwrap_or(0);
-    let fed_success = if sent_today == 0 {
-        "–".to_string()
-    } else {
-        format!("{:.1}%", sent_ok_today as f64 / sent_today as f64 * 100.0)
-    };
-
-    let joined_today = ANALYTICS
-        .counter_series("p2p_peer_joined", 1)
-        .last()
-        .map(|(_, c)| *c)
-        .unwrap_or(0);
-    let left_today = ANALYTICS
-        .counter_series("p2p_peer_left", 1)
-        .last()
-        .map(|(_, c)| *c)
-        .unwrap_or(0);
-
+    let sent_today = today_count("p2p_sent");
     let peer_rtt = ANALYTICS.latency_summary(Stage::PeerRtt, 7);
 
     let p2p = json!({
         "peers_online": peers_online,
-        "shards": shards_union,
-        "avg_fill": format!("{:.0}", avg_fill),
-        "avg_fill_bar": format!("{:.1}", avg_fill.clamp(0.0, 100.0)),
-        // A nearly full Bloom filter says "yes" to everything and stops routing queries
         "bloom_saturated": peers_online > 0 && avg_fill > 90.0,
-        "served_today": fmt_num(served_today),
-        "served_delta": served_delta,
-        "served_up": served_up,
-        "served_total": fmt_num(served_total),
+        "served_today": fmt_num(today_yesterday(&served).0),
         "sent_today": fmt_num(sent_today),
-        "success": fed_success,
-        "joined_today": joined_today,
-        "left_today": left_today,
+        "success": pct(today_count("p2p_sent_ok"), sent_today),
+        "joined_today": today_count("p2p_peer_joined"),
+        "left_today": today_count("p2p_peer_left"),
         "rtt_p95": fmt_ms(peer_rtt.p95),
         "bars": bar_series(&served),
         "x_labels": x_labels(&dates_of(&served)),
-        "peers": peer_rows,
-        "has_peers": peers_online > 0,
     });
 
-    // ---------------- Mini crawler network ----------------
+    // Mini crawler
     let w_pages = ANALYTICS.counter_series("worker_pages", 30);
-    let (w_pages_today, w_pages_yesterday) = today_yesterday(&w_pages);
-    let (w_pages_delta, w_pages_up) = delta(w_pages_today, w_pages_yesterday);
-    let w_pages_total: u64 = w_pages.iter().map(|(_, c)| *c).sum();
-
-    let w_batches_today = today_yesterday(&ANALYTICS.counter_series("worker_batches", 1)).0;
-    let w_workers_today = today_yesterday(&ANALYTICS.counter_series("workers", 1)).0;
-    let w_bytes_today = today_yesterday(&ANALYTICS.counter_series("worker_bytes", 1)).0;
-    let w_issued_today = today_yesterday(&ANALYTICS.counter_series("worker_urls_issued", 1)).0;
-
-    let w_yield = if w_issued_today == 0 {
-        "–".to_string()
-    } else {
-        format!(
-            "{:.1}%",
-            (w_pages_today as f64 / w_issued_today as f64 * 100.0).min(100.0)
-        )
-    };
-    let w_avg_batch = w_pages_today
-        .checked_div(w_batches_today)
-        .map_or_else(|| "–".to_string(), fmt_num);
+    let w_pages_today = today_yesterday(&w_pages).0;
+    let w_issued_today = today_count("worker_urls_issued");
 
     let crawler = json!({
         "pages_today": fmt_num(w_pages_today),
-        "pages_delta": w_pages_delta,
-        "pages_up": w_pages_up,
-        "pages_total": fmt_num(w_pages_total),
-        "batches_today": fmt_num(w_batches_today),
-        "workers_today": fmt_num(w_workers_today),
-        "data_today": fmt_bytes(w_bytes_today),
+        "workers_today": fmt_num(ANALYTICS.unique_series("workers", 1)[0].1),
+        "batches_today": fmt_num(today_count("worker_batches")),
         "issued_today": fmt_num(w_issued_today),
-        "yield": w_yield,
-        "avg_batch": w_avg_batch,
+        "yield": pct(w_pages_today, w_issued_today),
+        "data_today": fmt_bytes(today_count("worker_bytes")),
         "bars": bar_series(&w_pages),
         "x_labels": x_labels(&dates_of(&w_pages)),
-        "has_data": w_pages_total > 0 || w_issued_today > 0,
     });
 
-    // ---------------- Context ----------------
     let mut context: HashMap<String, Value> = HashMap::from([
-        (
-            String::from("generated_at"),
-            json!(
-                OffsetDateTime::now_utc()
-                    .format(format_description!("updated [hour]:[minute] UTC"))
-                    .unwrap_or_default()
-            ),
-        ),
-        // index
-        (String::from("index_size_display"), json!(index_display.0)),
-        (String::from("index_size_unit"), json!(index_display.1)),
+        (String::from("index_size"), json!(index_display.0)),
+        (String::from("index_unit"), json!(index_display.1)),
         (
             String::from("tree"),
             crate::routes::stats_tree::scene(index_size_raw),
         ),
-        // search
-        (String::from("search_bars"), json!(search_bars)),
-        (String::from("search_x_labels"), json!(search_x_labels)),
-        (String::from("search_today"), json!(fmt_num(search_today))),
-        (String::from("search_total"), json!(fmt_num(search_total))),
-        (String::from("search_delta"), json!(search_delta)),
-        (String::from("search_up"), json!(search_up)),
-        // visitors
-        (String::from("visitors_24h"), json!(fmt_num(visitors_today))),
-        (String::from("visitors_delta"), json!(visitors_delta)),
-        (String::from("visitors_up"), json!(visitors_up)),
+        // reach, impressions
         (
-            String::from("pageviews_24h"),
+            String::from("visitors_today"),
+            json!(fmt_num(visitors_today)),
+        ),
+        (
+            String::from("visitor_bars"),
+            json!(bar_series(&visitor_days)),
+        ),
+        (
+            String::from("visitor_x_labels"),
+            json!(x_labels(&dates_of(&visitor_days))),
+        ),
+        (String::from("countries"), json!(countries)),
+        (
+            String::from("pageviews_today"),
             json!(fmt_num(pageviews_today)),
         ),
-        (String::from("visitor_bars"), json!(visitor_bars)),
-        (String::from("visitor_x_labels"), json!(visitor_x_labels)),
-        (String::from("countries"), json!(countries)),
+        (
+            String::from("pages_per_visitor"),
+            json!(ratio(pageviews_today, visitors_today)),
+        ),
+        // engagement
+        (String::from("search_today"), json!(fmt_num(search_today))),
+        (String::from("search_bars"), json!(bar_series(&search_days))),
+        (
+            String::from("search_x_labels"),
+            json!(x_labels(&dates_of(&search_days))),
+        ),
+        (
+            String::from("searchers_today"),
+            json!(fmt_num(searchers_today)),
+        ),
+        (
+            String::from("engagement"),
+            json!(pct(engaged, visitors_today)),
+        ),
+        (
+            String::from("bounce"),
+            json!(pct(visitors_today - engaged, visitors_today)),
+        ),
+        (
+            String::from("searches_per_searcher"),
+            json!(ratio(search_today, searchers_today)),
+        ),
         // api
         (String::from("api_today"), json!(fmt_num(api_today))),
-        (String::from("api_delta"), json!(api_delta)),
-        (String::from("api_up"), json!(api_up)),
-        (String::from("api_bars"), json!(api_bars)),
+        (String::from("api_bars"), json!(bar_series(&api_days))),
         // latency
-        (String::from("lat_has_data"), json!(lat_core_7d.count > 0)),
-        (
-            String::from("lat_samples"),
-            json!(fmt_num(lat_core_7d.count)),
-        ),
-        (String::from("lat_p50"), json!(fmt_ms(lat_core_7d.p50))),
-        (String::from("lat_p95"), json!(fmt_ms(lat_core_7d.p95))),
-        (String::from("lat_p99"), json!(fmt_ms(lat_core_7d.p99))),
-        (
-            String::from("lat_p95_today"),
-            json!(fmt_ms(lat_core_today.p95)),
-        ),
+        (String::from("lat_has_data"), json!(lat_core.count > 0)),
+        (String::from("lat_p50"), json!(fmt_ms(lat_core.p50))),
+        (String::from("lat_p95"), json!(fmt_ms(lat_core.p95))),
+        (String::from("lat_p99"), json!(fmt_ms(lat_core.p99))),
         (String::from("lat_rows"), json!(lat_rows)),
         (String::from("lat_trend"), lat_trend),
-        (String::from("lat_x_labels"), json!(lat_x_labels)),
-        (String::from("lat_dist"), json!(lat_dist)),
-        (String::from("lat_dist_labels"), json!(lat_dist_labels)),
-        // decentralization + mini crawler
+        (
+            String::from("lat_x_labels"),
+            json!(x_labels(
+                &lat_daily
+                    .iter()
+                    .map(|(d, _)| d.clone())
+                    .collect::<Vec<String>>()
+            )),
+        ),
+        // federation, mini crawler
         (String::from("p2p"), p2p),
         (String::from("crawler"), crawler),
     ]);

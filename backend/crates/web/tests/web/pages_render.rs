@@ -300,6 +300,40 @@ fn blog_index_and_post_routes_render_and_handle_missing_or_traversal() {
 /* ───────────────────────────── template-rendered pages ───────────────────────────── */
 
 #[test]
+fn index_records_visitor() {
+    init();
+    let c = client_with_templates(routes![index]);
+
+    ANALYTICS.flush();
+    let (visitors_before, _, pageviews_before, _) = ANALYTICS.visitor_stats();
+    let unique_ip = format!("198.51.100.{}", (unique_u64() % 250) + 1);
+
+    let r = c
+        .get("/")
+        .with_host("prieco.net")
+        .header(Header::new("CF-Connecting-IP", unique_ip))
+        .header(Header::new("User-Agent", "PriEcoTest/1.0"))
+        .cookie(Cookie::new("loc", "sk"))
+        .dispatch();
+    assert_eq!(r.status(), Status::Ok);
+
+    ANALYTICS.flush();
+    let (visitors_after, _, pageviews_after, _) = ANALYTICS.visitor_stats();
+    assert!(
+        pageviews_after > pageviews_before,
+        "pageviews did not increment: {} -> {}",
+        pageviews_before,
+        pageviews_after
+    );
+    assert!(
+        visitors_after > visitors_before,
+        "visitors did not increment: {} -> {}",
+        visitors_before,
+        visitors_after
+    );
+}
+
+#[test]
 fn index_requires_client_ip_and_renders_shortcuts_and_no_js_settings() {
     let c = client_with_templates(routes![index]);
 
@@ -432,8 +466,9 @@ fn stats_page_renders_seeded_analytics() {
     assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::HTML));
     let html = r.into_string().unwrap();
-    assert!(html.contains("<title>Search Analytics</title>"));
-    assert!(html.contains("Queries today"));
+    assert!(html.contains("<title>Stats</title>"));
+    assert!(html.contains("searches today"));
+    assert!(html.contains("Engagement rate"));
     assert!(html.contains("Mini crawler"));
 
     // Missing ClientIp -> 400

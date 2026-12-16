@@ -226,7 +226,7 @@ fn prieco_index_open_creates_dirs_registers_tokenizer_and_persists_across_reopen
 }
 
 #[test]
-fn query_parser_boosts_title_above_keywords_above_description_above_content() {
+fn query_parser_boosts_keywords_above_title_above_content_above_description() {
     let tmp = TmpDir::new("query_boosts");
     let idx = PriecoIndex::open(&tmp.path().to_string_lossy());
     let schema = idx.tantivy.schema();
@@ -279,8 +279,8 @@ fn query_parser_boosts_title_above_keywords_above_description_above_content() {
     let ids: Vec<u64> = ranked.iter().map(|(id, _)| *id).collect();
     assert_eq!(
         ids,
-        vec![1, 2, 3, 4],
-        "expected title(3.0) > keywords(2.0) > description(1.5) > content(1.0), got {:?}",
+        vec![2, 1, 4, 3],
+        "expected keywords(2.0) > title(1.5) > content(1.0) > description(0.5), got {:?}",
         ranked
     );
     assert!(ranked[0].1 > ranked[1].1);

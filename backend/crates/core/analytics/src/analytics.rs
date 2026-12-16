@@ -1,13 +1,14 @@
 //! # Analytics (AI generated!!!)
 //!
 //! [ANALYTICS], anonymous daily counters, see [AnalyticsDb]. Latency per [Stage].
+//! Unique visitors are HyperLogLog sketches, see [hll_estimate].
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-16
 
 /*
   Import system libraries
@@ -51,6 +52,7 @@ pub static ANALYTICS: Lazy<AnalyticsDb> = Lazy::new(|| {
         salt: RwLock::new((date, generate_analytics_salt(date))),
 
         pending: Mutex::new(HashMap::new()),
+        pending_hll: Mutex::new(HashMap::new()),
         flush_lock: Mutex::new(()),
         last_flush: AtomicI64::new(OffsetDateTime::now_utc().unix_timestamp()),
 
@@ -206,11 +208,86 @@ pub fn summarize(hist: &BTreeMap<u16, u64>) -> LatencySummary {
     }
 }
 
+/*
+  HyperLogLog: distinct counts without storing who was counted.
+  Register = first p hash bits, rank = leading zeros of the rest + 1, register keeps the highest rank.
+*/
+/// Precision of visitor, searcher and worker sketches: 2^14 registers (16 KB), ~0.8% standard error.
+const HLL_P: u32 = 14;
+/// Precision of country sketches: 2^10 registers (1 KB), ~3% standard error.
+const HLL_P_COUNTRY: u32 = 10;
+
+/// Adds `hash` to sketch `regs`, length must be a power of two.
+pub fn hll_insert(regs: &mut [u8], hash: u64) {
+    let p = regs.len().trailing_zeros();
+    let idx = (hash >> (64 - p)) as usize;
+    let rank = ((hash << p).leading_zeros().min(64 - p) + 1) as u8;
+    regs[idx] = regs[idx].max(rank);
+}
+
+/// Distinct count of sketch `regs`, 0 when empty or invalid.
+///
+/// Ertl's improved estimator (arXiv:1702.01284), no bias correction tables needed.
+pub fn hll_estimate(regs: &[u8]) -> u64 {
+    if regs.len() < 2 || !regs.len().is_power_of_two() {
+        return 0;
+    }
+    let m = regs.len() as f64;
+    let q = (64 - regs.len().trailing_zeros()) as usize;
+
+    let mut hist = vec![0u32; q + 2];
+    for r in regs {
+        hist[(*r as usize).min(q + 1)] += 1;
+    }
+
+    let mut z = m * hll_tau(1.0 - hist[q + 1] as f64 / m);
+    for k in (1..=q).rev() {
+        z = 0.5 * (z + hist[k] as f64);
+    }
+    z += m * hll_sigma(hist[0] as f64 / m);
+
+    (m * m / (2.0 * std::f64::consts::LN_2) / z).round() as u64
+}
+
+/// Sigma function of [hll_estimate].
+fn hll_sigma(x: f64) -> f64 {
+    if x == 1.0 {
+        return f64::INFINITY;
+    }
+    let (mut x, mut y, mut z) = (x, 1.0, x);
+    loop {
+        x *= x;
+        let prev = z;
+        z += x * y;
+        y += y;
+        if z == prev {
+            return z;
+        }
+    }
+}
+
+/// Tau function of [hll_estimate].
+fn hll_tau(x: f64) -> f64 {
+    if x == 0.0 || x == 1.0 {
+        return 0.0;
+    }
+    let (mut x, mut y, mut z) = (x, 1.0, 1.0 - x);
+    loop {
+        x = x.sqrt();
+        let prev = z;
+        y *= 0.5;
+        z -= (1.0 - x).powi(2) * y;
+        if z == prev {
+            return z / 3.0;
+        }
+    }
+}
+
 /// Daily counters in the analytics keyspace.
 ///
-/// No IPs or user agents are stored. Unique visitors are counted by a hash with a salt
-/// that changes every day, so they can't be linked between days.
-/// Everything older than 30 days is removed.
+/// No IPs or user agents are stored. Unique visitors, searchers and workers are a salted
+/// hash added to a daily HyperLogLog sketch, no list of who was counted is kept.
+/// The salt changes every day. Everything older than 30 days is removed.
 pub struct AnalyticsDb {
     /// Meta database.
     db: FJALL_DATABASE,
@@ -221,6 +298,8 @@ pub struct AnalyticsDb {
 
     /// Buffered counter increments.
     pending: Mutex<HashMap<String, u64>>,
+    /// Buffered sketch updates.
+    pending_hll: Mutex<HashMap<String, Vec<u8>>>,
     /// One flush at a time.
     flush_lock: Mutex<()>,
     /// Unix time of last flush.
@@ -257,44 +336,27 @@ impl AnalyticsDb {
         country_code: Option<&str>,
     ) {
         let date = self.today();
+        self.inc(&format!("pageviews:{}", date), 1);
 
-        let pvk = format!("pageviews:{}", date);
-        let mut batch = self.db.batch();
-        batch.insert(
-            &self.ks,
-            pvk.as_bytes(),
-            (self.get_u64(&pvk) + 1).to_le_bytes(),
-        );
+        let hash = self.visitor_hash(ip, user_agent, entity_id, date);
+        self.hll_add("visitors", hash);
 
-        let seen_key = format!(
-            "seen:{}:{}",
-            date,
-            self.fingerprint(ip, user_agent, entity_id, date)
-        );
-
-        if self.ks.get(seen_key.as_bytes()).ok().flatten().is_none() {
-            batch.insert(&self.ks, seen_key.as_bytes(), [1u8]);
-
-            let vk = format!("visitors:{}", date);
-            batch.insert(
-                &self.ks,
-                vk.as_bytes(),
-                (self.get_u64(&vk) + 1).to_le_bytes(),
-            );
-
-            if let Some(cc) = country_code
-                && cc != "all"
-            {
-                let ck = format!("country:{}:{}", date, cc.to_lowercase());
-                batch.insert(
-                    &self.ks,
-                    ck.as_bytes(),
-                    (self.get_u64(&ck) + 1).to_le_bytes(),
-                );
-            }
+        if let Some(cc) = country_code
+            && cc != "all"
+        {
+            self.hll_add(&format!("country:{}", cc.to_lowercase()), hash);
         }
+    }
 
-        batch.commit().expect("Analytics visitor write failed");
+    /// Counts a visitor that searched, once per day.
+    ///
+    /// # Arguments
+    ///
+    /// * `ip` - Visitor IP, only hashed.
+    /// * `user_agent` - Only hashed.
+    pub fn record_searcher(&self, ip: &str, user_agent: &str) {
+        let hash = self.visitor_hash(ip, user_agent, "search", self.today());
+        self.hll_add("searchers", hash);
     }
 
     /// Counts one API request.
@@ -338,25 +400,14 @@ impl AnalyticsDb {
     }
 
     /// One mini crawler batch was accepted by the main crawler.
-    /// Unique contributors are counted with the same daily-salted fingerprint as visitors.
+    /// Unique contributors are counted with the same daily salted sketch as visitors.
     pub fn record_worker_batch(&self, ip: &str, pages: u64, bytes: u64) {
-        let date = self.today();
-
         self.count("worker_batches");
         self.count_by("worker_pages", pages);
         self.count_by("worker_bytes", bytes);
 
-        let seen_key = format!(
-            "wseen:{}:{}",
-            date,
-            self.fingerprint(ip, "mini-crawler", "worker", date)
-        );
-
-        if self.ks.get(seen_key.as_bytes()).ok().flatten().is_none()
-            && self.ks.insert(seen_key.as_bytes(), [1u8]).is_ok()
-        {
-            self.count("workers");
-        }
+        let hash = self.visitor_hash(ip, "mini-crawler", "worker", self.today());
+        self.hll_add("workers", hash);
     }
 
     // Read
@@ -374,26 +425,25 @@ impl AnalyticsDb {
 
     /// Unique visitors per day, oldest first.
     pub fn daily_visitors(&self, days: u32) -> Vec<(String, u64)> {
+        self.flush();
         let today = self.today();
         (0..days)
             .rev()
             .map(|i| {
                 let date = today - Duration::days(i as i64);
-                (
-                    date.to_string(),
-                    self.get_u64(&format!("visitors:{}", date)),
-                )
+                (date.to_string(), self.visitors_on(date))
             })
             .collect()
     }
 
     /// (visitors today, visitors yesterday, page views today, page views yesterday).
     pub fn visitor_stats(&self) -> (u64, u64, u64, u64) {
+        self.flush();
         let today = self.today();
         let yesterday = today - Duration::days(1);
         (
-            self.get_u64(&format!("visitors:{}", today)),
-            self.get_u64(&format!("visitors:{}", yesterday)),
+            self.visitors_on(today),
+            self.visitors_on(yesterday),
             self.get_u64(&format!("pageviews:{}", today)),
             self.get_u64(&format!("pageviews:{}", yesterday)),
         )
@@ -401,7 +451,8 @@ impl AnalyticsDb {
 
     /// Visitors per country today, most first.
     pub fn top_countries(&self) -> Vec<(String, u64)> {
-        let prefix = format!("country:{}:", self.today());
+        self.flush();
+        let prefix = format!("hll:{}:country:", self.today());
         let mut results: Vec<(String, u64)> = self
             .ks
             .prefix(prefix.as_bytes())
@@ -418,8 +469,7 @@ impl AnalyticsDb {
                 }
 
                 let cc = key_str.rsplit(':').next()?.to_string();
-                let count = u64::from_le_bytes((&v[..]).try_into().unwrap_or([0; 8]));
-                Some((cc, count))
+                Some((cc, hll_estimate(&v)))
             })
             .collect();
         results.sort_by_key(|a| Reverse(a.1));
@@ -463,6 +513,19 @@ impl AnalyticsDb {
                     date.to_string(),
                     self.get_u64(&format!("ctr:{}:{}", date, name)),
                 )
+            })
+            .collect()
+    }
+
+    /// Daily distinct counts of a sketch, e.g. "searchers", oldest first (last item = today)
+    pub fn unique_series(&self, name: &str, days: u32) -> Vec<(String, u64)> {
+        self.flush();
+        let today = self.today();
+        (0..days)
+            .rev()
+            .map(|i| {
+                let date = today - Duration::days(i as i64);
+                (date.to_string(), self.unique_on(name, date).unwrap_or(0))
             })
             .collect()
     }
@@ -520,12 +583,19 @@ impl AnalyticsDb {
             "lat:",
             "ctr:",
             "wseen:",
+            "qseen:",
+            "hll:",
         ] {
+            let legacy = matches!(prefix, "seen:" | "wseen:" | "qseen:");
             for item in self.ks.prefix(prefix.as_bytes()) {
                 let k = match item.key() {
                     Ok(i) => i,
                     Err(_) => continue,
                 };
+                if legacy {
+                    batch.remove(&self.ks, k);
+                    continue;
+                }
                 let Ok(key_str) = std::str::from_utf8(&k) else {
                     continue;
                 };
@@ -566,12 +636,13 @@ impl AnalyticsDb {
         let _guard = self.flush_lock.lock();
 
         let drained: HashMap<String, u64> = std::mem::take(&mut *self.pending.lock());
+        let drained_hll: HashMap<String, Vec<u8>> = std::mem::take(&mut *self.pending_hll.lock());
         self.last_flush.store(
             OffsetDateTime::now_utc().unix_timestamp(),
             Ordering::Relaxed,
         );
 
-        if drained.is_empty() {
+        if drained.is_empty() && drained_hll.is_empty() {
             return;
         }
 
@@ -582,6 +653,16 @@ impl AnalyticsDb {
                 key.as_bytes(),
                 (self.get_u64(&key) + delta).to_le_bytes(),
             );
+        }
+        for (key, mut regs) in drained_hll {
+            if let Some(stored) = self.ks.get(key.as_bytes()).ok().flatten()
+                && stored.len() == regs.len()
+            {
+                for (r, s) in regs.iter_mut().zip(stored.iter()) {
+                    *r = (*r).max(*s);
+                }
+            }
+            batch.insert(&self.ks, key.as_bytes(), regs);
         }
 
         if let Err(e) = batch.commit() {
@@ -678,15 +759,48 @@ impl AnalyticsDb {
         new_salt
     }
 
-    /// Hash of salt, IP, user agent, date and entity. 16 hex characters.
-    fn fingerprint(&self, ip: &str, user_agent: &str, entity_id: &str, date: Date) -> String {
+    /// Adds `hash` to today's sketch `name`. Buffered.
+    fn hll_add(&self, name: &str, hash: u64) {
+        let p = if name.starts_with("country:") {
+            HLL_P_COUNTRY
+        } else {
+            HLL_P
+        };
+        let key = format!("hll:{}:{}", self.today(), name);
+        hll_insert(
+            self.pending_hll
+                .lock()
+                .entry(key)
+                .or_insert_with(|| vec![0; 1 << p]),
+            hash,
+        );
+        self.maybe_flush();
+    }
+
+    /// Distinct count of sketch `name` on `date`, `None` when there is no sketch.
+    fn unique_on(&self, name: &str, date: Date) -> Option<u64> {
+        self.ks
+            .get(format!("hll:{}:{}", date, name).as_bytes())
+            .ok()
+            .flatten()
+            .map(|v| hll_estimate(&v))
+    }
+
+    /// Unique visitors on `date`, old 'visitors:' counter for days before sketches.
+    fn visitors_on(&self, date: Date) -> u64 {
+        self.unique_on("visitors", date)
+            .unwrap_or_else(|| self.get_u64(&format!("visitors:{}", date)))
+    }
+
+    /// Hash of salt, IP, user agent, date and entity.
+    fn visitor_hash(&self, ip: &str, user_agent: &str, entity_id: &str, date: Date) -> u64 {
         let mut hasher = XxHash3_64::default();
         self.get_daily_salt(date).hash(&mut hasher);
         ip.hash(&mut hasher);
         user_agent.hash(&mut hasher);
         date.to_string().hash(&mut hasher);
         entity_id.hash(&mut hasher);
-        format!("{:016x}", hasher.finish())
+        hasher.finish()
     }
 }
 

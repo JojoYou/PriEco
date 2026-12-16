@@ -13,7 +13,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-13
-//! * Last Modified: 2026-12-13
+//! * Last Modified: 2026-12-16
 //!
 //! ## Planned Improvements
 //!
@@ -59,15 +59,15 @@ const GROWTH: [(f64, f64); 9] = [
     (1e11, 2.0e8),
 ];
 
-/// Index milestones: documents, short label, what the tree looks like.
-const MILESTONES: [(u64, &str, &str); 7] = [
-    (100_000_000, "100M", "Tiny tree"),
-    (500_000_000, "500M", "Serious tree"),
-    (1_000_000_000, "1B", "Reaching the clouds"),
-    (10_000_000_000, "10B", "Reaching space"),
-    (20_000_000_000, "20B", "In orbit"),
-    (50_000_000_000, "50B", "Continental roots"),
-    (100_000_000_000, "100B", "Planet seed"),
+/// Index milestones: documents, short label.
+const MILESTONES: [(u64, &str); 7] = [
+    (100_000_000, "100M"),
+    (500_000_000, "500M"),
+    (1_000_000_000, "1B"),
+    (10_000_000_000, "10B"),
+    (20_000_000_000, "20B"),
+    (50_000_000_000, "50B"),
+    (100_000_000_000, "100B"),
 ];
 
 /// Altitudes of the sky gradient stops in metres, colours are in the stylesheet.
@@ -364,15 +364,15 @@ pub fn scene(docs: u64) -> Value {
         })
         .collect();
 
-    let next = MILESTONES.iter().position(|(d, _, _)| docs < *d);
-    let (next_label, next_name, next_pct) = match next {
+    let next = MILESTONES.iter().position(|(d, _)| docs < *d);
+    let (next_label, next_pct) = match next {
         Some(i) => {
             let prev = if i == 0 { 0 } else { MILESTONES[i - 1].0 };
-            let (goal, label, name) = MILESTONES[i];
+            let (goal, label) = MILESTONES[i];
             let pct = docs.saturating_sub(prev) as f64 / (goal - prev) as f64 * 100.0;
-            (label, name, pct.clamp(0.0, 100.0))
+            (label, pct.clamp(0.0, 100.0))
         }
-        None => ("", "", 100.0),
+        None => ("", 100.0),
     };
 
     json!({
@@ -434,9 +434,7 @@ pub fn scene(docs: u64) -> Value {
         },
         "stars": stars,
         "next_label": next_label,
-        "next_name": next_name,
         "next_pct": format!("{next_pct:.1}"),
-        "next_bar": format!("{:.1}", next_pct.max(1.0)),
         "all_reached": next.is_none(),
     })
 }

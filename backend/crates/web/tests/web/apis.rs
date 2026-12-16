@@ -306,50 +306,6 @@ fn om_sug_route_empty_query_returns_json() {
     );
 }
 
-/* ───────────────────────────── pageview (/pv) ───────────────────────────── */
-
-#[test]
-fn pageview_records_analytics_and_returns_ok() {
-    init();
-    let c = client(rocket::routes![apis::pageview]);
-
-    ANALYTICS.flush();
-    let (visitors_before, _, pageviews_before, _) = ANALYTICS.visitor_stats();
-    let unique_ip = format!("198.51.100.{}", (unique_u64() % 250) + 1);
-
-    let r = c
-        .get("/pv")
-        .with_host("prieco.net")
-        .header(Header::new("CF-Connecting-IP", unique_ip))
-        .header(Header::new("User-Agent", "PriEcoTest/1.0"))
-        .cookie(Cookie::new("loc", "sk"))
-        .dispatch();
-    assert_eq!(r.status(), Status::Ok);
-    assert_eq!(r.into_string().unwrap(), "ok");
-
-    ANALYTICS.flush();
-    let (visitors_after, _, pageviews_after, _) = ANALYTICS.visitor_stats();
-    assert!(
-        pageviews_after > pageviews_before,
-        "pageviews did not increment: {} -> {}",
-        pageviews_before,
-        pageviews_after
-    );
-    assert!(
-        visitors_after > visitors_before,
-        "visitors did not increment: {} -> {}",
-        visitors_before,
-        visitors_after
-    );
-}
-
-#[test]
-fn pageview_without_client_ip_is_bad_request() {
-    let c = client(rocket::routes![apis::pageview]);
-    let r = c.get("/pv").with_host("prieco.net").dispatch();
-    assert_eq!(r.status(), Status::BadRequest);
-}
-
 /* ───────────────────────────── feedback (send_signal) ───────────────────────────── */
 
 fn feedback(return_path: &str) -> (Status, String) {

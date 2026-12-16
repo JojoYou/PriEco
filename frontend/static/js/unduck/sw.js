@@ -11,7 +11,6 @@ const NETWORK_ONLY = [
   CACHE_VER_URL,
   "/settings_html",
   "/stats",
-  "/pv",
   "/goggles",
   "/goggles/load",
   "/quick_tune_update",
