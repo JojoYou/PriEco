@@ -32,7 +32,10 @@ if ! podman container exists prieco; then
 fi
 
 podman rm -f prieco-next >/dev/null 2>&1 || true
-start prieco-next -e PRIECO_HANDOVER=1
+free=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
+gpu=early
+[ "${free:-0}" -lt 2048 ] && gpu=late
+start prieco-next -e PRIECO_HANDOVER=1 -e PRIECO_HANDOVER_GPU=$gpu
 echo "⏳ New version is loading, old one keeps serving"
 
 waited=0

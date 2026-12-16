@@ -170,16 +170,23 @@ async fn main() -> Result<(), rocket::Error> {
     let _ = PRIECO_CONFIG;
 
     // Vector Embeding
-    let embedding_service = PRIECO_CONFIG.enable_web_server.then(|| EmbeddingService {
-        tokenizer: Arc::new(tokio::sync::Mutex::new(create_tokenizer())),
-        model: Arc::new(tokio::sync::Mutex::new(create_embeder())),
-    });
+    let handover = std::env::var("PRIECO_HANDOVER").is_ok_and(|v| v == "1");
+    let gpu_early = !handover || std::env::var("PRIECO_HANDOVER_GPU").as_deref() != Ok("late");
+    let new_embedding_service = || {
+        PRIECO_CONFIG.enable_web_server.then(|| EmbeddingService {
+            tokenizer: Arc::new(tokio::sync::Mutex::new(create_tokenizer())),
+            model: Arc::new(tokio::sync::Mutex::new(create_embeder())),
+        })
+    };
+    let mut embedding_service = if gpu_early { new_embedding_service() } else { None };
 
-    if std::env::var("PRIECO_HANDOVER").is_ok_and(|v| v == "1") {
-        Lazy::force(&prieco_core::RERANKER);
+    if handover {
+        if gpu_early {
+            Lazy::force(&prieco_core::RERANKER);
+            Lazy::force(&prieco_core::VECTOR_CENTROPOIDS);
+        }
         Lazy::force(&prieco_core::QU_PIPELINE);
         Lazy::force(&prieco_core::MATCHERS);
-        Lazy::force(&prieco_core::VECTOR_CENTROPOIDS);
         Lazy::force(&prieco_core::PAGERANK);
 
         let _ = std::fs::write(HANDOVER_WARM_FILE, "");
@@ -187,8 +194,13 @@ async fn main() -> Result<(), rocket::Error> {
         while !Path::new(HANDOVER_GO_FILE).exists() {
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        let _ = std::fs::remove_file(HANDOVER_GO_FILE);
         let _ = std::fs::remove_file(HANDOVER_WARM_FILE);
+
+        if !gpu_early {
+            embedding_service = new_embedding_service();
+            Lazy::force(&prieco_core::RERANKER);
+            Lazy::force(&prieco_core::VECTOR_CENTROPOIDS);
+        }
     }
 
     // Decentralization
