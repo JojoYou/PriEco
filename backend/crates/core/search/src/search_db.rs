@@ -43,8 +43,9 @@ use tantivy::{
     Term,
     collector::{Collector, TopDocs},
     columnar::Column,
-    query::{BooleanQuery, EnableScoring, Occur, Query, TermQuery, TermSetQuery},
+    query::{BooleanQuery, BoostQuery, EnableScoring, Occur, Query, TermQuery, TermSetQuery},
     schema::{IndexRecordOption, Value},
+    tokenizer::TokenStream,
 };
 use time::{Date, macros::format_description};
 use zstd::bulk::Decompressor;
@@ -1095,7 +1096,8 @@ fn search_tantivy(
         .replace_all(&clean_query_text, "")
         .to_string();
 
-    let (parsed_query, _) = index.query_parser.parse_query_lenient(&clean_query_text);
+    let parsed_query = flat_query(index, &clean_query_text)
+        .unwrap_or_else(|| index.query_parser.parse_query_lenient(&clean_query_text).0);
 
     let mut clauses: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, parsed_query)];
 
@@ -1197,6 +1199,64 @@ fn search_tantivy(
     }
 
     Some(id_score_vec)
+}
+
+/// Fields of the query parser with their boosts.
+const FTS_FIELDS: [(&str, f32); 4] = [
+    ("title", 1.5),
+    ("description", 0.5),
+    ("content", 1.0),
+    ("keywords", 2.0),
+];
+
+/// # Builds a flat term query
+///
+/// Same query and scores as the query parser makes for plain words,
+/// but every field term is a direct clause, so Tantivy can use Block-WAND.
+///
+/// # Arguments
+///
+/// * `index` - Index to search.
+/// * `text` - Search query.
+///
+/// # Returns
+///
+/// `None` for operators, a word that becomes more tokens or no tokens, the parser handles those.
+fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
+    if text.contains([
+        '"', '\'', ':', '(', ')', '[', ']', '{', '}', '^', '*', '~', '\\',
+    ]) || text
+        .split_whitespace()
+        .any(|word| word.starts_with(['-', '+']) || matches!(word, "AND" | "OR" | "NOT"))
+    {
+        return None;
+    }
+
+    let schema = index.tantivy.schema();
+    let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+    for (name, boost) in FTS_FIELDS {
+        let field = schema.get_field(name).ok()?;
+        let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
+
+        for word in text.split_whitespace() {
+            let mut terms = Vec::new();
+            analyzer
+                .token_stream(word)
+                .process(&mut |token| terms.push(Term::from_field_text(field, &token.text)));
+
+            if terms.len() > 1 {
+                return None;
+            }
+
+            for term in terms {
+                let term_query: Box<dyn Query> =
+                    Box::new(TermQuery::new(term, IndexRecordOption::WithFreqs));
+                clauses.push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
+            }
+        }
+    }
+
+    (!clauses.is_empty()).then(|| Box::new(BooleanQuery::new(clauses)) as Box<dyn Query>)
 }
 
 /* Helper functions*/

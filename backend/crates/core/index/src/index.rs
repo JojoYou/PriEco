@@ -157,6 +157,7 @@ fn load_tantivy_reader(index: &Index) -> IndexReader {
     index
         .reader_builder()
         .reload_policy(ReloadPolicy::OnCommitWithDelay)
+        .doc_store_cache_num_blocks(10_000)
         .try_into()
         .expect("Failed to create Tantivy reader")
 }

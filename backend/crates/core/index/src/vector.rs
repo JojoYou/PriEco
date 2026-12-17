@@ -416,7 +416,21 @@ extern "C" __global__ void topk_argmax(
                     return None; // Skip if we can't read file metadata
                 }
 
-                let compressed = std::fs::read(&zst_path).ok()?;
+                let compressed = {
+                    let mut file = std::fs::File::open(&zst_path).ok()?;
+                    let mut buf = Vec::new();
+                    std::io::Read::read_to_end(&mut file, &mut buf).ok()?;
+                    unsafe {
+                        libc::posix_fadvise(
+                            std::os::fd::AsRawFd::as_raw_fd(&file),
+                            0,
+                            0,
+                            libc::POSIX_FADV_DONTNEED,
+                        )
+                    };
+                    buf
+                };
+
                 let data = decode_all(compressed.as_slice()).ok()?;
                 let count = data.len() / RECORD_SIZE;
                 work::add(meter, Work::IvfBytes, compressed.len() as u64);
