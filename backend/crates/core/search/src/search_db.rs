@@ -44,7 +44,7 @@ use regex::Regex;
 use serde_json::Value as Json_Value;
 use tantivy::{
     DocAddress, DocId, Score, SegmentReader, Term,
-    collector::TopNComputer,
+    collector::{TopNComputer, sort_key::NaturalComparator},
     columnar::Column,
     query::{BooleanQuery, BoostQuery, EnableScoring, Occur, Query, TermQuery, TermSetQuery},
     schema::{IndexRecordOption, Value},
@@ -90,6 +90,8 @@ const RERANK_CHARS: usize = 2_500;
 const RERANK_TIER: f32 = 1_000.0;
 /// Max results from one domain.
 const MAX_PER_DOMAIN: usize = 5;
+/// Characters of content that, with the same title, mark a result as a duplicate.
+const DUPLICATE_CHARS: usize = 300;
 
 /*
   Structures
@@ -625,8 +627,14 @@ pub async fn run_json(
     }
 
     // User language
-    let other_lang = |doc: &WebDocument| {
-        lang != "all" && !lang.is_empty() && !doc.lang.is_empty() && doc.lang != lang
+    let other_lang = |doc: &WebDocument| -> u8 {
+        if lang == "all" || lang.is_empty() || doc.lang == lang {
+            0
+        } else if doc.lang.is_empty() {
+            1
+        } else {
+            2
+        }
     };
     results.sort_by_key(other_lang);
 
@@ -744,6 +752,16 @@ pub async fn run_json(
         let pinned: Vec<WebDocument> = picked.iter().filter_map(|i| removed.remove(i)).collect();
         results.splice(0..0, pinned);
     }
+
+    // Same page under different URLs
+    let mut seen_pages: HashSet<(String, String)> = HashSet::new();
+    results.retain(|doc| {
+        doc.content.is_empty()
+            || seen_pages.insert((
+                doc.title.clone(),
+                doc.content.chars().take(DUPLICATE_CHARS).collect(),
+            ))
+    });
 
     // Cap result count from a single domain
     if !query.contains("site:") {
@@ -1165,7 +1183,8 @@ fn search_tantivy(
                 }
                 let _work = work::span(meter);
                 let alive = segment.alive_bitset();
-                let mut top_n: TopNComputer<Score, DocId, _> = TopNComputer::new(limit);
+                let mut top_n: TopNComputer<Score, DocId, _> =
+                    TopNComputer::new_with_comparator(limit, NaturalComparator);
                 weight.for_each_pruning(Score::MIN, segment, &mut |doc, score| {
                     if Instant::now() >= deadline {
                         return Score::MAX;
