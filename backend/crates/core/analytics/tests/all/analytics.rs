@@ -12,12 +12,17 @@ use std::{
     time::Duration as StdDuration,
 };
 
-use prieco_core_analytics::{ANALYTICS, SEARCH_WORK, Stage, lat_bucket_ms};
+use prieco_core_analytics::{ANALYTICS, SEARCH_WORK, Stage, lat_bucket_ms, real_browser};
 use prieco_core_base::work::{WORK_KINDS, Work};
 use prieco_core_meta::PRIECO_META;
 use time::{Date, Duration, OffsetDateTime};
 
 use crate::common::{sandbox, unique};
+
+const FIREFOX: &str = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0";
+const CHROME: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const SAFARI: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+const GOOGLEBOT: &str = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
 
 /// Both query tests touch the same "queries:{today}" key
 static QUERY_TESTS: Mutex<()> = Mutex::new(());
@@ -166,23 +171,27 @@ fn visitors_pageviews_countries_and_dedup() {
     let (us0, sk0) = (country("us"), country("sk"));
 
     // first visit
-    ANALYTICS.record_visitor("203.0.113.1", "UA-1", "prieco.net", Some("SK"));
+    ANALYTICS.record_visitor("203.0.113.1", FIREFOX, "prieco.net", Some("SK"));
     let (v, _, p, _) = ANALYTICS.visitor_stats();
     assert_eq!((v, p), (v0 + 1, p0 + 1));
 
     // same person again: only a pageview
-    ANALYTICS.record_visitor("203.0.113.1", "UA-1", "prieco.net", Some("SK"));
+    ANALYTICS.record_visitor("203.0.113.1", FIREFOX, "prieco.net", Some("SK"));
     let (v, _, p, _) = ANALYTICS.visitor_stats();
     assert_eq!((v, p), (v0 + 1, p0 + 2));
 
     // same ip, different user agent -> new visitor
-    ANALYTICS.record_visitor("203.0.113.1", "UA-2", "prieco.net", Some("us"));
+    ANALYTICS.record_visitor("203.0.113.1", CHROME, "prieco.net", Some("us"));
     // different ip -> new visitor
-    ANALYTICS.record_visitor("203.0.113.2", "UA-1", "prieco.net", Some("us"));
+    ANALYTICS.record_visitor("203.0.113.2", FIREFOX, "prieco.net", Some("us"));
     // different entity (host) -> new visitor
-    ANALYTICS.record_visitor("203.0.113.1", "UA-1", "other.onion", None);
+    ANALYTICS.record_visitor("203.0.113.1", FIREFOX, "other.onion", None);
     // "all" is not a country
-    ANALYTICS.record_visitor("203.0.113.3", "UA-1", "prieco.net", Some("all"));
+    ANALYTICS.record_visitor("203.0.113.3", FIREFOX, "prieco.net", Some("all"));
+    // bots and scripts are not counted at all
+    ANALYTICS.record_visitor("203.0.113.4", GOOGLEBOT, "prieco.net", Some("us"));
+    ANALYTICS.record_visitor("203.0.113.5", "Wget/1.25.0", "prieco.net", Some("us"));
+    ANALYTICS.record_visitor("203.0.113.6", "", "prieco.net", Some("us"));
 
     let (v, _, p, _) = ANALYTICS.visitor_stats();
     assert_eq!(v, v0 + 5);
@@ -254,7 +263,7 @@ fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys(
     for i in 0..5 {
         ANALYTICS.record_visitor(
             &format!("198.18.1.{i}"),
-            "UA-C",
+            FIREFOX,
             "case-test",
             Some("zz_high"),
         );
@@ -262,14 +271,14 @@ fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys(
     for i in 0..3 {
         ANALYTICS.record_visitor(
             &format!("198.18.2.{i}"),
-            "UA-C",
+            FIREFOX,
             "case-test",
             Some("zz_mid"),
         );
     }
     // Case merging: "ZZ_CASE" and "zz_case" go to one sketch
-    ANALYTICS.record_visitor("198.18.0.1", "UA-C", "case-test", Some("ZZ_CASE"));
-    ANALYTICS.record_visitor("198.18.0.2", "UA-C", "case-test", Some("zz_case"));
+    ANALYTICS.record_visitor("198.18.0.1", FIREFOX, "case-test", Some("ZZ_CASE"));
+    ANALYTICS.record_visitor("198.18.0.2", FIREFOX, "case-test", Some("zz_case"));
 
     put_raw(&k_corrupt, &[1, 2, 3]);
     put_raw(&k_yest, &[1u8; 1 << 10]);
@@ -298,17 +307,50 @@ fn top_countries_orders_merges_case_excludes_yesterday_and_handles_corrupt_keys(
 }
 
 #[test]
+fn real_browsers_pass_bots_and_scripts_fail() {
+    let edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0";
+    let cubot = "Mozilla/5.0 (Linux; Android 10; CUBOT P40) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36";
+    for ua in [FIREFOX, CHROME, SAFARI, edge, cubot] {
+        assert!(real_browser(ua), "{ua}");
+    }
+
+    let bots = [
+        GOOGLEBOT,
+        "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)",
+        "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36",
+        "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0",
+        "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse",
+        "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+        "WhatsApp/2.23.20.0",
+        "curl/8.11.0",
+        "python-requests/2.32.3",
+        "PriEcoTest/1.0",
+        "Mozilla/5.0",
+        "",
+    ];
+    for ua in bots {
+        assert!(!real_browser(ua), "{ua}");
+    }
+}
+
+#[test]
 fn searchers_are_unique_per_day() {
     sandbox();
     let get = || ANALYTICS.unique_series("searchers", 1)[0].1;
     let s0 = get();
 
-    ANALYTICS.record_searcher("192.0.2.10", "UA-S");
-    ANALYTICS.record_searcher("192.0.2.10", "UA-S");
+    ANALYTICS.record_searcher("192.0.2.10", SAFARI);
+    ANALYTICS.record_searcher("192.0.2.10", SAFARI);
     assert_eq!(get(), s0 + 1);
 
-    ANALYTICS.record_searcher("192.0.2.11", "UA-S");
+    ANALYTICS.record_searcher("192.0.2.11", SAFARI);
     assert_eq!(get(), s0 + 2);
+
+    ANALYTICS.record_searcher("192.0.2.12", GOOGLEBOT);
+    ANALYTICS.record_searcher("192.0.2.13", "curl/8.11.0");
+    assert_eq!(get(), s0 + 2, "bots are not searchers");
     assert_eq!(
         ANALYTICS.unique_series("no_such_sketch", 2),
         vec![(day(1), 0), (day(0), 0)]

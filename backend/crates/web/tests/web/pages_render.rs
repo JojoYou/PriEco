@@ -312,7 +312,10 @@ fn index_records_visitor() {
         .get("/")
         .with_host("prieco.net")
         .header(Header::new("CF-Connecting-IP", unique_ip))
-        .header(Header::new("User-Agent", "PriEcoTest/1.0"))
+        .header(Header::new(
+            "User-Agent",
+            "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+        ))
         .cookie(Cookie::new("loc", "sk"))
         .dispatch();
     assert_eq!(r.status(), Status::Ok);

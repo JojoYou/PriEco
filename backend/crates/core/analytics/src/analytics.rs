@@ -211,6 +211,37 @@ pub fn summarize(hist: &BTreeMap<u16, u64>) -> LatencySummary {
     }
 }
 
+/// Parts of user agents of bots, monitors, scripts and link previews, lowercase.
+const BOT_MARKERS: [&str; 15] = [
+    "bot/",
+    "bot;",
+    "bot-",
+    "crawl",
+    "spider",
+    "slurp",
+    "headless",
+    "lighthouse",
+    "preview",
+    "monitor",
+    "http",
+    "compatible;",
+    "python",
+    "curl",
+    "wget",
+];
+
+/// Is `user_agent` a real browser: 'Mozilla/5.0 (...)' with Firefox or Safari engine token, no bot marker.
+pub fn real_browser(user_agent: &str) -> bool {
+    if !user_agent.starts_with("Mozilla/5.0 (")
+        || !(user_agent.contains("Firefox/") || user_agent.contains("Safari/"))
+    {
+        return false;
+    }
+
+    let lower = user_agent.to_lowercase();
+    !BOT_MARKERS.iter().any(|marker| lower.contains(marker))
+}
+
 /*
   HyperLogLog: distinct counts without storing who was counted.
   Register = first p hash bits, rank = leading zeros of the rest + 1, register keeps the highest rank.
@@ -368,6 +399,8 @@ impl AnalyticsDb {
 
     /// Counts a page view and, once per day, a unique visitor and their country.
     ///
+    /// Only for a [real browser][is_real_browser].
+    ///
     /// # Arguments
     ///
     /// * `ip` - Visitor IP, only hashed.
@@ -385,6 +418,10 @@ impl AnalyticsDb {
         entity_id: &str,
         country_code: Option<&str>,
     ) {
+        if !real_browser(user_agent) {
+            return;
+        }
+
         let date = self.today();
         self.inc(&format!("pageviews:{}", date), 1);
 
@@ -400,11 +437,17 @@ impl AnalyticsDb {
 
     /// Counts a visitor that searched, once per day.
     ///
+    /// Only for a [real browser][is_real_browser].
+    ///
     /// # Arguments
     ///
     /// * `ip` - Visitor IP, only hashed.
     /// * `user_agent` - Only hashed.
     pub fn record_searcher(&self, ip: &str, user_agent: &str) {
+        if !real_browser(user_agent) {
+            return;
+        }
+
         let hash = self.visitor_hash(ip, user_agent, "search", self.today());
         self.hll_add("searchers", hash);
     }
