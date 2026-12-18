@@ -1,4 +1,4 @@
-//! Tests for search helpers: search_endpoint::UserQtPrefs, discover, news and yadore API guards.
+//! Tests for search helpers: search_endpoint::UserQtPrefs, news and yadore API guards.
 
 use std::{fs, hash::Hasher};
 
@@ -6,7 +6,7 @@ use aes_gcm::{
     Aes256Gcm, Key, Nonce,
     aead::{Aead, KeyInit},
 };
-use prieco_core::{IMG_CACHE_DIR, PRIECO_META, favicon_url, url_to_domain_id, url_to_id};
+use prieco_core::{IMG_CACHE_DIR, favicon_url, url_to_domain_id, url_to_id};
 use rocket::{
     get,
     http::{Cookie, CookieJar},
@@ -14,9 +14,8 @@ use rocket::{
 };
 use twox_hash::XxHash64;
 
-use crate::support::{client, init, unique, unique_u64};
+use crate::support::{client, init, unique};
 use crate::web::functions::{
-    additional::discover::discover_and_ping_domains,
     remote_api::{img, news, yadore},
     search_endpoint::{UserQtPrefs, get_user_qt_prefs},
 };
@@ -131,110 +130,6 @@ fn qt_prefs_missing_or_invalid_cookie_is_default() {
             .dispatch();
         assert_eq!(r.into_string().unwrap(), "[]|[]|[]", "{:?}", bad);
     }
-}
-
-/* ───────────────────────────── discover ───────────────────────────── */
-
-#[tokio::test]
-async fn discover_empty_queries_do_nothing() {
-    init();
-    for q in ["", "   ", "\"\"", "''", " \" ' \t"] {
-        assert!(discover_and_ping_domains(q).await.is_empty(), "{:?}", q);
-    }
-}
-
-const DISCOVER_TLDS: &[&str] = &[
-    ".com",
-    ".net",
-    ".org",
-    ".info",
-    ".biz",
-    ".co",
-    ".io",
-    ".dev",
-    ".app",
-    ".ai",
-    ".tech",
-    ".xyz",
-    ".cloud",
-    ".software",
-    ".network",
-    ".digital",
-    ".me",
-    ".tv",
-    ".blog",
-    ".design",
-    ".art",
-    ".media",
-    ".video",
-    ".news",
-    ".shop",
-    ".store",
-    ".agency",
-    ".global",
-    ".online",
-    ".site",
-    ".pro",
-    ".company",
-    ".uk",
-    ".de",
-    ".fr",
-    ".nl",
-    ".eu",
-    ".it",
-    ".es",
-    ".pl",
-    ".ch",
-    ".se",
-    ".no",
-    ".dk",
-    ".fi",
-    ".us",
-    ".ca",
-    ".mx",
-    ".br",
-    ".jp",
-    ".cn",
-    ".in",
-    ".au",
-    ".nz",
-    ".sg",
-];
-
-struct MetaCleanup(Vec<[u8; 8]>);
-
-impl Drop for MetaCleanup {
-    fn drop(&mut self) {
-        for key in &self.0 {
-            let _ = PRIECO_META.meta_ks.remove(key);
-        }
-    }
-}
-
-#[tokio::test]
-async fn discover_skips_already_indexed_domains_across_all_url_variants() {
-    init();
-    let base = format!("disc{}", unique_u64());
-    let mut inserted_keys = Vec::with_capacity(DISCOVER_TLDS.len());
-
-    for (i, tld) in DISCOVER_TLDS.iter().enumerate() {
-        let domain = format!("{}{}", base, tld);
-        let url = match i % 4 {
-            0 => format!("https://{}/", domain),
-            1 => format!("https://www.{}/", domain),
-            2 => format!("http://{}/", domain),
-            _ => format!("http://www.{}/", domain),
-        };
-        let key = url_to_id(&url).to_be_bytes();
-        PRIECO_META.meta_ks.insert(key, b"1").unwrap();
-        inserted_keys.push(key);
-    }
-    let _cleanup = MetaCleanup(inserted_keys);
-
-    // Mixed case, quotes, and spaces normalize to `base` -> all 55 TLDs hit the index
-    let query = format!("  \"'{}'\"  ", base.to_uppercase());
-    let results = discover_and_ping_domains(&query).await;
-    assert!(results.is_empty());
 }
 
 /* ───────────────────────────── img cache hit ───────────────────────────── */

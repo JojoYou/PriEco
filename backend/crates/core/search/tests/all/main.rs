@@ -7,6 +7,7 @@
 mod support;
 
 mod decentralized;
+mod discover;
 mod goggles;
 mod hand;
 mod meaning;

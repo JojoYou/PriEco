@@ -795,14 +795,14 @@ pub async fn run_json(
 /// * `loc` - Prefered location.
 /// * `intent` - [QueryIntent].
 /// * `embed` - Query vector.
-/// * `_run_discovery` - Discovery search, currently off.
+/// * `discovery` - Discovery in the background, sends new URLs to the crawler, never waited for.
 /// * `goggles` - Filters.
 /// * `index` - Index to search.
 /// * `meter` - Counts the work, `None` doesn't count.
 ///
 /// # Returns
 ///
-/// (direct, full text, vector, discovery) results, each sorted.
+/// (direct, full text, vector, discovery) results, each sorted. Discovery is always empty.
 ///
 /// # Panics
 ///
@@ -814,7 +814,7 @@ pub async fn run_core_search(
     loc: &str,
     intent: &QueryIntent,
     embed: Vec<f32>,
-    _run_discovery: bool,
+    discovery: bool,
     goggles: Vec<Arc<GoggleRules>>,
     index: Arc<PriecoIndex>,
     meter: Option<Arc<WorkMeter>>,
@@ -828,7 +828,7 @@ pub async fn run_core_search(
     let record = Arc::ptr_eq(&index, &PRIECO_INDEX);
     let q_clone = query.to_string();
     let q_clone3 = q_clone.clone();
-    let _q_clone4 = q_clone.clone();
+    let q_clone4 = q_clone.clone();
 
     let fts_query = normalize_search_operators(&q_clone);
     let fts_original_query = fts_query.clone();
@@ -973,17 +973,13 @@ pub async fn run_core_search(
         final_res
     });
 
-    let discovery_task = tokio::spawn(async move {
-        /*if run_discovery {
-            discover_and_ping_domains(&q_clone4).await
-        } else {
-            Vec::new()
-        }*/
-        Vec::new()
-    });
+    if discovery {
+        tokio::spawn(async move {
+            crate::discover::discover(&q_clone4).await;
+        });
+    }
 
-    let (tantivy_ids, vector_ids, dir_ids, discovery_results) =
-        tokio::join!(tantivy_task, vector_task, dir_task, discovery_task);
+    let (tantivy_ids, vector_ids, dir_ids) = tokio::join!(tantivy_task, vector_task, dir_task);
 
     println!(
         "Total concurrent query time {:.3}s",
@@ -1009,17 +1005,15 @@ pub async fn run_core_search(
     let mut dir_results: Vec<WebDocument> = fetched_results.remove("DIR").unwrap_or_default();
     let mut tantivy_results: Vec<WebDocument> = fetched_results.remove("FTS").unwrap_or_default();
     let mut vector_results: Vec<WebDocument> = fetched_results.remove("IVF").unwrap_or_default();
-    let mut dis_results: Vec<WebDocument> = discovery_results.unwrap_or_default();
+    let dis_results: Vec<WebDocument> = Vec::new();
 
     dir_results.sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
     tantivy_results.sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
     vector_results.sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
-    dis_results.sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
 
     println!("DIR: {}", dir_results.len());
     println!("Tantivy: {}", tantivy_results.len());
     println!("IVF: {}", vector_results.len());
-    println!("DIS: {}", dis_results.len());
 
     if record {
         ANALYTICS.record_latency(Stage::Core, total_start.elapsed());
