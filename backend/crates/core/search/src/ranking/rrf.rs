@@ -5,7 +5,7 @@
 //! ## Architecture
 //!
 //! 1. Every result gets weight / (k + rank + 1), scores of the same URL are added.
-//!     * Weights: direct 3.0, discovery 0.5, other nodes 0.9, vector [IVF_WEIGHT], full text by [adjust_weights].
+//!     * Weights: direct 3.0, other nodes 0.9, vector [IVF_WEIGHT], full text by [adjust_weights].
 //!     * Full text and vector results in a different language: ×0.7 for Navigational, otherwise ×0.1.
 //!     * Page intent same as query intent: ×1.3.
 //! 2. `site:` or `domain:` in query keeps only that domain and its subdomains.
@@ -42,8 +42,6 @@ pub struct RRFParams<'r> {
     pub fts_results: Vec<WebDocument>,
     /// Vector search.
     pub ivf_results: Vec<WebDocument>,
-    /// Discovery search.
-    pub dis_results: Vec<WebDocument>,
     /// Results from other nodes.
     pub dec_results: Vec<WebDocument>,
     /// RRF constant, higher makes rank matter less.
@@ -64,8 +62,6 @@ pub fn run(params: RRFParams<'_>) -> Vec<WebDocument> {
     // Custom searching WEIGHTs
     /// Direct search weight.
     const DIR_WEIGHT: f32 = 3.0;
-    /// Discovery search weight.
-    const DIS_WEIGHT: f32 = 0.5;
     /// Other nodes weight.
     const FED_WEIGHT: f32 = 0.9;
 
@@ -75,7 +71,6 @@ pub fn run(params: RRFParams<'_>) -> Vec<WebDocument> {
         params.dir_results.len()
             + params.fts_results.len()
             + params.ivf_results.len()
-            + params.dis_results.len()
             + params.dec_results.len(),
     );
 
@@ -83,7 +78,6 @@ pub fn run(params: RRFParams<'_>) -> Vec<WebDocument> {
         (params.dir_results, DIR_WEIGHT, "DIR"),
         (params.fts_results, fts_weight, "FTS"),
         (params.ivf_results, IVF_WEIGHT, "IVF"),
-        (params.dis_results, DIS_WEIGHT, "DIS"),
         (params.dec_results, FED_WEIGHT, "DEC"),
     ];
 

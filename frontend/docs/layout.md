@@ -50,14 +50,6 @@ Index consists of
 
 - Helpful for root domain searches such as YouTube.
 
-**Discovery search**
-
-- Pings a lot of domains matching query. And waits (max 1s) for 200 response code.
-
-- Useful for root domain searches that PriEco doesn't yet know.
-
-- Successful findings are sent to PriEco web crawler.
-
 **Full-text search**
 
 - PriEco uses [Tantivy](https://github.com/quickwit-oss/tantivy).

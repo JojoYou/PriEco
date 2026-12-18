@@ -25,7 +25,6 @@ fn run(
     dir: Vec<WebDocument>,
     fts: Vec<WebDocument>,
     ivf: Vec<WebDocument>,
-    dis: Vec<WebDocument>,
     dec: Vec<WebDocument>,
 ) -> Vec<WebDocument> {
     init();
@@ -36,7 +35,6 @@ fn run(
         dir_results: dir,
         fts_results: fts,
         ivf_results: ivf,
-        dis_results: dis,
         dec_results: dec,
         k: K,
     })
@@ -57,7 +55,7 @@ const NEUTRAL: &str = "a b c";
 
 #[test]
 fn no_results_in_no_results_out() {
-    assert!(run(NEUTRAL, vec![], vec![], vec![], vec![], vec![]).is_empty());
+    assert!(run(NEUTRAL, vec![], vec![], vec![], vec![]).is_empty());
 }
 
 #[test]
@@ -66,7 +64,6 @@ fn single_source_keeps_rank_order() {
         NEUTRAL,
         vec![],
         docs(&["https://1.com", "https://2.com", "https://3.com"]),
-        vec![],
         vec![],
         vec![],
     );
@@ -84,7 +81,6 @@ fn scores_follow_rrf_formula() {
         docs(&["https://1.com", "https://2.com"]),
         vec![],
         vec![],
-        vec![],
     );
     assert!(close(out[0].search_score, 1.0 / (K + 1.0)));
     assert!(close(out[1].search_score, 1.0 / (K + 2.0)));
@@ -97,14 +93,12 @@ fn source_is_recorded() {
         docs(&["https://dir.com"]),
         docs(&["https://fts.com"]),
         docs(&["https://ivf.com"]),
-        docs(&["https://dis.com"]),
         docs(&["https://dec.com"]),
     );
     let src = |u: &str| out.iter().find(|d| d.url == u).unwrap().source.clone();
     assert_eq!(src("https://dir.com"), "DIR");
     assert_eq!(src("https://fts.com"), "FTS");
     assert_eq!(src("https://ivf.com"), "IVF");
-    assert_eq!(src("https://dis.com"), "DIS");
     assert_eq!(src("https://dec.com"), "DEC");
 }
 
@@ -112,19 +106,18 @@ fn source_is_recorded() {
 fn incoming_source_field_is_overwritten() {
     let mut d = doc("https://x.com");
     d.source = "SPOOFED".into();
-    let out = run(NEUTRAL, vec![], vec![d], vec![], vec![], vec![]);
+    let out = run(NEUTRAL, vec![], vec![d], vec![], vec![]);
     assert_eq!(out[0].source, "FTS");
 }
 
 #[test]
 fn source_weights_order_first_ranked_results() {
-    // DIR 3.0 > FTS 1.0 > FED 0.9 > DIS 0.5 > IVF 0.25 for rank 0
+    // DIR 3.0 > FTS 1.0 > FED 0.9 > IVF 0.25 for rank 0
     let out = run(
         NEUTRAL,
         docs(&["https://dir.com"]),
         docs(&["https://fts.com"]),
         vec![],
-        docs(&["https://dis.com"]),
         docs(&["https://dec.com"]),
     );
     assert_eq!(
@@ -132,13 +125,11 @@ fn source_weights_order_first_ranked_results() {
         vec![
             "https://dir.com",
             "https://fts.com",
-            "https://dec.com",
-            "https://dis.com"
+            "https://dec.com"
         ]
     );
     assert!(close(out[0].search_score, 3.0 / (K + 1.0)));
     assert!(close(out[2].search_score, 0.9 / (K + 1.0)));
-    assert!(close(out[3].search_score, 0.5 / (K + 1.0)));
 }
 
 #[test]
@@ -148,7 +139,6 @@ fn same_url_from_several_sources_is_merged_and_summed() {
         vec![],
         docs(&["https://x.com"]),
         docs(&["https://y.com", "https://x.com"]),
-        vec![],
         vec![],
     );
     assert_eq!(out.len(), 2);
@@ -161,9 +151,9 @@ fn same_url_from_several_sources_is_merged_and_summed() {
 #[test]
 fn source_chain_lists_each_engine_once_in_order() {
     let all = || docs(&["https://x.com"]);
-    let out = run(NEUTRAL, all(), all(), all(), all(), all());
+    let out = run(NEUTRAL, all(), all(), all(), all());
     assert_eq!(out.len(), 1);
-    assert_eq!(out[0].source, "DIR + FTS + IVF + DIS + DEC");
+    assert_eq!(out[0].source, "DIR + FTS + IVF + DEC");
 }
 
 #[test]
@@ -172,7 +162,6 @@ fn duplicate_inside_one_source_adds_score_but_not_source() {
         NEUTRAL,
         vec![],
         docs(&["https://x.com", "https://x.com"]),
-        vec![],
         vec![],
         vec![],
     );
@@ -194,7 +183,6 @@ fn k_zero_gives_inverse_rank() {
         dir_results: vec![],
         fts_results: docs(&["https://1.com", "https://2.com", "https://3.com"]),
         ivf_results: vec![],
-        dis_results: vec![],
         dec_results: vec![],
         k: 0.0,
     });
@@ -211,7 +199,6 @@ fn result_is_sorted_descending() {
         docs(&["https://d1.com", "https://d2.com"]),
         docs(&["https://f1.com", "https://f2.com", "https://f3.com"]),
         docs(&["https://i1.com", "https://f3.com"]),
-        docs(&["https://s1.com"]),
         docs(&["https://e1.com"]),
     );
     for w in out.windows(2) {
@@ -227,7 +214,7 @@ fn many_results() {
     let ivf: Vec<WebDocument> = (0..500)
         .map(|i| doc(&format!("https://f{}.com", 499 - i)))
         .collect();
-    let out = run(NEUTRAL, vec![], fts, ivf, vec![], vec![]);
+    let out = run(NEUTRAL, vec![], fts, ivf, vec![]);
     assert_eq!(out.len(), 500);
     assert!(out.iter().all(|d| d.source == "FTS + IVF"));
 }
@@ -240,7 +227,6 @@ fn fts_ivf_scores(query: &str) -> (f32, f32) {
         vec![],
         docs(&["https://fts.com"]),
         docs(&["https://ivf.com"]),
-        vec![],
         vec![],
     );
     let get = |u: &str| out.iter().find(|d| d.url == u).unwrap().search_score;
@@ -321,7 +307,6 @@ fn ivf_score(lang: &str, doc_lang: &str, intent: QueryIntent, source: &str) -> f
         dir_results: vec![],
         fts_results: fts,
         ivf_results: ivf,
-        dis_results: vec![],
         dec_results: vec![],
         k: K,
     });
@@ -379,7 +364,6 @@ fn lang_penalty(source: &str, intent: QueryIntent, doc_lang: &str) -> f32 {
             dir_results: pick("DIR"),
             fts_results: pick("FTS"),
             ivf_results: pick("IVF"),
-            dis_results: pick("DIS"),
             dec_results: pick("DEC"),
             k: K,
         })[0]
@@ -405,8 +389,8 @@ fn language_penalty_applies_to_full_text_and_vector_sources() {
 }
 
 #[test]
-fn language_penalty_skips_direct_discovered_and_federated_sources() {
-    for source in ["DIR", "DIS", "DEC"] {
+fn language_penalty_skips_direct_and_federated_sources() {
+    for source in ["DIR", "DEC"] {
         for intent in [QueryIntent::Unknown, QueryIntent::Navigational] {
             assert!(
                 close(lang_penalty(source, intent, "de"), 1.0),
@@ -470,8 +454,7 @@ fn matching_non_unknown_intent_boosts_score_by_30_percent() {
             dir_results: vec![],
             fts_results: vec![matching],
             ivf_results: vec![],
-            dis_results: vec![],
-            dec_results: vec![],
+                dec_results: vec![],
             k: K,
         });
         assert!(
@@ -490,8 +473,7 @@ fn matching_non_unknown_intent_boosts_score_by_30_percent() {
             dir_results: vec![],
             fts_results: vec![non_matching],
             ivf_results: vec![],
-            dis_results: vec![],
-            dec_results: vec![],
+                dec_results: vec![],
             k: K,
         });
         assert!(
@@ -512,7 +494,6 @@ fn matching_non_unknown_intent_boosts_score_by_30_percent() {
         dir_results: vec![],
         fts_results: vec![unknown_doc],
         ivf_results: vec![],
-        dis_results: vec![],
         dec_results: vec![],
         k: K,
     });
@@ -522,7 +503,7 @@ fn matching_non_unknown_intent_boosts_score_by_30_percent() {
 /* ───────────────────────────── site: / domain: filters ───────────────────────────── */
 
 fn site_filter(query: &str, urls_in: &[&str]) -> Vec<String> {
-    run(query, vec![], docs(urls_in), vec![], vec![], vec![])
+    run(query, vec![], docs(urls_in), vec![], vec![])
         .into_iter()
         .map(|d| d.url)
         .collect()
@@ -601,7 +582,6 @@ fn http_duplicate_of_https_is_removed() {
         docs(&["http://a.com/x", "https://a.com/x"]),
         vec![],
         vec![],
-        vec![],
     );
     assert_eq!(urls(&out), vec!["https://a.com/x"]);
 }
@@ -614,14 +594,12 @@ fn http_duplicate_with_trailing_slash_difference_is_removed() {
         docs(&["http://a.com/x/", "https://a.com/x"]),
         vec![],
         vec![],
-        vec![],
     );
     assert_eq!(urls(&out), vec!["https://a.com/x"]);
     let out = run(
         NEUTRAL,
         vec![],
         docs(&["https://a.com/x/", "http://a.com/x"]),
-        vec![],
         vec![],
         vec![],
     );
@@ -636,7 +614,6 @@ fn http_without_https_twin_is_kept() {
         docs(&["http://a.com/x", "https://a.com/y"]),
         vec![],
         vec![],
-        vec![],
     );
     assert_eq!(out.len(), 2);
 }
@@ -647,7 +624,6 @@ fn https_root_and_http_root_dedup() {
         NEUTRAL,
         vec![],
         docs(&["http://a.com", "https://a.com/"]),
-        vec![],
         vec![],
         vec![],
     );

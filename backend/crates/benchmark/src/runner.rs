@@ -8,7 +8,7 @@
 //! 1. [**Prepare**:][dataset::index::prepare] Download each dataset of [DATASETS] with a selected set, build its own index once.
 //! 2. [**Search**:][search_db::run_json] Every judged query of each query set on that index.
 //!     * Only sets listed in [SETS_FILE], read on every run, all when it's empty.
-//!     * No cache, peers or discovery, the official index is never touched.
+//!     * No cache or peers, the official index is never touched.
 //!     * Ranking after every pipeline stage is recorded too.
 //! 3. [**Run file**:][quality::write_run] TREC run file per query set for scoring, in 'quality/'.
 //!     * 'run_<set>.trec' is the final ranking, 'run_<set>.<stage>.trec' one per stage.

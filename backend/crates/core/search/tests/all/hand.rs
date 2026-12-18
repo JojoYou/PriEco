@@ -321,7 +321,7 @@ fn load_time_buckets() {
 
 #[test]
 fn unknown_load_time_counts_as_fastest() {
-    // Documents current behaviour: load 0.0 (unknown, e.g. discovered pages) and
+    // Documents current behaviour: load 0.0 (unknown) and
     // negative values get the "very fast" boost
     for load in [0.0, -1.0] {
         let mut d = base("http://a.xyz");

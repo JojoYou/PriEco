@@ -63,7 +63,7 @@ To not just rely on keywords and have semantic search PriEco generates vectors o
 
 At this point we are ready to perform a search
 
-PriEco does 4 parallel searches at the same time
+PriEco does 3 parallel searches at the same time
 
 These are:
 
@@ -72,14 +72,6 @@ These are:
 - Checks for domain results of .com, .net, .org where domain is trimmed query.
 
 - Helpful for root domain searches such as YouTube.
-
-**Discovery search**
-
-- Pings a lot of domains matching query. And waits (max 1s) for 200 response code.
-
-- Useful for root domain searches that PriEco doesn't yet know.
-
-- Successful findings are sent to PriEco web crawler.
 
 **Full-text search**
 

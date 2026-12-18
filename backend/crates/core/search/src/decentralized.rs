@@ -440,7 +440,7 @@ pub async fn gossip_sync(
 
 /// Answers [FedQuery] of other nodes.
 ///
-/// Request max 1 MB. Search runs on own index without discovery and other nodes,
+/// Request max 1 MB. Search runs on own index without other nodes,
 /// results are merged with [RRF][ranking::rrf] (k = 60) and cut to 20.
 #[derive(Debug, Clone)]
 pub struct SearchProtocol {
@@ -472,13 +472,12 @@ impl ProtocolHandler for SearchProtocol {
 
                 let embed = fed_query.embed.clone();
 
-                let (dir_results, tantivy_results, vector_results, dis_results) = run_core_search(
+                let (dir_results, tantivy_results, vector_results) = run_core_search(
                     &fed_query.query,
                     &fed_query.lang,
                     &fed_query.loc,
                     &intent,
                     embed,
-                    false,
                     Vec::new(),
                     PRIECO_INDEX.clone(),
                     None,
@@ -492,7 +491,6 @@ impl ProtocolHandler for SearchProtocol {
                     dir_results,
                     fts_results: tantivy_results,
                     ivf_results: vector_results,
-                    dis_results,
                     dec_results: Vec::new(),
                     k: 10.0,
                 });

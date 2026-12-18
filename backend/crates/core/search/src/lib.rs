@@ -5,7 +5,6 @@
 //! * [search_db] - Index search: Tantivy + vectors, reranking, peers.
 //! * [ranking] - Ranking and query understanding.
 //! * [decentralized] - Peers find each other and search each other's index over Iroh.
-//! * [discover] - Discovery results, sent to the crawler.
 //!
 //! ## Metadata
 //!
@@ -15,7 +14,6 @@
 //! * Last Modified: 2026-12-09
 
 pub mod decentralized;
-pub mod discover;
 pub mod search_db;
 
 /// Ranking and query understanding.

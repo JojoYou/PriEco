@@ -218,7 +218,6 @@ pub async fn run(params: SearchDBParams<'_>) {
                 source_engine = source_engine.replace("FTS", "🔍 Keyword");
                 source_engine = source_engine.replace("IVF", "🤖 Semantic");
                 source_engine = source_engine.replace("DIR", "🗂️ Directory");
-                source_engine = source_engine.replace("DIS", "🌐 Discovered");
             }
 
             let content = item.get("content").and_then(|v| v.as_str()).unwrap_or("");
@@ -287,14 +286,10 @@ pub type StageTrace = Vec<(&'static str, Vec<String>)>;
 ///
 /// Embeds query.
 ///
-/// Performs 4 differnt styles of searches at the same time.
+/// Performs 3 differnt styles of searches at the same time.
 /// * Direct search
 ///     * Checks for domain results of .com, .net, .org where domain is trimmed query.
 ///     * Helpful for root domain searches such as YouTube.
-/// * Discovery search
-///     * Pings a lot of domains matching query. And waits (max 1s) for 20 response code.
-///     * Useful for root domain searches that PriEco doesn't yet know.
-///     * Successful findings are sent to PriEco web crawler.
 /// * Full-text search
 ///     * PriEco uses Tantivy(https://github.com/quickwit-oss/tantivy).
 ///     * Tantivy checks for keywords in web page `title`, `description`, `content` (first 500 page characters), `keywords` (manually set keywords by page).
@@ -334,7 +329,7 @@ pub type StageTrace = Vec<(&'static str, Vec<String>)>;
 /// * `trace` - Ranking after every stage for the benchmark, `None` records nothing.
 ///     * Stages: 'tantivy', 'ivf', 'rrf', 'hand', 'pagerank', 'rerank'.
 ///
-/// Any other index than [PRIECO_INDEX] skips [QUERY_CACHE], peers and discovery,
+/// Any other index than [PRIECO_INDEX] skips [QUERY_CACHE] and peers,
 /// so benchmark results never reach users, peers or the official index.
 ///
 /// # Returns
@@ -415,7 +410,6 @@ pub async fn run_json(
                 &loc_clone,
                 &int_clone,
                 emb_clone,
-                official_index,
                 g_clone,
                 index_clone,
                 core_meter,
@@ -525,7 +519,7 @@ pub async fn run_json(
         let (local_res, dec_res) = tokio::join!(local_task, experts_task);
         let _rrf_work = work::span(meter.as_deref());
 
-        let ((dir_results, tantivy_results, vector_results, discovery_results), core_elapsed) =
+        let ((dir_results, tantivy_results, vector_results), core_elapsed) =
             local_res.unwrap();
         let decentralized_results = dec_res.unwrap();
 
@@ -555,7 +549,6 @@ pub async fn run_json(
             dir_results,
             fts_results: tantivy_results,
             ivf_results: vector_results,
-            dis_results: discovery_results,
             dec_results: decentralized_results,
             k: 10.0,
         });
@@ -795,14 +788,13 @@ pub async fn run_json(
 /// * `loc` - Prefered location.
 /// * `intent` - [QueryIntent].
 /// * `embed` - Query vector.
-/// * `discovery` - Discovery in the background, sends new URLs to the crawler, never waited for.
 /// * `goggles` - Filters.
 /// * `index` - Index to search.
 /// * `meter` - Counts the work, `None` doesn't count.
 ///
 /// # Returns
 ///
-/// (direct, full text, vector, discovery) results, each sorted. Discovery is always empty.
+/// (direct, full text, vector) results, each sorted.
 ///
 /// # Panics
 ///
@@ -814,21 +806,14 @@ pub async fn run_core_search(
     loc: &str,
     intent: &QueryIntent,
     embed: Vec<f32>,
-    discovery: bool,
     goggles: Vec<Arc<GoggleRules>>,
     index: Arc<PriecoIndex>,
     meter: Option<Arc<WorkMeter>>,
-) -> (
-    Vec<WebDocument>,
-    Vec<WebDocument>,
-    Vec<WebDocument>,
-    Vec<WebDocument>,
-) {
+) -> (Vec<WebDocument>, Vec<WebDocument>, Vec<WebDocument>) {
     let total_start = std::time::Instant::now();
     let record = Arc::ptr_eq(&index, &PRIECO_INDEX);
     let q_clone = query.to_string();
     let q_clone3 = q_clone.clone();
-    let q_clone4 = q_clone.clone();
 
     let fts_query = normalize_search_operators(&q_clone);
     let fts_original_query = fts_query.clone();
@@ -973,12 +958,6 @@ pub async fn run_core_search(
         final_res
     });
 
-    if discovery {
-        tokio::spawn(async move {
-            crate::discover::discover(&q_clone4).await;
-        });
-    }
-
     let (tantivy_ids, vector_ids, dir_ids) = tokio::join!(tantivy_task, vector_task, dir_task);
 
     println!(
@@ -1005,7 +984,6 @@ pub async fn run_core_search(
     let mut dir_results: Vec<WebDocument> = fetched_results.remove("DIR").unwrap_or_default();
     let mut tantivy_results: Vec<WebDocument> = fetched_results.remove("FTS").unwrap_or_default();
     let mut vector_results: Vec<WebDocument> = fetched_results.remove("IVF").unwrap_or_default();
-    let dis_results: Vec<WebDocument> = Vec::new();
 
     dir_results.sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
     tantivy_results.sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
@@ -1019,7 +997,7 @@ pub async fn run_core_search(
         ANALYTICS.record_latency(Stage::Core, total_start.elapsed());
     }
 
-    (dir_results, tantivy_results, vector_results, dis_results)
+    (dir_results, tantivy_results, vector_results)
 }
 
 /// Work of one search of the official index, sent to [ANALYTICS] when dropped.

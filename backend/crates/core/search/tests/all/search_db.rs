@@ -219,13 +219,12 @@ async fn run_core_search_dir_fts_and_work_meter_accounting() {
         ],
     );
 
-    let (dir_res, fts_res, ivf_res, dis_res) = run_core_search(
+    let (dir_res, fts_res, ivf_res) = run_core_search(
         "quasar",
         "en",
         "us",
         &QueryIntent::Navigational,
         vec![0.0; 384],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -243,7 +242,6 @@ async fn run_core_search_dir_fts_and_work_meter_accounting() {
         assert!(d.search_score > 0.0 && d.search_score < 1.0);
     }
     assert!(ivf_res.is_empty());
-    assert!(dis_res.is_empty());
 
     // WorkMeter recorded DIR, FTS, IVF (attempted since no operator), Fetch, and MetaBytes
     let snap = index.meter.as_ref().unwrap().snapshot();
@@ -255,13 +253,12 @@ async fn run_core_search_dir_fts_and_work_meter_accounting() {
 
     // Operator query skips IVF search so IvfNs stays unchanged
     let ivf_before = snap[Work::IvfNs as usize];
-    let (dir_site, fts_site, _, _) = run_core_search(
+    let (dir_site, fts_site, _) = run_core_search(
         "site:quasar.com",
         "en",
         "us",
         &QueryIntent::Navigational,
         vec![0.0; 384],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -314,13 +311,12 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
     );
 
     // intitle: matches title only
-    let (_, fts, _, _) = run_core_search(
+    let (_, fts, _) = run_core_search(
         "intitle:nebula",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -332,13 +328,12 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
     assert!(urls.contains(&"https://beta.example/page"));
 
     // before: and after: date operators (QueryParser defaults to OR, so use + to require both clauses)
-    let (_, before_res, _, _) = run_core_search(
+    let (_, before_res, _) = run_core_search(
         "+nebula +before:2026-01-01",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -347,13 +342,12 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
     assert_eq!(before_res.len(), 1);
     assert_eq!(before_res[0].url, "https://www.alpha.example/old");
 
-    let (_, after_res, _, _) = run_core_search(
+    let (_, after_res, _) = run_core_search(
         "+nebula +after:2026-01-01",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -363,13 +357,12 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
     assert!(after_res.iter().all(|d| d.date > 260101));
 
     // Malformed date (month 99) does not panic
-    let (_, _, _, _) = run_core_search(
+    let (_, _, _) = run_core_search(
         "nebula before:2026-99-99",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -377,13 +370,12 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
     .await;
 
     // Pipe " | " translates to OR
-    let (_, or_res, _, _) = run_core_search(
+    let (_, or_res, _) = run_core_search(
         "cobalt | xenon",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -396,13 +388,12 @@ async fn run_core_search_operators_intitle_dates_pipe_and_site() {
         "nebula site:alpha.example",
         "nebula domain:https://www.alpha.example/",
     ] {
-        let (_, site_res, _, _) = run_core_search(
+        let (_, site_res, _) = run_core_search(
             op,
             "en",
             "us",
             &QueryIntent::Unknown,
             vec![],
-            false,
             vec![],
             index.clone(),
             index.meter.clone(),
@@ -442,13 +433,12 @@ async fn run_core_search_local_intent_filters_loc_and_discard_goggle_restricts_d
     );
 
     // Local intent + specific loc filters to that country
-    let (_, local_sk, _, _) = run_core_search(
+    let (_, local_sk, _) = run_core_search(
         "sourdough",
         "sk",
         "sk",
         &QueryIntent::Local,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -458,13 +448,12 @@ async fn run_core_search_local_intent_filters_loc_and_discard_goggle_restricts_d
     assert_eq!(local_sk[0].loc, "sk");
 
     // Local intent with loc = "all" returns both
-    let (_, local_all, _, _) = run_core_search(
+    let (_, local_all, _) = run_core_search(
         "sourdough",
         "all",
         "all",
         &QueryIntent::Local,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -480,13 +469,12 @@ async fn run_core_search_local_intent_filters_loc_and_discard_goggle_restricts_d
     rules
         .boost
         .insert(url_to_domain_id("https://bakery-de.example/"), 2.0);
-    let (_, goggle_res, _, _) = run_core_search(
+    let (_, goggle_res, _) = run_core_search(
         "sourdough",
         "all",
         "all",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![Arc::new(rules)],
         index.clone(),
         index.meter.clone(),
@@ -515,13 +503,12 @@ async fn run_core_search_cjk_cutoff_skips_fts_at_15_chars() {
     );
 
     // Short Japanese query (< 15 chars) searches Tantivy
-    let (_, short_res, _, _) = run_core_search(
+    let (_, short_res, _) = run_core_search(
         "検索エンジン",
         "ja",
         "jp",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -532,13 +519,12 @@ async fn run_core_search_cjk_cutoff_skips_fts_at_15_chars() {
     // 15+ char Japanese query hits the CJK cutoff and returns empty FTS
     let long_ja = "検索エンジンのテストページです"; // 15 chars
     assert!(long_ja.chars().count() >= 15);
-    let (_, long_res, _, _) = run_core_search(
+    let (_, long_res, _) = run_core_search(
         long_ja,
         "ja",
         "jp",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -590,13 +576,12 @@ async fn run_core_search_skips_corrupt_zstd_and_invalid_json_meta() {
         .insert(url_to_id(&bad_json.url).to_be_bytes(), &broken_json_zst)
         .unwrap();
 
-    let (_, fts, _, _) = run_core_search(
+    let (_, fts, _) = run_core_search(
         "zirconium",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -677,13 +662,12 @@ async fn run_core_search_supports_non_fast_doc_id_fallback_schema() {
         )],
     );
 
-    let (_, fts, _, _) = run_core_search(
+    let (_, fts, _) = run_core_search(
         "palladium",
         "en",
         "us",
         &QueryIntent::Unknown,
         vec![],
-        false,
         vec![],
         index.clone(),
         index.meter.clone(),
@@ -704,7 +688,6 @@ async fn search_cpu_ns(index: &Arc<PriecoIndex>) -> u64 {
             "us",
             &QueryIntent::Unknown,
             vec![],
-            false,
             vec![],
             index.clone(),
             index.meter.clone(),
