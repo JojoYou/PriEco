@@ -409,7 +409,7 @@ extern "C" __global__ void topk_argmax(
                 }
 
                 if let Ok(meta) = std::fs::metadata(&zst_path) {
-                    if meta.len() > 1_073_741_824 {
+                    if meta.len() > 67_108_864 {
                         return None;
                     }
                 } else {

@@ -25,7 +25,10 @@
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering as AtomicOrdering},
+    },
     time::{Duration, Instant},
 };
 
@@ -40,8 +43,8 @@ use rayon::{current_num_threads, iter::ParallelIterator, slice::ParallelSlice};
 use regex::Regex;
 use serde_json::Value as Json_Value;
 use tantivy::{
-    Term,
-    collector::{Collector, TopDocs},
+    DocAddress, DocId, Score, SegmentReader, Term,
+    collector::TopNComputer,
     columnar::Column,
     query::{BooleanQuery, BoostQuery, EnableScoring, Occur, Query, TermQuery, TermSetQuery},
     schema::{IndexRecordOption, Value},
@@ -72,6 +75,7 @@ use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 */
 /// Max full text results.
 const MAX_FTS: usize = 160;
+const FTS_DEADLINE: Duration = Duration::from_secs(1);
 /// Max vector results.
 const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
@@ -401,8 +405,9 @@ pub async fn run_json(
         let index_clone = index.clone();
         let core_meter = meter.clone();
 
+        let core_start = Instant::now();
         let local_task = tokio::spawn(async move {
-            run_core_search(
+            let res = run_core_search(
                 &q_clone,
                 &l_clone,
                 &loc_clone,
@@ -413,7 +418,8 @@ pub async fn run_json(
                 index_clone,
                 core_meter,
             )
-            .await
+            .await;
+            (res, core_start.elapsed())
         });
 
         let experts_task = tokio::spawn(async move {
@@ -517,7 +523,8 @@ pub async fn run_json(
         let (local_res, dec_res) = tokio::join!(local_task, experts_task);
         let _rrf_work = work::span(meter.as_deref());
 
-        let (dir_results, tantivy_results, vector_results, discovery_results) = local_res.unwrap();
+        let ((dir_results, tantivy_results, vector_results, discovery_results), core_elapsed) =
+            local_res.unwrap();
         let decentralized_results = dec_res.unwrap();
 
         if let Some(stages) = trace.as_mut() {
@@ -584,7 +591,7 @@ pub async fn run_json(
             });
         }
 
-        if official_index {
+        if official_index && core_elapsed < FTS_DEADLINE {
             let mut cache = QUERY_CACHE.write();
             if cache.len() > 5_000 {
                 cache.clear();
@@ -1140,22 +1147,52 @@ fn search_tantivy(
     };
 
     let searcher = index.reader.searcher();
-    let collector = TopDocs::with_limit(limit).order_by_score();
     let weight = final_query
         .weight(EnableScoring::enabled_from_searcher(&searcher))
         .ok()?;
+    let deadline = Instant::now() + FTS_DEADLINE;
+    let shared_threshold = AtomicU32::new(0);
+    let mut segment_order: Vec<(usize, &SegmentReader)> =
+        searcher.segment_readers().iter().enumerate().collect();
+    segment_order.sort_unstable_by_key(|(_, segment)| Reverse(segment.num_docs()));
     let segments = searcher
         .index()
         .search_executor()
         .map(
-            |(ord, segment)| {
+            |(ord, segment)| -> tantivy::Result<Vec<(Score, DocAddress)>> {
+                if Instant::now() >= deadline {
+                    return Ok(Vec::new());
+                }
                 let _work = work::span(meter);
-                collector.collect_segment(weight.as_ref(), ord as u32, segment)
+                let alive = segment.alive_bitset();
+                let mut top_n: TopNComputer<Score, DocId, _> = TopNComputer::new(limit);
+                weight.for_each_pruning(Score::MIN, segment, &mut |doc, score| {
+                    if Instant::now() >= deadline {
+                        return Score::MAX;
+                    }
+
+                    if !alive.is_some_and(|bitset| bitset.is_deleted(doc)) {
+                        top_n.push(score, doc);
+                    }
+                    if let Some(local) = top_n.threshold {
+                        shared_threshold
+                            .fetch_max(local.max(0.0).to_bits(), AtomicOrdering::Relaxed);
+                    }
+                    let shared = f32::from_bits(shared_threshold.load(AtomicOrdering::Relaxed));
+                    top_n.threshold.unwrap_or(Score::MIN).max(shared)
+                })?;
+                Ok(top_n
+                    .into_vec()
+                    .into_iter()
+                    .map(|hit| (hit.sort_key, DocAddress::new(ord as u32, hit.doc)))
+                    .collect())
             },
-            searcher.segment_readers().iter().enumerate(),
+            segment_order.into_iter(),
         )
         .ok()?;
-    let top_docs = collector.merge_fruits(segments).ok()?;
+    let mut top_docs: Vec<(Score, DocAddress)> = segments.into_iter().flatten().collect();
+    top_docs.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+    top_docs.truncate(limit);
 
     let mut id_score_vec: Vec<(u64, f32)> = Vec::with_capacity(top_docs.len());
 
