@@ -44,6 +44,8 @@ use tokio::{
 static GLOBAL: prieco_core::work::CountingAlloc<Jemalloc> =
     prieco_core::work::CountingAlloc(Jemalloc);
 
+static IROH_NODE: OnceLock<(Gossip, Router, TopicId)> = OnceLock::new();
+
 /*
   Import system libraries
 */
@@ -52,7 +54,7 @@ use std::{
     process::exit,
     str::FromStr,
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::{sleep, spawn},
@@ -109,7 +111,7 @@ use prieco_web::{
 ///
 /// # Panics
 ///
-/// If config, Iroh or embedding model can't be loaded.
+/// If config or embedding model can't be loaded.
 #[main]
 #[allow(clippy::result_large_err)]
 async fn main() -> Result<(), rocket::Error> {
@@ -208,72 +210,83 @@ async fn main() -> Result<(), rocket::Error> {
     }
 
     // Decentralization
-    let peer_ticket_env = std::env::var("PRIECO_TICKET").unwrap_or_default();
-
     let iroh_secret_key: SecretKey = get_iroh_secret();
-    let iroh_endpoint: Endpoint = Endpoint::builder(N0)
-        .secret_key(iroh_secret_key.clone())
-        .bind()
-        .await
-        .unwrap();
-    let _ = IROH_ENDPOINT.set(iroh_endpoint.clone());
-
-    let iroh_gossip: Gossip = Gossip::builder().spawn(iroh_endpoint.clone());
-
     let pub_key_bytes = *iroh_secret_key.public().as_bytes();
-    let my_profile = build_node_profile(pub_key_bytes);
-    let search_protocol = SearchProtocol {
-        profile: my_profile.clone(),
-    };
 
-    let iroh_router: Router = Router::builder(iroh_endpoint.clone())
-        .accept(ALPN, iroh_gossip.clone())
-        .accept(b"prieco-search/0", search_protocol)
-        .spawn();
-    let mut iroh_peers: Vec<PublicKey> = vec![];
-
-    let mut iroh_topic_id = TopicId::from_bytes([23u8; 32]);
-    if !peer_ticket_env.is_empty() {
-        if let Ok(peer_ticket) = Ticket::from_str(&peer_ticket_env) {
-            iroh_topic_id = peer_ticket.topic;
-
-            for addr in peer_ticket.endpoints {
-                for ip in addr.ip_addrs() {
-                    iroh_endpoint.add_external_addr(*ip).await;
-                }
-                iroh_peers.push(addr.id);
-            }
-            println!("Loaded peer ticket! Joining topic: {:?}", iroh_topic_id);
-        } else {
-            println!("Failed to parse the provided peer ticket.");
-        }
-    }
-
-    let ticket = Ticket {
-        topic: iroh_topic_id,
-        endpoints: vec![iroh_endpoint.addr()],
-    };
-
-    println!("Your ticket to invite others is: {}", ticket);
-
-    let gossip_clone = iroh_gossip.clone();
-    let cache_clone = PROFILE_CACHE.clone();
-    let topic_clone = iroh_topic_id;
-
-    // Background tasks
     tokio::spawn(async move {
+        let peer_ticket_env = std::env::var("PRIECO_TICKET").unwrap_or_default();
+
+        let iroh_endpoint: Endpoint = match Endpoint::builder(N0)
+            .secret_key(iroh_secret_key)
+            .bind()
+            .await
+        {
+            Ok(endpoint) => endpoint,
+            Err(e) => {
+                eprintln!("Failed to start iroh! {}", e);
+                return;
+            }
+        };
+        let _ = IROH_ENDPOINT.set(iroh_endpoint.clone());
+
+        let iroh_gossip: Gossip = Gossip::builder().spawn(iroh_endpoint.clone());
+
+        let Ok(my_profile) =
+            tokio::task::spawn_blocking(move || build_node_profile(pub_key_bytes)).await
+        else {
+            eprintln!("Failed to build node profile!");
+            return;
+        };
+        let search_protocol = SearchProtocol {
+            profile: my_profile.clone(),
+        };
+
+        let iroh_router: Router = Router::builder(iroh_endpoint.clone())
+            .accept(ALPN, iroh_gossip.clone())
+            .accept(b"prieco-search/0", search_protocol)
+            .spawn();
+        let mut iroh_peers: Vec<PublicKey> = vec![];
+
+        let mut iroh_topic_id = TopicId::from_bytes([23u8; 32]);
+        if !peer_ticket_env.is_empty() {
+            if let Ok(peer_ticket) = Ticket::from_str(&peer_ticket_env) {
+                iroh_topic_id = peer_ticket.topic;
+
+                for addr in peer_ticket.endpoints {
+                    for ip in addr.ip_addrs() {
+                        iroh_endpoint.add_external_addr(*ip).await;
+                    }
+                    iroh_peers.push(addr.id);
+                }
+                println!("Loaded peer ticket! Joining topic: {:?}", iroh_topic_id);
+            } else {
+                println!("Failed to parse the provided peer ticket.");
+            }
+        }
+
+        let ticket = Ticket {
+            topic: iroh_topic_id,
+            endpoints: vec![iroh_endpoint.addr()],
+        };
+
+        println!("Your ticket to invite others is: {}", ticket);
+
+        let _ = IROH_NODE.set((iroh_gossip.clone(), iroh_router, iroh_topic_id));
+
         if let Err(e) = gossip_sync(
-            gossip_clone,
-            topic_clone,
+            iroh_gossip,
+            iroh_topic_id,
             iroh_peers,
             my_profile,
-            cache_clone,
+            PROFILE_CACHE.clone(),
         )
         .await
         {
             println!("Gossip sync failed: {}", e);
         }
     });
+
+    // Background tasks
     tokio::spawn(flush_loop());
     tokio::spawn(purge_free_loop());
 
@@ -286,12 +299,7 @@ async fn main() -> Result<(), rocket::Error> {
     tokio::spawn(async { ANALYTICS.background_purge_task().await });
 
     // Launch Rocket web server
-    let topic_shutdown = iroh_topic_id;
-    let pub_key_shutdown = pub_key_bytes;
-
     if let Some(embedding_service) = embedding_service {
-        let gossip_shutdown = iroh_gossip.clone();
-
         // sends SIGUSR1 to Benchmark on "make benchmark"
         let benchmark_embedding = embedding_service.clone();
         tokio::spawn(async move {
@@ -316,23 +324,25 @@ async fn main() -> Result<(), rocket::Error> {
         let rocket_web =
             server::build(embedding_service).attach(AdHoc::on_shutdown("Flush DBs", move |_| {
                 Box::pin(async move {
-                    println!("Broadcasting offline status to peers...");
-                    let offline_msg = serde_json::json!({
-                        "offline": pub_key_shutdown
-                    });
+                    if let Some((gossip, router, topic)) = IROH_NODE.get() {
+                        println!("Broadcasting offline status to peers...");
+                        let offline_msg = serde_json::json!({
+                            "offline": pub_key_bytes
+                        });
 
-                    if let Ok(payload) = serde_json::to_vec(&offline_msg)
-                        && let Ok(ticket) = gossip_shutdown.subscribe(topic_shutdown, vec![]).await
-                    {
-                        let (sender, _) = ticket.split();
-                        let _ = sender.broadcast(payload.into()).await;
+                        if let Ok(payload) = serde_json::to_vec(&offline_msg)
+                            && let Ok(ticket) = gossip.subscribe(*topic, vec![]).await
+                        {
+                            let (sender, _) = ticket.split();
+                            let _ = sender.broadcast(payload.into()).await;
+                        }
+
+                        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+                        if let Err(e) = router.shutdown().await {
+                            eprintln!("Failed to shut down iroh router! {}", e);
+                        };
                     }
-
-                    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-
-                    if let Err(e) = iroh_router.shutdown().await {
-                        eprintln!("Failed to shut down iroh router! {}", e);
-                    };
 
                     println!("Flushing Fjall to disk...");
                     let _ = PRIECO_META.meta_db.persist(PersistMode::SyncAll);
@@ -374,23 +384,25 @@ async fn main() -> Result<(), rocket::Error> {
             } => {}
         }
 
-        println!("Broadcasting offline status to peers...");
-        let offline_msg = serde_json::json!({
-            "offline": pub_key_shutdown
-        });
+        if let Some((gossip, router, topic)) = IROH_NODE.get() {
+            println!("Broadcasting offline status to peers...");
+            let offline_msg = serde_json::json!({
+                "offline": pub_key_bytes
+            });
 
-        if let Ok(payload) = serde_json::to_vec(&offline_msg)
-            && let Ok(ticket) = iroh_gossip.subscribe(topic_shutdown, vec![]).await
-        {
-            let (sender, _) = ticket.split();
-            let _ = sender.broadcast(payload.into()).await;
+            if let Ok(payload) = serde_json::to_vec(&offline_msg)
+                && let Ok(ticket) = gossip.subscribe(*topic, vec![]).await
+            {
+                let (sender, _) = ticket.split();
+                let _ = sender.broadcast(payload.into()).await;
+            }
+
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+
+            if let Err(e) = router.shutdown().await {
+                eprintln!("Failed to shut down iroh router! {}", e);
+            };
         }
-
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-
-        if let Err(e) = iroh_router.shutdown().await {
-            eprintln!("Failed to shut down iroh router! {}", e);
-        };
 
         println!("Flushing Fjall to disk...");
         let _ = PRIECO_META.meta_db.persist(PersistMode::SyncAll);
