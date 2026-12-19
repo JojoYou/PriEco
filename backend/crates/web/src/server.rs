@@ -184,6 +184,7 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 search,
                 search_post,
                 results_htmls,
+                count_query,
                 api,
                 stats,
                 cache_ver,

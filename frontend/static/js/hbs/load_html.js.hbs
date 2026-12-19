@@ -116,21 +116,3 @@ if (placeholder && searchForm?.method === "get") {
     if (new URLSearchParams(location.search).get("q") !== query) location.reload();
   });
 }
-
-if (location.pathname === "/" && searchForm?.method === "get" && HTMLScriptElement.supports?.("speculationrules")) {
-  let rules;
-  let timer;
-  searchForm.addEventListener("input", () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const formParams = new URLSearchParams(new FormData(searchForm));
-      const q = formParams.get("q") || "";
-      rules?.remove();
-      if (!q.trim() || hasBang(q)) return;
-      rules = document.createElement("script");
-      rules.type = "speculationrules";
-      rules.textContent = JSON.stringify({ prerender: [{ source: "list", urls: ["/search?" + formParams] }] });
-      document.head.append(rules);
-    }, 300);
-  });
-}

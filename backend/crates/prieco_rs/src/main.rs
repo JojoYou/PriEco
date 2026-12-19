@@ -344,6 +344,9 @@ async fn main() -> Result<(), rocket::Error> {
                         };
                     }
 
+                    println!("Flushing Analytics to disk...");
+                    ANALYTICS.flush();
+
                     println!("Flushing Fjall to disk...");
                     let _ = PRIECO_META.meta_db.persist(PersistMode::SyncAll);
                     if let Some(blobs) = Lazy::get(&PRIECO_BLOBS) {

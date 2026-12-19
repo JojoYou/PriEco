@@ -519,8 +519,7 @@ pub async fn run_json(
         let (local_res, dec_res) = tokio::join!(local_task, experts_task);
         let _rrf_work = work::span(meter.as_deref());
 
-        let ((dir_results, tantivy_results, vector_results), core_elapsed) =
-            local_res.unwrap();
+        let ((dir_results, tantivy_results, vector_results), core_elapsed) = local_res.unwrap();
         let decentralized_results = dec_res.unwrap();
 
         if let Some(stages) = trace.as_mut() {

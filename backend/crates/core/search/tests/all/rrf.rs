@@ -122,11 +122,7 @@ fn source_weights_order_first_ranked_results() {
     );
     assert_eq!(
         urls(&out),
-        vec![
-            "https://dir.com",
-            "https://fts.com",
-            "https://dec.com"
-        ]
+        vec!["https://dir.com", "https://fts.com", "https://dec.com"]
     );
     assert!(close(out[0].search_score, 3.0 / (K + 1.0)));
     assert!(close(out[2].search_score, 0.9 / (K + 1.0)));
@@ -454,7 +450,7 @@ fn matching_non_unknown_intent_boosts_score_by_30_percent() {
             dir_results: vec![],
             fts_results: vec![matching],
             ivf_results: vec![],
-                dec_results: vec![],
+            dec_results: vec![],
             k: K,
         });
         assert!(
@@ -473,7 +469,7 @@ fn matching_non_unknown_intent_boosts_score_by_30_percent() {
             dir_results: vec![],
             fts_results: vec![non_matching],
             ivf_results: vec![],
-                dec_results: vec![],
+            dec_results: vec![],
             k: K,
         });
         assert!(

@@ -141,7 +141,12 @@ async function handleSearch(event, type) {
 async function handleCached(event, cacheName) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(event.request.url);
-  if (cached) return cached;
+  if (cached) {
+    if (new URL(event.request.url).pathname === "/results_html") {
+      event.waitUntil(fetch("/count-query", { method: "POST" }).catch(() => {}));
+    }
+    return cached;
+  }
 
   try {
     const res = await fetch(event.request);

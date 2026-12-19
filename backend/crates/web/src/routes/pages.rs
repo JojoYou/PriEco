@@ -594,6 +594,15 @@ fn multibangs(query: &str) -> Option<(String, Vec<BangRedirect>)> {
     Some((clean_query, redirects))
 }
 
+/// Counts a search answered from the service worker cache, `POST /count-query`.
+#[post("/count-query")]
+pub fn count_query(client_ip: ClientIp, user_agent: UserAgent<'_>) -> Status {
+    ANALYTICS.record_query();
+    ANALYTICS.record_searcher(&client_ip.0.to_string(), user_agent.0);
+
+    Status::NoContent
+}
+
 /// Query of [results_htmls].
 #[derive(FromForm)]
 pub struct ResultsParams<'r> {
