@@ -62,4 +62,5 @@ podman rm prieco
 podman rename prieco-next prieco
 podman tag prieco:live prieco:previous
 podman tag prieco:new prieco:live
+podman image prune -f --filter until=1h >/dev/null || true
 echo "✓ Swapped, follow it with: make podman-logs"
