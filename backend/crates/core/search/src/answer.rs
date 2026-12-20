@@ -71,6 +71,13 @@ static QUESTION_WORD_RE: Lazy<Regex> = Lazy::new(|| {
     ))
     .unwrap()
 });
+static YES_NO_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(concat!(
+        r"(?i)^(is|are|was|were|am|does|do|did|can|could|will|would|should|shall|has|have|had",
+        r"|may|might|must|isn't|aren't|doesn't|don't|can't|won't)\s+\S",
+    ))
+    .unwrap()
+});
 /// Words with a dot that don't end a sentence: one letter, short numbers and abbreviations.
 static ABBREVIATION_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(concat!(
@@ -93,6 +100,11 @@ pub struct Answer {
     pub title: String,
     pub domain: String,
     pub favicon: String,
+}
+
+pub fn question(query: &str) -> bool {
+    let query = query.trim();
+    query.ends_with(['?', '？']) || YES_NO_RE.is_match(query)
 }
 
 /// Finds the best answer in the top results.

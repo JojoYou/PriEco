@@ -88,6 +88,7 @@ const RERANK_CUTOFF: usize = 50;
 const RERANK_CHARS: usize = 2_500;
 /// Reranked score is this + reranker logit, so it's always above RRF scores, which are under 1.
 const RERANK_TIER: f32 = 1_000.0;
+const RARE_WEIGHT: f32 = 4.0;
 /// Max results from one domain.
 const MAX_PER_DOMAIN: usize = 5;
 /// Characters of content that, with the same title, mark a result as a duplicate.
@@ -304,7 +305,7 @@ pub type StageTrace = Vec<(&'static str, Vec<String>)>;
 ///
 /// * Results in user language first.
 ///
-/// * Reranker on the top [RERANK_CUTOFF], score becomes [RERANK_TIER] + reranker logit.
+/// * Reranker on the top [RERANK_CUTOFF], score becomes [RERANK_TIER] + reranker logit + [RARE_WEIGHT] × IDF-weighted query term coverage.
 ///
 /// * Hand ranking, bounded quality factors and goggles, reranked always stay on top.
 ///     * Reranked: [ranking::hand::run_logits] adds logarithm of the boost to the logit.
@@ -658,8 +659,13 @@ pub async fn run_json(
                 println!("{}Reranker failed: {}{}", colors::RED, e, colors::RESET);
                 vec![0.0; nn_candidates]
             });
-        for (doc, logit) in results[..nn_candidates].iter_mut().zip(scores) {
-            doc.search_score = RERANK_TIER + logit;
+        let coverage = rare_coverage(&index, query, &results[..nn_candidates]);
+        for ((doc, logit), cover) in results[..nn_candidates]
+            .iter_mut()
+            .zip(scores)
+            .zip(coverage)
+        {
+            doc.search_score = RERANK_TIER + logit + RARE_WEIGHT * cover;
         }
         results[..nn_candidates]
             .sort_by(|a, b| b.search_score.partial_cmp(&a.search_score).unwrap());
@@ -1291,6 +1297,59 @@ fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
 }
 
 /* Helper functions*/
+
+fn rare_coverage(index: &PriecoIndex, query: &str, docs: &[WebDocument]) -> Vec<f32> {
+    let none = || vec![0.0; docs.len()];
+
+    let Ok(field) = index.tantivy.schema().get_field("content") else {
+        return none();
+    };
+
+    let Ok(mut analyzer) = index.tantivy.tokenizer_for_field(field) else {
+        return none();
+    };
+
+    let mut tokens = |text: &str| {
+        let mut out = HashSet::new();
+        analyzer.token_stream(text).process(&mut |token| {
+            out.insert(token.text.clone());
+        });
+        out
+    };
+
+    let searcher = index.reader.searcher();
+    let total_docs = searcher.num_docs() as f32;
+    let weights: Vec<(String, f32)> = tokens(&SITE_EXTRACT_RE.replace_all(query, ""))
+        .into_iter()
+        .map(|text| {
+            let df = searcher
+                .doc_freq(&Term::from_field_text(field, &text))
+                .unwrap_or(0) as f32;
+            let idf = (1.0 + (total_docs - df + 0.5) / (df + 0.5)).ln();
+            (text, idf)
+        })
+        .collect();
+
+    let total: f32 = weights.iter().map(|(_, idf)| idf).sum();
+    if total <= 0.0 {
+        return none();
+    }
+
+    docs.iter()
+        .map(|doc| {
+            let words = tokens(&format!(
+                "{} {} {} {}",
+                doc.title, doc.description, doc.content, doc.keywords
+            ));
+            weights
+                .iter()
+                .filter(|(text, _)| words.contains(text))
+                .map(|(_, idf)| idf)
+                .sum::<f32>()
+                / total
+        })
+        .collect()
+}
 
 /// # Fetches documents from meta storage.
 ///

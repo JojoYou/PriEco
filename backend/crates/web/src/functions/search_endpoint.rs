@@ -272,7 +272,8 @@ async fn all_search(mut params: AllParams<'_>) {
         query_intent,
         QueryIntent::Informational | QueryIntent::Navigational | QueryIntent::Unknown
     );
-    let answer_enable = intent(params.q, params.lang) == QueryIntent::Informational;
+    let answer_enable =
+        intent(params.q, params.lang) == QueryIntent::Informational || answer::question(params.q);
     let (q, lang, loc) = (params.q, params.lang, params.loc);
     let goggles = std::mem::take(&mut params.goggles);
 
