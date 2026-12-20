@@ -17,7 +17,7 @@
 //! 1. [Spell check][spell_check_query], 'did you mean'.
 //! 2. Quick tune choices become one more goggle.
 //! 3. At the same time:
-//!     * [Index search][search_db::run], 40 results.
+//!     * [Index search][search_db::run], 40 results, then [answer][answer::run], only when keywords make the query Informational, not names.
 //!     * 10 videos, not for Transactional and Local queries.
 //!     * 10 news, only for Informational, Navigational and Unknown queries.
 //! 4. Results of the same domain become [sitelinks][merge_sitelinks], cut to 20.
@@ -58,7 +58,8 @@ use crate::functions::{
 use prieco_core::{
     EmbeddingService, QueryIntent, SearchResult, Sitelink, get_domain,
     search::{
-        ranking::goggles::GoggleRules,
+        answer,
+        ranking::{goggles::GoggleRules, meaning::intent::intent},
         search_db::{self, SearchDBParams},
     },
     url_to_domain_id,
@@ -271,22 +272,33 @@ async fn all_search(mut params: AllParams<'_>) {
         query_intent,
         QueryIntent::Informational | QueryIntent::Navigational | QueryIntent::Unknown
     );
+    let answer_enable = intent(params.q, params.lang) == QueryIntent::Informational;
     let (q, lang, loc) = (params.q, params.lang, params.loc);
+    let goggles = std::mem::take(&mut params.goggles);
 
-    let (_, videos, news) = tokio::join!(
-        search_db::run(SearchDBParams {
-            results: &mut results_vec,
-            query: params.q,
-            lang: params.lang,
-            loc: params.loc,
-            embedding_service: params.embedding_service,
-            goggles: params.goggles,
-            mobile: params.mobile,
-            decentralize: params.decentralize,
-            safe_search: params.safe_search,
-            intent: query_intent,
-            limit: 40,
-        }), // Search database: Modify results + return confidence score
+    let (answer, videos, news) = tokio::join!(
+        async {
+            search_db::run(SearchDBParams {
+                results: &mut results_vec,
+                query: params.q,
+                lang: params.lang,
+                loc: params.loc,
+                embedding_service: params.embedding_service,
+                goggles,
+                mobile: params.mobile,
+                decentralize: params.decentralize,
+                safe_search: params.safe_search,
+                intent: query_intent,
+                limit: 40,
+            })
+            .await; // Search database: Modify results + return confidence score
+
+            if answer_enable {
+                answer::run(q, &results_vec).await
+            } else {
+                None
+            }
+        },
         async move {
             if videos_enable {
                 video::run(q, lang, loc, 10).await
@@ -302,6 +314,10 @@ async fn all_search(mut params: AllParams<'_>) {
             }
         }
     );
+
+    if let Some(answer) = answer {
+        params.context.insert(String::from("answer"), json!(answer));
+    }
 
     let mut results_vec = merge_sitelinks(results_vec);
     results_vec.truncate(20);

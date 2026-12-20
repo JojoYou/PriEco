@@ -44,6 +44,16 @@
 {{/if}}
 
 
+{{#if answer}}
+<div class="iw_card answer_card">
+  <p>{{answer.before}} <mark>{{answer.sentence}}</mark> {{answer.after}}</p>
+  <div class="sitelinks">
+    <img loading='lazy' width='16' height='16' alt="‎" src='{{ answer.favicon }}'>
+    <a href='{{ answer.url }}' rel='noopener noreferrer' {{{ @root.newtab }}} class="link">{{ answer.domain }} › {{ answer.title }}</a>
+  </div>
+</div>
+{{/if}}
+
       {{#each results}}
         <div class='output'>
             <div class="output_text">

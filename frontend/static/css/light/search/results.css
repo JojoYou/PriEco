@@ -65,3 +65,11 @@
     background-color: #d1d3d5;
     color: #000a;
 }
+
+.answer_card {
+    background: #eaeaf2;
+}
+
+.answer_card mark {
+    background: #ced6fb;
+}

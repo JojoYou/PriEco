@@ -114,3 +114,13 @@
     background-color: #303134;
     color: white;
 }
+
+.answer_card {
+    background: #202124;
+    color: #bdc2ca;
+}
+
+.answer_card mark {
+    background: #34415f;
+    color: white;
+}
