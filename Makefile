@@ -16,7 +16,7 @@ DOC_SRC := frontend/mkdocs.yml $(shell find frontend/docs backend/crates \
 GEOIP := backend/data/GeoLite2-Country.mmdb
 GEOIP_MAX_DAYS := 30
 
-.PHONY: all help check check-release docs release run demo demo-reset benchmark restart logs clean clean-docs clean-full geoip-check geoip-update release-dev restart-dev podman-image podman-deploy podman-deploy-dev podman-rollback podman-swap podman-benchmark podman-logs
+.PHONY: all help check check-release docs release run demo demo-reset benchmark restart logs clean clean-docs clean-full geoip-check geoip-update release-dev restart-dev podman-image podman-deploy podman-deploy-dev podman-rollback podman-swap podman-dev podman-benchmark podman-logs
 
 all: check docs release
 
@@ -135,12 +135,18 @@ logs: ## Follow the service log
 ###
 # Server (podman container "prieco")
 ###
+DEV_PORT ?= 8485
+
 podman-image: docs ## Build the image, PROFILE=release-dev for a faster build
 	podman build -f container/Dockerfile --build-arg PROFILE=$(PROFILE) --build-arg BUILD_ID=$(shell date +%s) -t prieco:new .
 
 podman-deploy: podman-image podman-swap ## Build, then start or swap the container without downtime
 podman-deploy-dev: PROFILE := release-dev
 podman-deploy-dev: podman-deploy ## Same, with the faster-compiling release-dev build
+
+podman-dev: PROFILE := release-dev
+podman-dev: podman-image ## Build and try it on DEV_PORT=8485 with a throwaway view of the live index
+	DEV_PORT=$(DEV_PORT) container/podman-dev.sh
 
 podman-rollback: ## Swap back to the image before the last deploy
 	podman tag prieco:previous prieco:new
