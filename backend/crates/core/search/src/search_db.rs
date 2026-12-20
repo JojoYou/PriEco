@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-16
+//! * Last Modified: 2026-12-20
 //!
 //! ## Planned Improvements
 //!
@@ -363,8 +363,12 @@ pub async fn run_json(
         .clone()
         .or_else(|| search_work.as_ref().map(|w| w.0.clone()));
 
-    let cache_key = format!("{}_{}_{}_{}", query, lang, loc, safe_search);
-    let cached_data = if official_index {
+    let cache_key = format!(
+        "{}_{}_{}_{}_{}",
+        query, lang, loc, safe_search, decentralize
+    );
+    let use_cache = official_index && !goggles.iter().any(|g| g.discard_by_default);
+    let cached_data = if use_cache {
         let cache = QUERY_CACHE.read();
         cache.get(&cache_key).cloned()
     } else {
@@ -585,7 +589,7 @@ pub async fn run_json(
             });
         }
 
-        if official_index && core_elapsed < FTS_DEADLINE {
+        if use_cache && core_elapsed < FTS_DEADLINE {
             let mut cache = QUERY_CACHE.write();
             if cache.len() > 5_000 {
                 cache.clear();

@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-20
 
 /*
   Import system libraries
@@ -26,6 +26,7 @@ use ort::{
     Value,
 };
 use parking_lot::RwLock;
+use rayon::{ThreadPool, ThreadPoolBuilder};
 use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
 
 /*
@@ -48,6 +49,8 @@ const SCORE_CACHE_ITEMS: usize = 200_000;
 pub struct Reranker {
     /// ONNX session on CUDA.
     pub session: Arc<Session>,
+    /// Single thread running the session, so there is only one CUDA context.
+    pub gpu_thread: Arc<ThreadPool>,
     /// Tokenizer, max 512 tokens.
     pub tokenizer: Arc<Tokenizer>,
     /// Hash of query and passage → score.
@@ -61,7 +64,7 @@ impl Reranker {
     ///
     /// # Panics
     ///
-    /// If model or tokenizer can't be loaded.
+    /// If model or tokenizer can't be loaded, or the GPU thread can't start.
     pub fn new() -> Self {
         let environment = Environment::builder()
             .with_name("reranker")
@@ -77,6 +80,8 @@ impl Reranker {
             .with_execution_providers([ExecutionProvider::CUDA(
                 ort::execution_providers::CUDAExecutionProviderOptions {
                     enable_cuda_graph: false,
+                    arena_extend_strategy:
+                        ort::execution_providers::ArenaExtendStrategy::SameAsRequested,
                     ..Default::default()
                 },
             )])
@@ -106,6 +111,13 @@ impl Reranker {
 
         Self {
             session: Arc::new(session),
+            gpu_thread: Arc::new(
+                ThreadPoolBuilder::new()
+                    .num_threads(1)
+                    .thread_name(|_| String::from("reranker"))
+                    .build()
+                    .expect("Failed to create reranker thread"),
+            ),
             tokenizer: Arc::new(tokenizer),
             scores: RwLock::new(AHashMap::new()),
             hasher: RandomState::new(),
@@ -157,6 +169,7 @@ impl Reranker {
         let passages: Vec<String> = missing.iter().map(|&i| passages[i].clone()).collect();
 
         let session = self.session.clone();
+        let gpu_thread = self.gpu_thread.clone();
         let tokenizer = self.tokenizer.clone();
 
         let scores = tokio::task::spawn_blocking(
@@ -189,38 +202,40 @@ impl Reranker {
                 let input_ids = CowArray::from(input_ids_arr).into_dyn();
                 let attention_mask = CowArray::from(attention_mask_arr).into_dyn();
 
-                let input_ids_val = Value::from_array(session.allocator(), &input_ids).unwrap();
-                let attention_mask_val =
-                    Value::from_array(session.allocator(), &attention_mask).unwrap();
+                gpu_thread.install(|| {
+                    let input_ids_val = Value::from_array(session.allocator(), &input_ids).unwrap();
+                    let attention_mask_val =
+                        Value::from_array(session.allocator(), &attention_mask).unwrap();
 
-                work::add(
-                    meter.as_deref(),
-                    Work::RerankTokens,
-                    (batch_size * seq_len) as u64,
-                );
-                let gpu_start = Instant::now();
-                let outputs = session.run(vec![input_ids_val, attention_mask_val])?;
-                work::add(
-                    meter.as_deref(),
-                    Work::GpuNs,
-                    gpu_start.elapsed().as_nanos() as u64,
-                );
+                    work::add(
+                        meter.as_deref(),
+                        Work::RerankTokens,
+                        (batch_size * seq_len) as u64,
+                    );
+                    let gpu_start = Instant::now();
+                    let outputs = session.run(vec![input_ids_val, attention_mask_val])?;
+                    work::add(
+                        meter.as_deref(),
+                        Work::GpuNs,
+                        gpu_start.elapsed().as_nanos() as u64,
+                    );
 
-                let scores_tensor = outputs[0].try_extract::<f32>()?;
-                let view = scores_tensor.view();
+                    let scores_tensor = outputs[0].try_extract::<f32>()?;
+                    let view = scores_tensor.view();
 
-                let mut results = Vec::with_capacity(batch_size);
-                if view.ndim() == 2 {
-                    for i in 0..batch_size {
-                        results.push(view[[i, 0]]);
+                    let mut results = Vec::with_capacity(batch_size);
+                    if view.ndim() == 2 {
+                        for i in 0..batch_size {
+                            results.push(view[[i, 0]]);
+                        }
+                    } else {
+                        for i in 0..batch_size {
+                            results.push(view[[i]]);
+                        }
                     }
-                } else {
-                    for i in 0..batch_size {
-                        results.push(view[[i]]);
-                    }
-                }
 
-                Ok(results)
+                    Ok(results)
+                })
             },
         )
         .await??;

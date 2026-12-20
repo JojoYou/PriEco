@@ -4701,6 +4701,7 @@ dependencies = [
  "ort",
  "parking_lot",
  "prieco_core_base",
+ "rayon",
  "rkyv",
  "serde",
  "serde_json",

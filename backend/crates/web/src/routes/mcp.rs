@@ -16,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-20
 //!
 //! ## Planned Improvements
 //!
@@ -39,7 +39,8 @@ use prieco_core::EmbeddingService;
 
 /// MCP JSON-RPC over HTTP. `POST /mcp?a=<API key>`
 ///
-/// `tools/call` runs `web_search` with page content, default lang 'en' and loc 'us'.
+/// `tools/call` runs `web_search` with every [APIParams] option.
+/// Defaults: lang 'en', loc 'us', page content on.
 /// API errors are returned as tool result with `isError`.
 ///
 /// # Arguments
@@ -80,7 +81,10 @@ pub async fn mcp(
                     "properties": {
                         "query": { "type": "string" },
                         "lang": { "type": "string" },
-                        "loc": { "type": "string" }
+                        "loc": { "type": "string" },
+                        "goggles": { "type": "string", "description": "Comma separated ids of PriEco Goggles to apply, like \"123,456\"." },
+                        "dec": { "type": "boolean", "default": true, "description": "Ask other PriEco nodes too." },
+                        "content": { "type": "boolean", "default": true, "description": "Include page content (first 500 characters)." }
                     },
                     "required": ["query"]
                 },
@@ -97,9 +101,9 @@ pub async fn mcp(
                     lang: args["lang"].as_str().unwrap_or("en"),
                     loc: args["loc"].as_str().unwrap_or("us"),
                     q: args["query"].as_str().unwrap_or(""),
-                    goggles: None,
-                    dec: None,
-                    content: Some(true),
+                    goggles: args["goggles"].as_str(),
+                    dec: args["dec"].as_bool(),
+                    content: Some(args["content"].as_bool().unwrap_or(true)),
                 },
                 ClientIp(client_ip.0),
                 embedding_service,
