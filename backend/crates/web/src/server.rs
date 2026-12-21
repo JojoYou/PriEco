@@ -216,6 +216,8 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 thanks,
                 submit,
                 submit_post,
+                indexnow_get,
+                indexnow_post,
                 send_signal,
                 architecture,
                 // Blob storage

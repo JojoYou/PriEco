@@ -12,14 +12,14 @@
 //! * [**Quick tune**:][update_qt] Boost, downrank or discard domains, [export][export_quick_tune] as goggle.
 //! * [**Stats**:][stats] `/stats`, index size and anonymous analytics.
 //! * [**Blog**:][blog] `/blog`, [posts][blog_post], [RSS][rss_feed].
-//! * **Other:** [privacy], [ext_privacy], [submit], [roadmap], [thanks], [archive][view_blob].
+//! * **Other:** [privacy], [ext_privacy], [submit], [IndexNow][indexnow_post], [roadmap], [thanks], [archive][view_blob].
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-16
+//! * Last Modified: 2026-12-20
 //!
 //! ## Planned Improvements
 //!
@@ -33,6 +33,7 @@ use std::{
     fs::{read_dir, read_to_string},
     io::Cursor,
     net::IpAddr,
+    time::Duration as STD_DURATION,
 };
 
 /*
@@ -1347,6 +1348,30 @@ struct PageDataPayload {
     links: Vec<String>,
 }
 
+/// Sends URLs to the crawler on port 8090.
+async fn send_to_crawler(links: Vec<String>) -> Result<(), String> {
+    let payload = PageDataPayload {
+        page_url: "user-submission".to_string(),
+        links,
+    };
+
+    let client = reqwest::Client::new();
+    let res = client
+        .post("http://0.0.0.0:8090/user-submission")
+        .json(&payload)
+        .send()
+        .await;
+
+    match res {
+        Ok(response) if response.status().is_success() => Ok(()),
+        Ok(response) => Err(format!(
+            "Crawler rejected the payload: {}",
+            response.status()
+        )),
+        Err(e) => Err(format!("Failed to reach crawler: {}", e)),
+    }
+}
+
 /// Sends submitted URLs to the crawler on port 8090, `POST /submit`.
 ///
 /// # Returns
@@ -1361,29 +1386,109 @@ pub async fn submit_post(form: Form<SubmitForm>) -> String {
         .filter(|line| !line.is_empty())
         .collect();
 
-    let payload = PageDataPayload {
-        page_url: "user-submission".to_string(),
-        links,
-    };
+    match send_to_crawler(links).await {
+        Ok(()) => "Successfully sent to crawler!".to_string(),
+        Err(e) => e,
+    }
+}
 
-    let client = reqwest::Client::new();
-    let res = client
-        .post("http://0.0.0.0:8090/user-submission")
-        .json(&payload)
-        .send()
-        .await;
+/// IndexNow submission.
+#[derive(Deserialize)]
+#[serde(crate = "rocket::serde", rename_all = "camelCase")]
+pub struct IndexNow {
+    host: String,
+    key: String,
+    key_location: Option<String>,
+    url_list: Vec<String>,
+}
 
-    match res {
-        Ok(response) if response.status().is_success() => {
-            "Successfully sent to crawler!".to_string()
-        }
-        Ok(response) => {
-            format!("Crawler rejected the payload: {}", response.status())
-        }
-        Err(e) => {
-            format!("Failed to reach crawler: {}", e)
+/// IndexNow bulk, `POST /indexnow`. URLs go to own crawler only.
+///
+/// # Returns
+///
+/// 200 accepted, 400 bad key or URL count, 403 key mismatch, 422 URL outside host, 503 crawler down.
+#[post("/indexnow", data = "<batch>")]
+pub async fn indexnow_post(batch: Json<IndexNow>) -> Status {
+    let IndexNow {
+        host,
+        key,
+        key_location,
+        url_list,
+    } = batch.into_inner();
+    let host = host.to_lowercase();
+
+    // Key file
+    let key_url = key_location.unwrap_or_else(|| format!("https://{host}/{key}.txt"));
+
+    // Key format and URL count
+    let key_check = key.len() >= 8
+        && key.len() <= 128
+        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let count_check = !url_list.is_empty() && url_list.len() <= 10_000;
+
+    if !key_check || !count_check {
+        return Status::BadRequest;
+    }
+
+    // Key file and all URLs must be on the host
+    if !host.trim_matches('.').contains('.') {
+        return Status::UnprocessableEntity;
+    }
+
+    for link in url_list.iter().chain([&key_url]) {
+        let Ok(link) = url::Url::parse(link) else {
+            return Status::UnprocessableEntity;
+        };
+
+        let http = link.scheme() == "http" || link.scheme() == "https";
+        if !http || link.domain() != Some(host.as_str()) {
+            return Status::UnprocessableEntity;
         }
     }
+
+    // Download key file
+    let key_file = CLIENT
+        .get(key_url)
+        .timeout(STD_DURATION::from_secs(10))
+        .send()
+        .await
+        .and_then(|res| res.error_for_status());
+
+    let Ok(mut key_file) = key_file else {
+        return Status::Forbidden;
+    };
+
+    // Same key inside proves the sender owns the site
+    let Ok(Some(content)) = key_file.chunk().await else {
+        return Status::Forbidden;
+    };
+
+    if content.trim_ascii() != key.as_bytes() {
+        return Status::Forbidden;
+    }
+
+    match send_to_crawler(url_list).await {
+        Ok(()) => Status::Ok,
+        Err(_) => Status::ServiceUnavailable,
+    }
+}
+
+/// IndexNow single URL, `GET /indexnow?url=..&key=..`, same as [indexnow_post].
+#[allow(non_snake_case)]
+#[get("/indexnow?<url>&<key>&<keyLocation>")]
+pub async fn indexnow_get(url: String, key: String, keyLocation: Option<String>) -> Status {
+    let host = url::Url::parse(&url)
+        .ok()
+        .and_then(|u| u.domain().map(String::from))
+        .unwrap_or_default();
+
+    indexnow_post(Json(IndexNow {
+        host,
+        key,
+        key_location: keyLocation,
+        url_list: vec![url],
+    }))
+    .await
 }
 
 /// PriEco roadmap, `GET /roadmap`.
