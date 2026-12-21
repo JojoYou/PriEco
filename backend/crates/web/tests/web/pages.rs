@@ -13,8 +13,8 @@ use rocket::{
 use crate::support::client;
 use crate::web::routes::pages::{
     self, ClientIp, apply_goggles, country_info, export_quick_tune, goggles_tint, handle_shortcuts,
-    index_head, indexnow_get, indexnow_post, load_goggle, set_preferences,
-    settings_update, submit_post, submit_roadmap_vote, update_qt,
+    index_head, indexnow_get, indexnow_post, load_goggle, set_preferences, settings_update,
+    submit_post, submit_roadmap_vote, update_qt,
 };
 use prieco_core::search::ranking::goggles::{domain_str_to_id, parse_goggle};
 
@@ -986,11 +986,23 @@ fn indexnow_rejects_before_fetching_key() {
     let c = client(routes![indexnow_get, indexnow_post]);
 
     for (query, status) in [
-        ("url=https://example.com/a&key=short", Status::UnprocessableEntity),
-        ("url=https://example.com/a&key=abcdef12_!", Status::UnprocessableEntity),
+        (
+            "url=https://example.com/a&key=short",
+            Status::UnprocessableEntity,
+        ),
+        (
+            "url=https://example.com/a&key=abcdef12_!",
+            Status::UnprocessableEntity,
+        ),
         ("url=nope&key=abcdef12", Status::UnprocessableEntity),
-        ("url=http://localhost/a&key=abcdef12", Status::UnprocessableEntity),
-        ("url=http://127.0.0.1/a&key=abcdef12", Status::UnprocessableEntity),
+        (
+            "url=http://localhost/a&key=abcdef12",
+            Status::UnprocessableEntity,
+        ),
+        (
+            "url=http://127.0.0.1/a&key=abcdef12",
+            Status::UnprocessableEntity,
+        ),
         (
             "url=https://example.com/a&key=abcdef12&keyLocation=https://other.com/k.txt",
             Status::UnprocessableEntity,

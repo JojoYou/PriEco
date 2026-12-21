@@ -76,7 +76,7 @@ use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 /// Max full text results.
 const MAX_FTS: usize = 160;
 const FTS_DEADLINE: Duration = Duration::from_secs(1);
-const RARE_DOCS: u64 = 1_000_000;
+const RARE_DOCS: u64 = 100_000;
 /// Max vector results.
 const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
@@ -1251,7 +1251,8 @@ const FTS_FIELDS: [(&str, f32); 4] = [
 ///
 /// Same scores as the query parser makes for plain words,
 /// but words in at most [RARE_DOCS] pages are required, at least one of them,
-/// and every other field term is a direct clause, so Tantivy can use Block-WAND.
+/// and other words only add score. Without this mix every field term is a direct clause,
+/// so Tantivy can use Block-WAND.
 ///
 /// # Arguments
 ///
@@ -1308,7 +1309,10 @@ fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
     if clauses.is_empty() {
         clauses = rare;
     } else if !rare.is_empty() {
-        clauses.push((Occur::Must, Box::new(BooleanQuery::new(rare))));
+        let required: Box<dyn Query> = Box::new(BooleanQuery::new(rare));
+        return Some(clauses.into_iter().fold(required, |query, common| {
+            Box::new(BooleanQuery::new(vec![(Occur::Must, query), common]))
+        }));
     }
 
     (!clauses.is_empty()).then(|| Box::new(BooleanQuery::new(clauses)) as Box<dyn Query>)
