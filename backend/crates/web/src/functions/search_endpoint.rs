@@ -260,20 +260,27 @@ async fn all_search(mut params: AllParams<'_>) {
     let user_rules = params.user_qt_prefs.into_goggle_rules();
     params.goggles.push(Arc::new(user_rules));
 
+    let lower_query = params.q.to_lowercase();
+    let site_query = lower_query.contains("site:") || lower_query.contains("domain:");
     let query_intent = search_db::query_intent(params.q, params.lang, params.loc);
-    let videos_enable = matches!(
-        query_intent,
-        QueryIntent::Informational
-            | QueryIntent::CommercialInvestigation
-            | QueryIntent::Navigational
-            | QueryIntent::Unknown
-    );
-    let news_enable = matches!(
-        query_intent,
-        QueryIntent::Informational | QueryIntent::Navigational | QueryIntent::Unknown
-    );
-    let answer_enable =
-        intent(params.q, params.lang) == QueryIntent::Informational || answer::question(params.q);
+
+    let videos_enable = !site_query
+        && matches!(
+            query_intent,
+            QueryIntent::Informational
+                | QueryIntent::CommercialInvestigation
+                | QueryIntent::Navigational
+                | QueryIntent::Unknown
+        );
+    let news_enable = !site_query
+        && matches!(
+            query_intent,
+            QueryIntent::Informational | QueryIntent::Navigational | QueryIntent::Unknown
+        );
+    let answer_enable = !site_query
+        && (intent(params.q, params.lang) == QueryIntent::Informational
+            || answer::question(params.q));
+
     let (q, lang, loc) = (params.q, params.lang, params.loc);
     let goggles = std::mem::take(&mut params.goggles);
 
@@ -320,7 +327,12 @@ async fn all_search(mut params: AllParams<'_>) {
         params.context.insert(String::from("answer"), json!(answer));
     }
 
-    let mut results_vec = merge_sitelinks(results_vec);
+    let mut results_vec = if site_query {
+        results_vec
+    } else {
+        merge_sitelinks(results_vec)
+    };
+
     results_vec.truncate(20);
 
     if !videos.is_empty() {
@@ -395,7 +407,7 @@ async fn all_search(mut params: AllParams<'_>) {
         .context
         .insert(String::from("saved_qt_domains"), json!(saved_qt_domains));
 
-    if let Some(fx_widget) = get_fx_widget(params.q).await {
+    if !site_query && let Some(fx_widget) = get_fx_widget(params.q).await {
         params
             .context
             .insert(String::from("currency_widget"), json!(fx_widget));

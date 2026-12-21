@@ -55,12 +55,14 @@ function loadPage(withSettings) {
     highResScript.defer = true;
     document.body.appendChild(highResScript);
 
-    ["util", "converter", "random", "color", "calculator"].forEach((name) => {
-      const widgetScript = document.createElement("script");
-      widgetScript.src = "static/js/widgets/" + name + ".js?v={{ js_version }}";
-      widgetScript.async = false;
-      document.body.appendChild(widgetScript);
-    });
+    if (!/(^|\s)(site|domain):/i.test(decodeURIComponent(queryEnc()))) {
+      ["util", "converter", "random", "color", "calculator"].forEach((name) => {
+        const widgetScript = document.createElement("script");
+        widgetScript.src = "static/js/widgets/" + name + ".js?v={{ js_version }}";
+        widgetScript.async = false;
+        document.body.appendChild(widgetScript);
+      });
+    }
 
     // Search Expander script
     const searchExpanderInit = document.createElement("script");

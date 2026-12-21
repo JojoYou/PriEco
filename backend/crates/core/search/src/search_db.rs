@@ -837,19 +837,24 @@ pub async fn run_core_search(
         let trimmed = sanitize_string(q_clone.trim()).to_lowercase();
         let mut id_score_vec: Vec<(u64, f32)> = Vec::new();
 
-        if trimmed.starts_with("site:") {
-            let domain = trimmed.to_lowercase().replace("site:", "");
-            let prefixes = [
-                "",
-                "www.",
-                "http://",
-                "http://www.",
-                "https://",
-                "https://www.",
-            ];
-            for prefix in &prefixes {
-                id_score_vec.push((url_to_id(&format!("{}{}/", prefix, domain)), 0.0));
+        let sites = site_domains(&trimmed);
+        if !sites.is_empty() {
+            if SITE_EXTRACT_RE.replace_all(&trimmed, "").trim().is_empty() {
+                let prefixes = [
+                    "",
+                    "www.",
+                    "http://",
+                    "http://www.",
+                    "https://",
+                    "https://www.",
+                ];
+                for domain in &sites {
+                    for prefix in &prefixes {
+                        id_score_vec.push((url_to_id(&format!("{}{}/", prefix, domain)), 0.0));
+                    }
+                }
             }
+
             println!("DIR lookup took {:.3}s", start.elapsed().as_secs_f32());
             record_stage(
                 record,
@@ -1081,15 +1086,7 @@ fn search_tantivy(
     let mut clean_query_text = query_text.to_string();
     let mut site_hashes = Vec::new();
 
-    for caps in SITE_EXTRACT_RE.captures_iter(&clean_query_text.clone()) {
-        let mut raw_domain = caps[2].to_string();
-        raw_domain = raw_domain.replace("https://", "").replace("http://", "");
-        raw_domain = raw_domain
-            .strip_prefix("www.")
-            .unwrap_or(&raw_domain)
-            .trim_end_matches('/')
-            .to_string();
-
+    for raw_domain in site_domains(&clean_query_text) {
         for prefix in ["", "www.", "en.", "m."] {
             let url = format!("http://{}{}", prefix, raw_domain);
             let hash = url_to_domain_id(&url);
@@ -1103,10 +1100,13 @@ fn search_tantivy(
         .replace_all(&clean_query_text, "")
         .to_string();
 
-    let parsed_query = flat_query(index, &clean_query_text)
-        .unwrap_or_else(|| index.query_parser.parse_query_lenient(&clean_query_text).0);
+    let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+    if !clean_query_text.trim().is_empty() || site_hashes.is_empty() {
+        let parsed_query = flat_query(index, &clean_query_text)
+            .unwrap_or_else(|| index.query_parser.parse_query_lenient(&clean_query_text).0);
 
-    let mut clauses: Vec<(Occur, Box<dyn Query>)> = vec![(Occur::Must, parsed_query)];
+        clauses.push((Occur::Must, parsed_query));
+    }
 
     if !site_hashes.is_empty() {
         let terms: Vec<Term> = site_hashes
@@ -1319,6 +1319,22 @@ fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
 }
 
 /* Helper functions*/
+
+fn site_domains(query: &str) -> Vec<String> {
+    SITE_EXTRACT_RE
+        .captures_iter(query)
+        .map(|caps| {
+            let raw = caps[2]
+                .to_lowercase()
+                .replace("https://", "")
+                .replace("http://", "");
+            raw.strip_prefix("www.")
+                .unwrap_or(&raw)
+                .trim_end_matches('/')
+                .to_string()
+        })
+        .collect()
+}
 
 fn rare_coverage(index: &PriecoIndex, query: &str, docs: &[WebDocument]) -> Vec<f32> {
     let none = || vec![0.0; docs.len()];

@@ -266,7 +266,7 @@ async fn run_core_search_dir_fts_and_work_meter_accounting() {
     .await;
     assert_eq!(dir_site.len(), 1);
     assert_eq!(dir_site[0].url, "https://quasar.com/");
-    let _ = fts_site;
+    assert!(fts_site.iter().any(|d| d.url == "https://quasar.com/"));
     let ivf_after = index.meter.as_ref().unwrap().snapshot()[Work::IvfNs as usize];
     assert_eq!(
         ivf_after, ivf_before,
