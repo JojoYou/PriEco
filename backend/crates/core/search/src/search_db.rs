@@ -76,6 +76,7 @@ use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 /// Max full text results.
 const MAX_FTS: usize = 160;
 const FTS_DEADLINE: Duration = Duration::from_secs(1);
+const RARE_DOCS: u64 = 1_000_000;
 /// Max vector results.
 const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
@@ -1248,8 +1249,9 @@ const FTS_FIELDS: [(&str, f32); 4] = [
 
 /// # Builds a flat term query
 ///
-/// Same query and scores as the query parser makes for plain words,
-/// but every field term is a direct clause, so Tantivy can use Block-WAND.
+/// Same scores as the query parser makes for plain words,
+/// but words in at most [RARE_DOCS] pages are required, at least one of them,
+/// and every other field term is a direct clause, so Tantivy can use Block-WAND.
 ///
 /// # Arguments
 ///
@@ -1270,7 +1272,10 @@ fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
     }
 
     let schema = index.tantivy.schema();
+    let content = schema.get_field("content").ok()?;
+    let searcher = index.reader.searcher();
     let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+    let mut rare: Vec<(Occur, Box<dyn Query>)> = Vec::new();
     for (name, boost) in FTS_FIELDS {
         let field = schema.get_field(name).ok()?;
         let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
@@ -1286,11 +1291,24 @@ fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
             }
 
             for term in terms {
+                let content_term = Term::from_field_text(content, term.value().as_str()?);
+                let docs = searcher.doc_freq(&content_term).unwrap_or(0);
+                let list = if (1..=RARE_DOCS).contains(&docs) {
+                    &mut rare
+                } else {
+                    &mut clauses
+                };
                 let term_query: Box<dyn Query> =
                     Box::new(TermQuery::new(term, IndexRecordOption::WithFreqs));
-                clauses.push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
+                list.push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
             }
         }
+    }
+
+    if clauses.is_empty() {
+        clauses = rare;
+    } else if !rare.is_empty() {
+        clauses.push((Occur::Must, Box::new(BooleanQuery::new(rare))));
     }
 
     (!clauses.is_empty()).then(|| Box::new(BooleanQuery::new(clauses)) as Box<dyn Query>)
