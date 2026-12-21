@@ -986,13 +986,17 @@ fn indexnow_rejects_before_fetching_key() {
     let c = client(routes![indexnow_get, indexnow_post]);
 
     for (query, status) in [
-        ("url=https://example.com/a&key=short", Status::BadRequest),
-        ("url=https://example.com/a&key=abcdef12_!", Status::BadRequest),
+        ("url=https://example.com/a&key=short", Status::UnprocessableEntity),
+        ("url=https://example.com/a&key=abcdef12_!", Status::UnprocessableEntity),
         ("url=nope&key=abcdef12", Status::UnprocessableEntity),
         ("url=http://localhost/a&key=abcdef12", Status::UnprocessableEntity),
         ("url=http://127.0.0.1/a&key=abcdef12", Status::UnprocessableEntity),
         (
             "url=https://example.com/a&key=abcdef12&keyLocation=https://other.com/k.txt",
+            Status::UnprocessableEntity,
+        ),
+        (
+            "url=https://example.com/help/a&key=abcdef12&keyLocation=https://example.com/catalog/k.txt",
             Status::UnprocessableEntity,
         ),
     ] {

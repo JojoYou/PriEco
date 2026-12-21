@@ -7,13 +7,14 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-21
 
 /*
   Import external libraries
 */
 use rocket::{
     Build, Data, Request, Response, Rocket,
+    data::{Limits, ToByteUnit},
     fairing::{Fairing, Info, Kind},
     fs::{FileServer, Options},
     http::Header,
@@ -159,7 +160,8 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 .merge(("address", &PRIECO_CONFIG.ip))
                 .merge(("port", PRIECO_CONFIG.port))
                 .merge(("workers", num_cpus::get() * 2))
-                .merge(("template_dir", TEMPLATES_DIR)),
+                .merge(("template_dir", TEMPLATES_DIR))
+                .merge(("limits", Limits::default().limit("json", 10.mebibytes()))),
         )
         .manage(embedding_service)
         .attach(GlobalHeaders)

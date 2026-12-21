@@ -1406,7 +1406,7 @@ pub struct IndexNow {
 ///
 /// # Returns
 ///
-/// 200 accepted, 400 bad key or URL count, 403 key mismatch, 422 URL outside host, 503 crawler down.
+/// 200 accepted, 400 bad URL count, 403 key mismatch, 422 bad key format or URL outside host or key folder, 503 crawler down.
 #[post("/indexnow", data = "<batch>")]
 pub async fn indexnow_post(batch: Json<IndexNow>) -> Status {
     let IndexNow {
@@ -1426,7 +1426,11 @@ pub async fn indexnow_post(batch: Json<IndexNow>) -> Status {
         && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     let count_check = !url_list.is_empty() && url_list.len() <= 10_000;
 
-    if !key_check || !count_check {
+    if !key_check {
+        return Status::UnprocessableEntity;
+    }
+
+    if !count_check {
         return Status::BadRequest;
     }
 
@@ -1435,13 +1439,19 @@ pub async fn indexnow_post(batch: Json<IndexNow>) -> Status {
         return Status::UnprocessableEntity;
     }
 
+    // Key is valid only for URLs in its folder
+    let Ok(key_folder) = url::Url::parse(&key_url).and_then(|url| url.join(".")) else {
+        return Status::UnprocessableEntity;
+    };
+
     for link in url_list.iter().chain([&key_url]) {
         let Ok(link) = url::Url::parse(link) else {
             return Status::UnprocessableEntity;
         };
 
         let http = link.scheme() == "http" || link.scheme() == "https";
-        if !http || link.domain() != Some(host.as_str()) {
+        let folder = link.path().starts_with(key_folder.path());
+        if !http || !folder || link.domain() != Some(host.as_str()) {
             return Status::UnprocessableEntity;
         }
     }
