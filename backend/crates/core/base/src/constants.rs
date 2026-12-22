@@ -23,10 +23,6 @@ use serde::{Deserialize, Serialize};
 /*
   Constants
 */
-/// Added to CSS URLs, change it to refresh browser caches.
-pub const CSS_VERSION: &str = "0.2.3";
-/// Added to JS URLs, change it to refresh browser caches.
-pub const JS_VERSION: &str = "0.2.0";
 
 // Terminal print colors
 /// ANSI colors for terminal prints.

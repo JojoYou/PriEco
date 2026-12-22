@@ -3,14 +3,14 @@
     "question_words": ["how", "what", "when", "where", "which", "who", "whose", "why", "does", "did", "can", "are", "was", "has", "have", "the", "and", "for", "you", "your", "with", "from", "that", "this", "get", "make", "best", "should", "would", "could", "about"],
     "question_starts": ["how", "what", "when", "where", "which", "who", "whose", "why", "is", "are", "was", "were", "am", "does", "do", "did", "can", "could", "will", "would", "should", "shall", "has", "have", "had", "may", "might", "must", "isn't", "aren't", "doesn't", "don't", "can't", "won't"],
     "sentence_starts": ["The", "An", "In", "As", "To", "If", "When", "While", "It", "This", "These", "That", "There", "You", "Your", "We", "Our", "They", "For", "With", "However", "Before", "After", "Once", "Although", "Since", "Because", "Most", "Many", "Some"],
-    "junk": ["this (web)?site", "our website", "uses? cookies", "accept cookies", "enable javascript", "terms of (service|use)", "privacy policy", "all rights reserved", "click here", "(explore|discover) the", "delve into", "(learn|read) more", "(try|use) our", "\\b(we|our|ours)\\b"],
+    "junk": ["this (web)?site", "our website", "uses? cookies", "accept cookies", "enable javascript", "terms of (service|use)", "privacy policy", "all rights reserved", "click here", "(explore|discover) the", "delve into", "(learn|read) more", "(try|use) our", "\\b(we|our|ours)\\b", "for other uses", "this article is about", "not to be confused with", "redirects here", "may refer to", "disambiguation"],
     "abbreviations": ["mrs?", "ms", "dr", "prof", "st", "vs", "etc", "e\\.g", "i\\.e", "approx", "no", "inc", "ltd", "co", "corp", "jr", "sr", "u\\.s", "u\\.k"]
   },
   "de": {
     "question_words": ["wie", "was", "wann", "wer", "wen", "wem", "wessen", "warum", "wieso", "weshalb", "welche", "welcher", "welches", "woher", "wohin", "ist", "sind", "war", "waren", "hat", "haben", "kann", "können", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einer", "und", "oder", "für", "mit", "von", "aus", "auf", "bei", "ich", "man", "mein", "meine", "dein", "deine", "sich", "gibt", "beste", "besten", "soll", "sollte", "würde", "könnte", "über"],
     "question_starts": ["wie", "was", "wann", "wo", "wer", "wen", "wem", "warum", "wieso", "weshalb", "welche", "welcher", "welches", "woher", "wohin", "ist", "sind", "war", "waren", "bin", "bist", "hat", "haben", "hatte", "kann", "können", "konnte", "darf", "dürfen", "muss", "müssen", "soll", "sollte", "wird", "werden", "würde", "gibt", "geht", "macht"],
     "sentence_starts": ["Der", "Die", "Das", "Ein", "Eine", "In", "Im", "Als", "Um", "Wenn", "Während", "Es", "Dies", "Diese", "Dieser", "Dort", "Sie", "Wir", "Unser", "Unsere", "Für", "Mit", "Jedoch", "Aber", "Vor", "Nach", "Obwohl", "Seit", "Weil", "Viele", "Einige"],
-    "junk": ["diese (web)?seite", "unsere (web)?seite", "(verwendet|nutzt) cookies", "cookies akzeptieren", "javascript aktivieren", "nutzungsbedingungen", "datenschutzerklärung", "alle rechte vorbehalten", "hier klicken", "mehr erfahren", "weiterlesen", "jetzt (kaufen|bestellen|testen)", "\\b(wir|unser(e|en|em|er|es)?)\\b"],
+    "junk": ["diese (web)?seite", "unsere (web)?seite", "(verwendet|nutzt) cookies", "cookies akzeptieren", "javascript aktivieren", "nutzungsbedingungen", "datenschutzerklärung", "alle rechte vorbehalten", "hier klicken", "mehr erfahren", "weiterlesen", "jetzt (kaufen|bestellen|testen)", "\\b(wir|unser(e|en|em|er|es)?)\\b", "begriffsklärung", "weitere bedeutungen", "nicht zu verwechseln"],
     "abbreviations": ["bzw", "usw", "ca", "vgl", "z\\.b", "d\\.h", "u\\.a", "evtl", "ggf", "inkl", "nr", "str", "dr", "prof", "sog"],
     "capitalized_nouns": true
   },
@@ -18,140 +18,140 @@
     "question_words": ["comment", "quoi", "quand", "où", "quel", "quelle", "quels", "quelles", "qui", "pourquoi", "combien", "est", "sont", "était", "les", "des", "une", "pour", "avec", "dans", "sur", "par", "que", "faire", "meilleur", "meilleurs", "meilleure", "peut", "mon", "mes"],
     "question_starts": ["comment", "quoi", "quand", "où", "quel", "quelle", "quels", "quelles", "qui", "pourquoi", "combien", "que", "est-ce", "y a-t-il", "\\w+(-t)?-(il|elle|on|ils|elles|je|tu|nous|vous)"],
     "sentence_starts": ["Le", "La", "Les", "Un", "Une", "En", "Dans", "Comme", "Pour", "Si", "Quand", "Lorsque", "Pendant", "Il", "Elle", "Ce", "Cette", "Ces", "Cela", "Vous", "Votre", "Nous", "Notre", "Ils", "Avec", "Cependant", "Avant", "Après", "Depuis", "Parce", "Plusieurs", "Certains"],
-    "junk": ["ce site", "notre site", "(utilise|accepter) (les )?cookies", "activer (le )?javascript", "conditions (générales )?d'utilisation", "politique de confidentialité", "tous droits réservés", "cliquez ici", "en savoir plus", "lire la suite", "\\b(nous|notre)\\b"],
+    "junk": ["ce site", "notre site", "(utilise|accepter) (les )?cookies", "activer (le )?javascript", "conditions (générales )?d'utilisation", "politique de confidentialité", "tous droits réservés", "cliquez ici", "en savoir plus", "lire la suite", "\\b(nous|notre)\\b", "articles homonymes", "homonymie", "pour (les )?autres significations", "ne doit pas être confondue?s?", "redirige ici", "peut (désigner|faire référence à)"],
     "abbreviations": ["env", "etc", "mme", "mlle", "mm", "av", "bd", "ex", "cf", "chap", "vol"]
   },
   "es": {
     "question_words": ["cómo", "como", "qué", "que", "cuándo", "cuando", "dónde", "donde", "cuál", "cuáles", "quién", "quiénes", "por", "porqué", "cuánto", "cuánta", "cuántos", "son", "era", "fue", "los", "las", "una", "unos", "unas", "para", "con", "del", "hacer", "mejor", "puede", "puedo"],
     "question_starts": ["cómo", "qué", "cuándo", "dónde", "cuál", "cuáles", "quién", "quiénes", "por", "cuánto", "cuánta", "cuántos", "cuántas", "¿\\S*", "es", "son", "era", "fue", "está", "están", "hay", "puede", "pueden", "se puede", "tiene", "tienen", "debo", "debe", "hace", "sirve"],
     "sentence_starts": ["El", "La", "Los", "Las", "Un", "Una", "En", "Como", "Para", "Si", "Cuando", "Mientras", "Es", "Este", "Esta", "Estos", "Estas", "Eso", "Hay", "Usted", "Su", "Nosotros", "Nuestro", "Ellos", "Con", "Antes", "Después", "Aunque", "Desde", "Porque", "Muchos", "Algunos"],
-    "junk": ["este sitio( web)?", "nuestro sitio( web)?", "(utiliza|usa|aceptar) (las )?cookies", "habilita(r)? javascript", "términos (y condiciones|de uso)", "política de privacidad", "todos los derechos reservados", "haz clic aquí", "(leer|saber) más", "\\b(nosotr[oa]s|nuestr[oa]s?)\\b"],
+    "junk": ["este sitio( web)?", "nuestro sitio( web)?", "(utiliza|usa|aceptar) (las )?cookies", "habilita(r)? javascript", "términos (y condiciones|de uso)", "política de privacidad", "todos los derechos reservados", "haz clic aquí", "(leer|saber) más", "\\b(nosotr[oa]s|nuestr[oa]s?)\\b", "para otros usos", "desambiguación", "no (debe|ha de) confundirse", "redirige aquí", "puede referirse a"],
     "abbreviations": ["etc", "sr", "sra", "srta", "dr", "dra", "ud", "uds", "pág", "núm", "aprox", "p\\.ej"]
   },
   "pt": {
     "question_words": ["como", "que", "quê", "quando", "onde", "qual", "quais", "quem", "porque", "porquê", "quanto", "quantos", "quantas", "são", "era", "foi", "está", "ser", "uma", "umas", "uns", "para", "com", "dos", "das", "por", "fazer", "melhor", "pode", "posso"],
     "question_starts": ["como", "que", "quando", "onde", "qual", "quais", "quem", "por", "porque", "quanto", "quantos", "quantas", "é", "são", "era", "foi", "está", "estão", "existe", "pode", "podem", "posso", "tem", "têm", "vale", "há", "faz", "deve"],
     "sentence_starts": ["O", "A", "Os", "As", "Um", "Uma", "Em", "No", "Na", "Como", "Para", "Se", "Quando", "Enquanto", "Isto", "Isso", "Este", "Esta", "Esses", "Há", "Você", "Seu", "Sua", "Nós", "Nosso", "Eles", "Com", "Antes", "Depois", "Embora", "Desde", "Porque", "Muitos", "Alguns"],
-    "junk": ["este (web)?site", "nosso (web)?site", "(utiliza|usa|aceitar) (os )?cookies", "ativ(e|ar) (o )?javascript", "termos de (uso|serviço)", "política de privacidade", "todos os direitos reservados", "clique aqui", "saiba mais", "leia mais", "\\b(nós|noss[oa]s?)\\b"],
+    "junk": ["este (web)?site", "nosso (web)?site", "(utiliza|usa|aceitar) (os )?cookies", "ativ(e|ar) (o )?javascript", "termos de (uso|serviço)", "política de privacidade", "todos os direitos reservados", "clique aqui", "saiba mais", "leia mais", "\\b(nós|noss[oa]s?)\\b", "para outros (usos|significados)", "desambiguação", "não confundir com", "redireciona para cá", "pode referir-se a"],
     "abbreviations": ["etc", "sr", "sra", "dr", "dra", "av", "pág", "núm", "aprox", "ex"]
   },
   "it": {
     "question_words": ["come", "cosa", "che", "quando", "dove", "quale", "quali", "chi", "perché", "perche", "quanto", "quanti", "quanta", "sono", "era", "gli", "una", "uno", "per", "con", "dei", "delle", "del", "della", "nel", "nella", "fare", "migliore", "migliori", "può", "posso"],
     "question_starts": ["come", "cosa", "che", "quando", "dove", "quale", "quali", "chi", "perché", "quanto", "quanti", "quante", "è", "sono", "era", "erano", "c'è", "ci sono", "si può", "può", "possono", "posso", "esiste", "ha", "hanno", "serve", "devo", "bisogna", "conviene"],
     "sentence_starts": ["Il", "Lo", "La", "I", "Gli", "Le", "Un", "Una", "In", "Come", "Per", "Se", "Quando", "Mentre", "È", "Questo", "Questa", "Questi", "Queste", "Ci", "Voi", "Noi", "Nostro", "Loro", "Con", "Tuttavia", "Prima", "Dopo", "Sebbene", "Poiché", "Perché", "Molti", "Alcuni"],
-    "junk": ["questo sito", "nostro sito", "(utilizza|usa|accetta(re)?) (i )?cookie", "abilita(re)? javascript", "termini (e condizioni|di (uso|servizio))", "informativa (sulla )?privacy", "tutti i diritti riservati", "clicca qui", "scopri di più", "leggi (di più|tutto)", "\\b(noi|nostr[oaie])\\b"],
+    "junk": ["questo sito", "nostro sito", "(utilizza|usa|accetta(re)?) (i )?cookie", "abilita(re)? javascript", "termini (e condizioni|di (uso|servizio))", "informativa (sulla )?privacy", "tutti i diritti riservati", "clicca qui", "scopri di più", "leggi (di più|tutto)", "\\b(noi|nostr[oaie])\\b", "disambiguazione", "se stai cercando", "da non confondere", "può riferirsi a"],
     "abbreviations": ["ecc", "sig", "sigg", "dott", "prof", "pag", "ca", "es"]
   },
   "nl": {
     "question_words": ["hoe", "wat", "wanneer", "waar", "welke", "welk", "wie", "waarom", "hoeveel", "zijn", "was", "waren", "heeft", "hebben", "kan", "kunnen", "het", "een", "van", "voor", "met", "naar", "die", "dat", "beste", "moet", "zou"],
     "question_starts": ["hoe", "wat", "wanneer", "waar", "welke", "welk", "wie", "waarom", "hoeveel", "is", "zijn", "was", "waren", "heeft", "hebben", "kan", "kunnen", "kun", "mag", "mogen", "moet", "moeten", "wordt", "worden", "zal", "zou", "doet", "bestaat"],
     "sentence_starts": ["De", "Het", "Een", "In", "Als", "Om", "Wanneer", "Terwijl", "Dit", "Deze", "Dat", "Er", "Je", "Jij", "U", "Uw", "We", "Wij", "Ons", "Onze", "Ze", "Zij", "Voor", "Met", "Echter", "Na", "Hoewel", "Sinds", "Omdat", "Veel", "Sommige"],
-    "junk": ["deze (web)?site", "onze (web)?site", "(gebruikt|accepteer) cookies", "javascript inschakelen", "algemene voorwaarden", "gebruiksvoorwaarden", "privacybeleid", "alle rechten voorbehouden", "klik hier", "lees meer", "\\b(wij|onze)\\b"],
+    "junk": ["deze (web)?site", "onze (web)?site", "(gebruikt|accepteer) cookies", "javascript inschakelen", "algemene voorwaarden", "gebruiksvoorwaarden", "privacybeleid", "alle rechten voorbehouden", "klik hier", "lees meer", "\\b(wij|onze)\\b", "voor andere betekenissen", "doorverwijspagina", "niet te verwarren met", "kan verwijzen naar"],
     "abbreviations": ["bijv", "enz", "bv", "nl", "ca", "dhr", "mevr", "mw", "dr", "prof", "nr", "o\\.a", "d\\.w\\.z", "m\\.a\\.w", "z\\.g\\.a"]
   },
   "da": {
     "question_words": ["hvordan", "hvad", "hvornår", "hvor", "hvilken", "hvilket", "hvilke", "hvem", "hvorfor", "mange", "var", "har", "kan", "den", "det", "der", "som", "til", "med", "fra", "for", "bedste", "skal"],
     "question_starts": ["hvordan", "hvad", "hvornår", "hvor", "hvilken", "hvilket", "hvilke", "hvem", "hvorfor", "er", "var", "har", "kan", "må", "skal", "vil", "bør", "findes", "gør"],
     "sentence_starts": ["Den", "Det", "De", "En", "Et", "I", "Som", "For", "Hvis", "Når", "Mens", "Dette", "Disse", "Der", "Du", "Vi", "Vores", "Med", "Men", "Før", "Efter", "Selvom", "Siden", "Fordi", "Mange", "Nogle"],
-    "junk": ["denne (hjemme)?side", "vores (hjemme)?side", "(bruger|accepter) cookies", "aktiver javascript", "vilkår og betingelser", "privatlivspolitik", "alle rettigheder forbeholdes", "klik her", "læs mere", "\\bvores\\b"],
+    "junk": ["denne (hjemme)?side", "vores (hjemme)?side", "(bruger|accepter) cookies", "aktiver javascript", "vilkår og betingelser", "privatlivspolitik", "alle rettigheder forbeholdes", "klik her", "læs mere", "\\bvores\\b", "andre betydninger", "flertydig", "forveksles med", "kan henvise til"],
     "abbreviations": ["bl\\.a", "f\\.eks", "osv", "mht", "ca", "evt", "nr", "dvs", "ifm"]
   },
   "no": {
     "question_words": ["hvordan", "hva", "når", "hvor", "hvilken", "hvilket", "hvilke", "hvem", "hvorfor", "mange", "var", "har", "kan", "den", "det", "der", "som", "til", "med", "fra", "for", "beste", "skal"],
     "question_starts": ["hvordan", "hva", "når", "hvor", "hvilken", "hvilket", "hvilke", "hvem", "hvorfor", "er", "var", "har", "kan", "må", "skal", "vil", "bør", "finnes", "gjør"],
     "sentence_starts": ["Den", "Det", "De", "En", "Et", "I", "Som", "For", "Hvis", "Når", "Mens", "Dette", "Disse", "Der", "Du", "Vi", "Vår", "Våre", "Med", "Men", "Før", "Etter", "Siden", "Fordi", "Mange", "Noen"],
-    "junk": ["denne (nett)?siden", "vår (nett)?side", "(bruker|godta) (informasjonskapsler|cookies)", "aktiver javascript", "vilkår og betingelser", "personvernerklæring", "alle rettigheter reservert", "klikk her", "les mer", "\\b(vårt|våre)\\b"],
+    "junk": ["denne (nett)?siden", "vår (nett)?side", "(bruker|godta) (informasjonskapsler|cookies)", "aktiver javascript", "vilkår og betingelser", "personvernerklæring", "alle rettigheter reservert", "klikk her", "les mer", "\\b(vårt|våre)\\b", "andre betydninger", "pekerside", "forveksles med", "kan vise til"],
     "abbreviations": ["bl\\.a", "f\\.eks", "osv", "mht", "ca", "evt", "nr", "dvs"]
   },
   "sv": {
     "question_words": ["hur", "vad", "när", "var", "vilken", "vilket", "vilka", "vem", "varför", "har", "kan", "den", "det", "som", "till", "med", "från", "för", "bästa", "ska", "skulle"],
     "question_starts": ["hur", "vad", "när", "var", "vilken", "vilket", "vilka", "vem", "varför", "är", "var", "har", "kan", "får", "måste", "ska", "skulle", "kommer", "finns", "går", "gör", "bör"],
     "sentence_starts": ["Den", "Det", "De", "En", "Ett", "I", "Som", "För", "Om", "När", "Medan", "Detta", "Dessa", "Där", "Du", "Vi", "Vår", "Våra", "Med", "Men", "Innan", "Efter", "Även", "Eftersom", "Sedan", "Många", "Vissa"],
-    "junk": ["denna (webb)?plats", "vår (webb)?plats", "(använder|acceptera) cookies", "aktivera javascript", "användarvillkor", "integritetspolicy", "alla rättigheter förbehållna", "klicka här", "läs mer", "\\b(vårt|våra)\\b"],
+    "junk": ["denna (webb)?plats", "vår (webb)?plats", "(använder|acceptera) cookies", "aktivera javascript", "användarvillkor", "integritetspolicy", "alla rättigheter förbehållna", "klicka här", "läs mer", "\\b(vårt|våra)\\b", "andra betydelser", "förgreningssida", "förväxlas med", "kan syfta på"],
     "abbreviations": ["bl\\.a", "t\\.ex", "osv", "mm", "ca", "nr", "dvs", "s\\.k"]
   },
   "fi": {
     "question_words": ["miten", "mikä", "mitä", "milloin", "missä", "mistä", "mihin", "kuka", "ketkä", "miksi", "kuinka", "paljonko", "onko", "ovat", "oli", "voiko", "voi", "saako", "paras", "parhaat", "pitää"],
     "question_starts": ["miten", "mikä", "mitä", "milloin", "missä", "mistä", "mihin", "kuka", "ketkä", "miksi", "kuinka", "paljonko", "\\w+(ko|kö)"],
     "sentence_starts": ["Se", "Ne", "Tämä", "Nämä", "Tuo", "Kun", "Jos", "Koska", "Vaikka", "Sen", "Hän", "He", "Me", "Te", "Sinä", "Mutta", "Kuitenkin", "Ennen", "Jälkeen", "Monet", "Jotkut", "Useimmat"],
-    "junk": ["tämä sivusto", "sivustomme", "(käyttää|hyväksy) evästeitä", "ota javascript käyttöön", "käyttöehdot", "tietosuojaseloste", "kaikki oikeudet pidätetään", "klikkaa tästä", "lue lisää", "\\b(meidän|meillä|meitä|meille)\\b"],
+    "junk": ["tämä sivusto", "sivustomme", "(käyttää|hyväksy) evästeitä", "ota javascript käyttöön", "käyttöehdot", "tietosuojaseloste", "kaikki oikeudet pidätetään", "klikkaa tästä", "lue lisää", "\\b(meidän|meillä|meitä|meille)\\b", "täsmennyssivu", "muita merkityksiä", "ei pidä sekoittaa"],
     "abbreviations": ["esim", "jne", "ns", "ks", "mm", "ym", "ts", "nro", "tms"]
   },
   "et": {
     "question_words": ["kuidas", "mis", "millal", "kus", "kust", "kuhu", "milline", "millised", "kes", "miks", "kui", "palju", "kas", "mida", "see", "need", "parim", "parimad"],
     "question_starts": ["kuidas", "mis", "millal", "kus", "kust", "kuhu", "milline", "millised", "kes", "miks", "kas"],
     "sentence_starts": ["See", "Need", "Kui", "Kuna", "Kuigi", "Ta", "Nad", "Meie", "Teie", "Sina", "Aga", "Siiski", "Enne", "Pärast", "Paljud", "Mõned"],
-    "junk": ["see veebileht", "meie veebileht", "(kasutab|nõustu) küpsis(eid|tega)", "luba javascript", "kasutustingimused", "privaatsuspoliitika", "kõik õigused kaitstud", "kliki siia", "loe edasi", "\\b(meie|meid)\\b"],
+    "junk": ["see veebileht", "meie veebileht", "(kasutab|nõustu) küpsis(eid|tega)", "luba javascript", "kasutustingimused", "privaatsuspoliitika", "kõik õigused kaitstud", "kliki siia", "loe edasi", "\\b(meie|meid)\\b", "täpsustuslehekülg", "muud tähendused", "segi ajada"],
     "abbreviations": ["nt", "jne", "vt", "nr", "lk", "ca", "st"]
   },
   "lv": {
     "question_words": ["kas", "kad", "kur", "kurš", "kura", "kuri", "kuras", "kāpēc", "cik", "bija", "vai", "labākais", "labākā", "labākie"],
     "question_starts": ["kā", "kas", "kad", "kur", "kurš", "kura", "kuri", "kāpēc", "cik", "vai"],
     "sentence_starts": ["Tas", "Tā", "Tie", "Šis", "Šī", "Šie", "Kad", "Ja", "Jo", "Lai", "Kaut", "Viņš", "Viņa", "Viņi", "Mēs", "Jūs", "Bet", "Tomēr", "Pirms", "Pēc", "Daudzi", "Daži"],
-    "junk": ["šī vietne", "mūsu vietne", "(izmanto|pieņemt) sīkdatnes", "iespējo(jiet)? javascript", "lietošanas noteikumi", "privātuma politika", "visas tiesības aizsargātas", "noklikšķiniet šeit", "lasīt vairāk", "\\b(mēs|mūsu)\\b"],
+    "junk": ["šī vietne", "mūsu vietne", "(izmanto|pieņemt) sīkdatnes", "iespējo(jiet)? javascript", "lietošanas noteikumi", "privātuma politika", "visas tiesības aizsargātas", "noklikšķiniet šeit", "lasīt vairāk", "\\b(mēs|mūsu)\\b", "nozīmju atdalīšana", "citas nozīmes"],
     "abbreviations": ["piem", "utt", "u\\.c", "t\\.i", "nr", "lpp"]
   },
   "lt": {
     "question_words": ["kaip", "kas", "kada", "kur", "kuris", "kuri", "kurie", "kodėl", "kiek", "yra", "buvo", "gali", "geriausias", "geriausia", "geriausi"],
     "question_starts": ["kaip", "kas", "kada", "kur", "kuris", "kuri", "kurie", "kodėl", "kiek", "ar"],
     "sentence_starts": ["Tai", "Šis", "Ši", "Šie", "Jis", "Ji", "Jie", "Mes", "Jūs", "Kai", "Jei", "Nes", "Nors", "Tačiau", "Bet", "Prieš", "Po", "Daug"],
-    "junk": ["ši svetainė", "mūsų svetainė", "(naudoja|priimti) slapuk(us|ai)", "įjunkite javascript", "naudojimo sąlygos", "privatumo politika", "visos teisės saugomos", "spauskite čia", "skaityti daugiau", "\\bmūsų\\b"],
+    "junk": ["ši svetainė", "mūsų svetainė", "(naudoja|priimti) slapuk(us|ai)", "įjunkite javascript", "naudojimo sąlygos", "privatumo politika", "visos teisės saugomos", "spauskite čia", "skaityti daugiau", "\\bmūsų\\b", "reikšmių sąrašas", "kitos reikšmės", "nepainioti su"],
     "abbreviations": ["pvz", "kt", "t\\.y", "nr", "psl", "sk"]
   },
   "pl": {
     "question_words": ["jak", "jaki", "jaka", "jakie", "jakiego", "czym", "kiedy", "gdzie", "który", "która", "które", "kto", "dlaczego", "czemu", "ile", "jest", "są", "był", "była", "było", "się", "dla", "oraz", "najlepszy", "najlepsza", "najlepsze", "można", "czy"],
     "question_starts": ["jak", "jaki", "jaka", "jakie", "co", "kiedy", "gdzie", "który", "która", "które", "kto", "dlaczego", "czemu", "ile", "czy"],
     "sentence_starts": ["To", "Ten", "Ta", "Te", "W", "Jak", "Jeśli", "Gdy", "Kiedy", "Podczas", "Jest", "Są", "On", "Ona", "Oni", "My", "Wy", "Nasz", "Nasza", "Dla", "Ale", "Jednak", "Przed", "Po", "Chociaż", "Ponieważ", "Wiele", "Niektóre", "Większość"],
-    "junk": ["ta strona", "nasza strona", "(używa|akceptuj) (plików )?cookies", "włącz javascript", "regulamin", "polityka prywatności", "wszelkie prawa zastrzeżone", "kliknij tutaj", "czytaj (więcej|dalej)", "\\bnasz(a|e|ego|ej|ym|ych|ymi)?\\b"],
+    "junk": ["ta strona", "nasza strona", "(używa|akceptuj) (plików )?cookies", "włącz javascript", "regulamin", "polityka prywatności", "wszelkie prawa zastrzeżone", "kliknij tutaj", "czytaj (więcej|dalej)", "\\bnasz(a|e|ego|ej|ym|ych|ymi)?\\b", "ujednoznacznienie", "inne znaczenia", "nie mylić z"],
     "abbreviations": ["np", "itd", "itp", "tzn", "tj", "ok", "ul", "nr", "dr", "prof", "mgr", "inż", "godz", "tys"]
   },
   "cs": {
     "question_words": ["jak", "jaký", "jaká", "jaké", "kdy", "kde", "který", "která", "které", "kdo", "proč", "kolik", "jsou", "byl", "byla", "bylo", "pro", "nejlepší", "lze", "může"],
     "question_starts": ["jak", "jaký", "jaká", "jaké", "co", "kdy", "kde", "který", "která", "které", "kdo", "proč", "kolik", "je", "jsou", "byl", "byla", "bylo", "jde", "lze", "může", "můžu", "mohu", "má", "mají", "existuje", "dá"],
     "sentence_starts": ["To", "Ten", "Ta", "Ty", "V", "Jak", "Pokud", "Když", "Během", "Je", "Jsou", "On", "Ona", "Oni", "My", "Vy", "Náš", "Naše", "Pro", "Ale", "Však", "Před", "Po", "Ačkoli", "Protože", "Mnoho", "Některé", "Většina"],
-    "junk": ["tento web", "náš web", "(používá|přijmout) (soubory )?cookies", "povolte javascript", "obchodní podmínky", "zásady ochrany (osobních údajů|soukromí)", "všechna práva vyhrazena", "klikněte zde", "číst (více|dál)", "\\b(náš|naše|našeho|našem|našich|naši|našim|našimi)\\b"],
+    "junk": ["tento web", "náš web", "(používá|přijmout) (soubory )?cookies", "povolte javascript", "obchodní podmínky", "zásady ochrany (osobních údajů|soukromí)", "všechna práva vyhrazena", "klikněte zde", "číst (více|dál)", "\\b(náš|naše|našeho|našem|našich|naši|našim|našimi)\\b", "rozcestník", "další významy", "nezaměňovat s", "může (být|znamenat):"],
     "abbreviations": ["např", "tzv", "resp", "ing", "mgr", "apod", "atd", "tj", "str", "č", "popř"]
   },
   "sk": {
     "question_words": ["ako", "aký", "aká", "aké", "kedy", "kde", "ktorý", "ktorá", "ktoré", "kto", "prečo", "koľko", "sú", "bol", "bola", "bolo", "pre", "najlepší", "najlepšia", "môže"],
     "question_starts": ["ako", "aký", "aká", "aké", "čo", "kedy", "kde", "ktorý", "ktorá", "ktoré", "kto", "prečo", "koľko", "je", "sú", "bol", "bola", "bolo", "ide", "dá", "môže", "môžem", "má", "majú", "existuje", "treba"],
     "sentence_starts": ["To", "Ten", "Tá", "Tie", "V", "Ako", "Ak", "Keď", "Počas", "Je", "Sú", "On", "Ona", "Oni", "My", "Vy", "Náš", "Naša", "Pre", "Ale", "Však", "Pred", "Po", "Hoci", "Pretože", "Mnoho", "Niektoré", "Väčšina"],
-    "junk": ["táto stránka", "naša stránka", "(používa|prijať) (súbory )?cookies", "povoľte javascript", "obchodné podmienky", "ochrana osobných údajov", "všetky práva vyhradené", "kliknite sem", "čítať (viac|ďalej)", "\\b(náš|naša|naše|našej|našich|naši|nášho|našom|našim)\\b"],
+    "junk": ["táto stránka", "naša stránka", "(používa|prijať) (súbory )?cookies", "povoľte javascript", "obchodné podmienky", "ochrana osobných údajov", "všetky práva vyhradené", "kliknite sem", "čítať (viac|ďalej)", "\\b(náš|naša|naše|našej|našich|naši|nášho|našom|našim)\\b", "rozlišovacia stránka", "iné významy", "nezamieňať s", "môže (byť|znamenať):"],
     "abbreviations": ["napr", "tzv", "resp", "ing", "mgr", "atď", "tj", "str", "č", "popr"]
   },
   "sl": {
     "question_words": ["kako", "kaj", "kdaj", "kje", "kateri", "katera", "katero", "kdo", "zakaj", "koliko", "bil", "bila", "bilo", "najboljši", "najboljša", "lahko", "ali"],
     "question_starts": ["kako", "kaj", "kdaj", "kje", "kateri", "katera", "katero", "kdo", "zakaj", "koliko", "ali"],
     "sentence_starts": ["To", "Ta", "Te", "V", "Kot", "Če", "Ko", "Med", "Je", "So", "On", "Ona", "Oni", "Mi", "Vi", "Naš", "Naša", "Za", "Ampak", "Vendar", "Pred", "Po", "Čeprav", "Ker", "Mnogi", "Nekateri", "Večina"],
-    "junk": ["ta (spletna )?stran", "naša (spletna )?stran", "(uporablja|sprejmi) piškotke", "omogočite javascript", "pogoji uporabe", "politika zasebnosti", "vse pravice pridržane", "kliknite tukaj", "preberi več", "\\b(naš|naša|naše|našo|našega|naših|našem)\\b"],
+    "junk": ["ta (spletna )?stran", "naša (spletna )?stran", "(uporablja|sprejmi) piškotke", "omogočite javascript", "pogoji uporabe", "politika zasebnosti", "vse pravice pridržane", "kliknite tukaj", "preberi več", "\\b(naš|naša|naše|našo|našega|naših|našem)\\b", "razločitev", "drugi pomeni", "ne zamenjujte z"],
     "abbreviations": ["npr", "itd", "tj", "oz", "št", "str", "dr"]
   },
   "hr": {
     "question_words": ["kako", "što", "kada", "kad", "gdje", "koji", "koja", "koje", "tko", "zašto", "koliko", "bio", "bila", "bilo", "najbolji", "najbolja", "može"],
     "question_starts": ["kako", "što", "kada", "kad", "gdje", "koji", "koja", "koje", "tko", "zašto", "koliko", "\\w+ li"],
     "sentence_starts": ["To", "Taj", "Ta", "Te", "U", "Kao", "Ako", "Kada", "Kad", "Dok", "Je", "Su", "On", "Ona", "Oni", "Mi", "Vi", "Naš", "Naša", "Za", "Ali", "Međutim", "Prije", "Nakon", "Iako", "Jer", "Mnogi", "Neki", "Većina"],
-    "junk": ["ova (web )?stranica", "naša (web )?stranica", "(koristi|prihvati) (kolačiće|cookies)", "omogućite javascript", "uvjeti korištenja", "pravila privatnosti", "sva prava pridržana", "kliknite ovdje", "pročitaj više", "\\b(naš|naša|naše|našu|našeg|naših|našem)\\b"],
+    "junk": ["ova (web )?stranica", "naša (web )?stranica", "(koristi|prihvati) (kolačiće|cookies)", "omogućite javascript", "uvjeti korištenja", "pravila privatnosti", "sva prava pridržana", "kliknite ovdje", "pročitaj više", "\\b(naš|naša|naše|našu|našeg|naših|našem)\\b", "razdvojba", "druga značenja", "ne miješati s"],
     "abbreviations": ["npr", "itd", "tj", "odn", "br", "str", "dr"]
   },
   "sr": {
     "question_words": ["како", "шта", "када", "где", "који", "која", "које", "зашто", "колико", "био", "била", "било", "најбољи", "најбоља", "може", "kako", "šta", "kada", "gde", "koji", "koja", "koje", "zašto", "koliko"],
     "question_starts": ["како", "шта", "када", "где", "који", "која", "које", "ко", "зашто", "колико", "kako", "šta", "kada", "gde", "koji", "koja", "koje", "ko", "zašto", "koliko", "\\w+ ли", "\\w+ li"],
     "sentence_starts": ["То", "Тај", "Та", "Те", "У", "Као", "Ако", "Када", "Док", "Је", "Су", "Он", "Она", "Они", "Ми", "Ви", "Наш", "Наша", "За", "Али", "Међутим", "Пре", "После", "Иако", "Јер", "Многи", "Неки"],
-    "junk": ["ова (веб )?страница", "наша (веб )?страница", "(користи|прихвати) колачиће", "омогућите javascript", "услови коришћења", "политика приватности", "сва права задржана", "кликните овде", "прочитај више", "\\b(наш|наша|наше|нашу|нашег|наших|нашем|naš|naša|naše|našu|našeg|naših)\\b"],
+    "junk": ["ова (веб )?страница", "наша (веб )?страница", "(користи|прихвати) колачиће", "омогућите javascript", "услови коришћења", "политика приватности", "сва права задржана", "кликните овде", "прочитај више", "\\b(наш|наша|наше|нашу|нашег|наших|нашем|naš|naša|naše|našu|našeg|naših)\\b", "вишезначна одредница", "друга значења", "višeznačna odrednica", "druga značenja"],
     "abbreviations": ["нпр", "итд", "тј", "бр", "стр", "др", "npr", "itd", "tj"]
   },
   "bg": {
     "question_words": ["как", "какво", "кога", "къде", "кой", "коя", "кое", "кои", "защо", "колко", "беше", "най"],
     "question_starts": ["как", "какво", "кога", "къде", "кой", "коя", "кое", "кои", "защо", "колко", "\\w+ ли", "дали"],
     "sentence_starts": ["Това", "Този", "Тази", "Тези", "В", "Като", "Ако", "Когато", "Докато", "Той", "Тя", "Те", "Ние", "Вие", "Нашият", "Нашата", "За", "Но", "Обаче", "Преди", "След", "Въпреки", "Защото", "Много", "Някои"],
-    "junk": ["този (уеб)?сайт", "нашият (уеб)?сайт", "(използва|приемам) бисквитки", "разрешете javascript", "общи условия", "политика за поверителност", "всички права запазени", "кликнете тук", "прочетете още", "\\b(ние|наш|наша|наше|нашия|нашият|нашата|нашите)\\b"],
+    "junk": ["този (уеб)?сайт", "нашият (уеб)?сайт", "(използва|приемам) бисквитки", "разрешете javascript", "общи условия", "политика за поверителност", "всички права запазени", "кликнете тук", "прочетете още", "\\b(ние|наш|наша|наше|нашия|нашият|нашата|нашите)\\b", "пояснителна страница", "други значения", "да не се бърка с"],
     "abbreviations": ["напр", "т\\.е", "бр", "стр", "гр", "ок"]
   },
   "ru": {
     "question_words": ["как", "что", "когда", "где", "какой", "какая", "какое", "какие", "кто", "почему", "зачем", "сколько", "это", "есть", "был", "была", "было", "для", "лучший", "лучшая", "лучшие", "можно", "чем"],
     "question_starts": ["как", "что", "когда", "где", "какой", "какая", "какое", "какие", "кто", "почему", "зачем", "сколько", "\\w+ ли", "можно", "нужно", "стоит"],
     "sentence_starts": ["Это", "Этот", "Эта", "Эти", "В", "На", "Как", "Если", "Когда", "Пока", "Он", "Она", "Они", "Мы", "Вы", "Наш", "Наша", "Для", "Но", "Однако", "До", "После", "Хотя", "Потому", "Многие", "Некоторые", "Большинство"],
-    "junk": ["этот сайт", "наш сайт", "(использует|принять) (файлы )?(cookie|куки)", "включите javascript", "условия (использования|обслуживания)", "политика конфиденциальности", "все права защищены", "нажмите здесь", "читать (далее|больше)", "\\b(мы|наш|наша|наше|наши|нашего|нашей|нашим|наших|нашем)\\b"],
+    "junk": ["этот сайт", "наш сайт", "(использует|принять) (файлы )?(cookie|куки)", "включите javascript", "условия (использования|обслуживания)", "политика конфиденциальности", "все права защищены", "нажмите здесь", "читать (далее|больше)", "\\b(мы|наш|наша|наше|наши|нашего|нашей|нашим|наших|нашем)\\b", "о других значениях", "страница значений", "не путать с", "может означать:"],
     "abbreviations": ["т\\.е", "т\\.д", "т\\.п", "т\\.к", "напр", "др", "стр", "ок", "гг", "ул", "млн", "млрд", "руб"]
   },
   "el": {
@@ -159,68 +159,68 @@
     "question_starts": ["πώς", "τι", "πότε", "πού", "ποιος", "ποια", "ποιο", "ποιοι", "γιατί", "πόσο", "πόσα", "είναι", "υπάρχει", "μπορεί", "μπορώ", "πρέπει", "έχει", "αξίζει"],
     "question_ends": [";"],
     "sentence_starts": ["Ο", "Η", "Το", "Οι", "Τα", "Ένας", "Μια", "Ένα", "Σε", "Στο", "Στη", "Ως", "Για", "Αν", "Όταν", "Ενώ", "Αυτό", "Αυτή", "Αυτά", "Εκεί", "Εσείς", "Εμείς", "Αυτοί", "Με", "Ωστόσο", "Πριν", "Μετά", "Επειδή", "Πολλοί", "Μερικοί"],
-    "junk": ["αυτός ο ιστότοπος", "ο ιστότοπός μας", "(χρησιμοποιεί|αποδοχή) cookies", "ενεργοποιήστε (τη )?javascript", "όροι (χρήσης|παροχής υπηρεσιών)", "πολιτική απορρήτου", "με επιφύλαξη παντός δικαιώματος", "κάντε κλικ εδώ", "διαβάστε περισσότερα", "\\b(εμείς|μας)\\b"],
+    "junk": ["αυτός ο ιστότοπος", "ο ιστότοπός μας", "(χρησιμοποιεί|αποδοχή) cookies", "ενεργοποιήστε (τη )?javascript", "όροι (χρήσης|παροχής υπηρεσιών)", "πολιτική απορρήτου", "με επιφύλαξη παντός δικαιώματος", "κάντε κλικ εδώ", "διαβάστε περισσότερα", "\\b(εμείς|μας)\\b", "αποσαφήνιση", "άλλες (χρήσεις|έννοιες)", "μην συγχέεται με"],
     "abbreviations": ["κ", "π\\.χ", "δηλ", "κλπ", "σελ", "αρ"]
   },
   "he": {
     "question_words": ["איך", "מה", "מתי", "איפה", "היכן", "איזה", "איזו", "אילו", "מי", "למה", "מדוע", "כמה", "האם", "של", "עם", "על", "הכי", "הטוב", "הטובה"],
     "question_starts": ["איך", "מה", "מתי", "איפה", "היכן", "איזה", "איזו", "אילו", "מי", "למה", "מדוע", "כמה", "האם", "יש", "אפשר", "מותר", "צריך"],
-    "junk": ["אתר זה", "האתר שלנו", "(משתמש|שימוש) ב(עוגיות|קוקיז)", "אפשרו javascript", "תנאי (ה)?שימוש", "מדיניות (ה)?פרטיות", "כל הזכויות שמורות", "לחצו כאן", "קרא(ו)? עוד", "\\b(אנחנו|שלנו|אנו)\\b"]
+    "junk": ["אתר זה", "האתר שלנו", "(משתמש|שימוש) ב(עוגיות|קוקיז)", "אפשרו javascript", "תנאי (ה)?שימוש", "מדיניות (ה)?פרטיות", "כל הזכויות שמורות", "לחצו כאן", "קרא(ו)? עוד", "\\b(אנחנו|שלנו|אנו)\\b", "פירושונים", "ערך זה עוסק", "פירושים נוספים"]
   },
   "ar": {
     "question_words": ["كيف", "ماذا", "متى", "أين", "اين", "لماذا", "لما", "هل", "على", "إلى", "أفضل"],
     "question_starts": ["كيف", "ما", "ماذا", "متى", "أين", "لماذا", "كم", "هل"],
-    "junk": ["هذا الموقع", "موقعنا", "ملفات تعريف الارتباط", "الكوكيز", "تفعيل javascript", "شروط (الاستخدام|الخدمة)", "سياسة الخصوصية", "جميع الحقوق محفوظة", "انقر هنا", "اقرأ (المزيد|أكثر)", "\\b(نحن|لدينا)\\b"]
+    "junk": ["هذا الموقع", "موقعنا", "ملفات تعريف الارتباط", "الكوكيز", "تفعيل javascript", "شروط (الاستخدام|الخدمة)", "سياسة الخصوصية", "جميع الحقوق محفوظة", "انقر هنا", "اقرأ (المزيد|أكثر)", "\\b(نحن|لدينا)\\b", "صفحة توضيح", "لمعان أخرى", "لا يجب الخلط"]
   },
   "ja": {
     "question_ends": ["か", "とは", "何", "どこ", "いつ", "誰", "なぜ", "どう(やって)?"],
-    "junk": ["このサイト", "当サイト", "クッキーを使用", "javascriptを有効", "利用規約", "プライバシーポリシー", "無断転載", "こちらをクリック", "続きを読む", "私たち|我々|弊社|当社"]
+    "junk": ["このサイト", "当サイト", "クッキーを使用", "javascriptを有効", "利用規約", "プライバシーポリシー", "無断転載", "こちらをクリック", "続きを読む", "私たち|我々|弊社|当社", "曖昧さ回避", "その他の用法"]
   },
   "ko": {
     "question_ends": ["까", "나요", "가요", "(이)?란", "뭐", "무엇", "어디", "언제", "누구", "왜", "어떻게"],
-    "junk": ["이 사이트", "본 사이트", "쿠키를 사용", "자바스크립트를 활성화", "이용약관", "개인정보(처리|보호)방침", "무단 전재", "여기를 클릭", "더 보기", "자세히 보기", "우리|저희"]
+    "junk": ["이 사이트", "본 사이트", "쿠키를 사용", "자바스크립트를 활성화", "이용약관", "개인정보(처리|보호)방침", "무단 전재", "여기를 클릭", "더 보기", "자세히 보기", "우리|저희", "동음이의", "다른 뜻"]
   },
   "tr": {
     "question_words": ["nasıl", "nedir", "nerede", "nereden", "hangi", "neden", "niçin", "kaç", "kadar", "için", "ile", "bir", "olan", "iyi"],
     "question_starts": ["nasıl", "ne", "neden", "niçin", "nerede", "nereden", "hangi", "kim", "kaç"],
     "question_ends": ["\\s(mı|mi|mu|mü)(dır|dir|dur|dür|yım|yim|sın|sin|sun|sün|yız|yiz)?", "\\s(nedir|nerede|nasıl|kimdir|ne zaman)"],
     "sentence_starts": ["Bu", "Şu", "O", "Bir", "Eğer", "Ancak", "Ama", "Fakat", "Çünkü", "Bunlar", "Onlar", "Biz", "Siz", "Sonra", "Önce", "Birçok", "Bazı"],
-    "junk": ["bu (web )?site", "sitemiz", "(çerez(ler)?|cookie) kullan", "javascript(i)? etkinleştir", "kullanım (koşulları|şartları)", "gizlilik politikası", "tüm hakları saklıdır", "buraya tıklayın", "devamını oku", "daha fazla bilgi", "\\b(biz|bizim|bize)\\b"],
+    "junk": ["bu (web )?site", "sitemiz", "(çerez(ler)?|cookie) kullan", "javascript(i)? etkinleştir", "kullanım (koşulları|şartları)", "gizlilik politikası", "tüm hakları saklıdır", "buraya tıklayın", "devamını oku", "daha fazla bilgi", "\\b(biz|bizim|bize)\\b", "anlam ayrımı", "diğer kullanımlar", "karıştırılmamalıdır"],
     "abbreviations": ["vb", "vs", "örn", "yy", "no", "sf", "dr", "prof"]
   },
   "hu": {
     "question_words": ["hogyan", "hogy", "mit", "mikor", "hol", "honnan", "hová", "melyik", "milyen", "kik", "miért", "mennyi", "van", "vannak", "volt", "egy", "és", "vagy", "legjobb", "lehet", "kell"],
     "question_starts": ["hogyan", "mit", "mi", "mikor", "hol", "honnan", "hová", "melyik", "milyen", "ki", "kik", "miért", "mennyi", "\\w+-e", "vajon", "van", "lehet", "szabad", "kell", "érdemes"],
     "sentence_starts": ["A", "Az", "Egy", "Ha", "Amikor", "Míg", "Ez", "Ezek", "Ott", "Ön", "Mi", "Ők", "De", "Azonban", "Előtt", "Után", "Bár", "Mivel", "Mert", "Sok", "Néhány"],
-    "junk": ["ez a (web)?oldal", "weboldalunk", "(sütiket|cookie-kat) (használ|elfogad)", "engedélyezze a javascriptet", "felhasználási feltételek", "adatvédelmi (irányelvek|nyilatkozat|tájékoztató)", "minden jog fenntartva", "kattintson ide", "tovább(i)? olvas", "\\b(miénk|nekünk|minket|velünk)\\b"],
+    "junk": ["ez a (web)?oldal", "weboldalunk", "(sütiket|cookie-kat) (használ|elfogad)", "engedélyezze a javascriptet", "felhasználási feltételek", "adatvédelmi (irányelvek|nyilatkozat|tájékoztató)", "minden jog fenntartva", "kattintson ide", "tovább(i)? olvas", "\\b(miénk|nekünk|minket|velünk)\\b", "egyértelműsítő", "további jelentései", "nem összekeverendő"],
     "abbreviations": ["pl", "stb", "ill", "kb", "dr", "ún", "vö", "sz"]
   },
   "ro": {
     "question_words": ["cum", "când", "unde", "care", "cine", "cât", "câți", "câte", "este", "sunt", "era", "fost", "pentru", "din", "cel", "cea", "mai", "bun", "bună", "bune", "poate"],
     "question_starts": ["cum", "ce", "când", "unde", "care", "cine", "cât", "câți", "câte", "este", "sunt", "există", "poate", "pot", "se poate", "trebuie", "merită", "are", "au"],
     "sentence_starts": ["Un", "O", "În", "Ca", "Pentru", "Dacă", "Când", "Acest", "Această", "Aceste", "Acesta", "Aceasta", "Există", "Tu", "Voi", "Noi", "Nostru", "Ei", "Ele", "Cu", "Dar", "Totuși", "Înainte", "După", "Deși", "Deoarece", "Mulți", "Unele"],
-    "junk": ["acest site", "site-ul nostru", "(folosește|acceptă|utilizează) (cookie-uri|cookies)", "activează javascript", "termeni(i)? și condiți(i|ii)", "politica de confidențialitate", "toate drepturile rezervate", "click aici", "citește (mai mult|tot)", "\\b(nostru|noastră|noștri|noastre)\\b"],
+    "junk": ["acest site", "site-ul nostru", "(folosește|acceptă|utilizează) (cookie-uri|cookies)", "activează javascript", "termeni(i)? și condiți(i|ii)", "politica de confidențialitate", "toate drepturile rezervate", "click aici", "citește (mai mult|tot)", "\\b(nostru|noastră|noștri|noastre)\\b", "dezambiguizare", "alte sensuri", "a nu se confunda cu"],
     "abbreviations": ["etc", "nr", "str", "dr", "prof", "dl", "dna", "pag", "ex"]
   },
   "ca": {
     "question_words": ["com", "què", "que", "quan", "quin", "quina", "quins", "quines", "qui", "per", "quant", "quants", "és", "són", "era", "fou", "els", "les", "una", "uns", "unes", "amb", "del", "dels", "fer", "millor", "pot", "puc"],
     "question_starts": ["com", "què", "quan", "on", "quin", "quina", "quins", "quines", "qui", "per", "quant", "quants", "és", "són", "era", "hi ha", "es pot", "pot", "puc", "cal", "té", "tenen", "existeix"],
     "sentence_starts": ["El", "La", "Els", "Les", "Un", "Una", "En", "Com", "Per", "Si", "Quan", "Mentre", "És", "Aquest", "Aquesta", "Aquests", "Hi", "Vostè", "Nosaltres", "Nostre", "Ells", "Amb", "Però", "Tanmateix", "Abans", "Després", "Encara", "Des", "Perquè", "Molts", "Alguns"],
-    "junk": ["aquest (lloc )?web", "el nostre (lloc )?web", "(utilitza|acceptar) (les )?(galetes|cookies)", "activa(r)? javascript", "condicions d'ús", "política de privadesa", "tots els drets reservats", "feu clic aquí", "llegir més", "\\b(nosaltres|nostr(e|a|es))\\b"],
+    "junk": ["aquest (lloc )?web", "el nostre (lloc )?web", "(utilitza|acceptar) (les )?(galetes|cookies)", "activa(r)? javascript", "condicions d'ús", "política de privadesa", "tots els drets reservats", "feu clic aquí", "llegir més", "\\b(nosaltres|nostr(e|a|es))\\b", "desambiguació", "altres significats", "no (s'?ha de )?confondre amb"],
     "abbreviations": ["etc", "sr", "sra", "dr", "dra", "pàg", "núm", "aprox"]
   },
   "is": {
     "question_words": ["hvernig", "hvað", "hvenær", "hvar", "hvaða", "hver", "hverjir", "hvers", "vegna", "hversu", "mikið", "var", "hefur", "getur", "fyrir", "með", "frá", "bestur", "besta"],
     "question_starts": ["hvernig", "hvað", "hvenær", "hvar", "hvaða", "hver", "hverjir", "hvers", "hversu", "er", "eru", "var", "voru", "hefur", "hafa", "getur", "geta", "má", "mega", "þarf"],
     "sentence_starts": ["Það", "Þetta", "Þessi", "Þessar", "Þar", "Ef", "Þegar", "Meðan", "Hann", "Hún", "Þeir", "Við", "Þið", "Okkar", "Með", "En", "Fyrir", "Eftir", "Þótt", "Vegna", "Margir", "Sumir"],
-    "junk": ["þessi vefur", "vefurinn okkar", "(notar|samþykkja) vafrakökur", "virkja javascript", "notkunarskilmálar", "persónuverndarstefna", "öll réttindi áskilin", "smelltu hér", "lesa meira", "\\b(okkar|okkur)\\b"],
+    "junk": ["þessi vefur", "vefurinn okkar", "(notar|samþykkja) vafrakökur", "virkja javascript", "notkunarskilmálar", "persónuverndarstefna", "öll réttindi áskilin", "smelltu hér", "lesa meira", "\\b(okkar|okkur)\\b", "aðgreiningarsíða", "aðrar merkingar"],
     "abbreviations": ["t\\.d", "o\\.s\\.frv", "þ\\.e", "nr", "bls", "ca"]
   },
   "id": {
     "question_words": ["bagaimana", "cara", "apa", "apakah", "kapan", "dimana", "mana", "yang", "siapa", "mengapa", "kenapa", "berapa", "adalah", "ialah", "merupakan", "untuk", "dengan", "dari", "dan", "atau", "terbaik", "bisa", "dapat"],
     "question_starts": ["bagaimana", "apa", "kapan", "dimana", "mana", "siapa", "mengapa", "kenapa", "berapa", "\\w+kah"],
     "sentence_starts": ["Ini", "Itu", "Dalam", "Sebagai", "Untuk", "Jika", "Ketika", "Saat", "Selama", "Ada", "Anda", "Kami", "Kita", "Mereka", "Dengan", "Namun", "Tetapi", "Sebelum", "Setelah", "Meskipun", "Karena", "Sejak", "Banyak", "Beberapa"],
-    "junk": ["situs ini", "situs kami", "(menggunakan|terima) cookie", "aktifkan javascript", "syarat dan ketentuan", "kebijakan privasi", "hak cipta dilindungi", "klik di sini", "baca (selengkapnya|juga)", "\\bkami\\b"],
+    "junk": ["situs ini", "situs kami", "(menggunakan|terima) cookie", "aktifkan javascript", "syarat dan ketentuan", "kebijakan privasi", "hak cipta dilindungi", "klik di sini", "baca (selengkapnya|juga)", "\\bkami\\b", "disambiguasi", "untuk kegunaan lain"],
     "abbreviations": ["dll", "dsb", "dst", "yth", "no", "hlm", "jl", "tsb"]
   }
 }

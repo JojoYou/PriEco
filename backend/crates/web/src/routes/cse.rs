@@ -58,7 +58,7 @@ use crate::{
     server::UserAgent,
 };
 use prieco_core::{
-    ANALYTICS, CSS_VERSION, EmbeddingService, JS_VERSION,
+    ANALYTICS, EmbeddingService,
     search::ranking::goggles::{load_goggles, parse_goggle},
 };
 use prieco_cse::Site;
@@ -363,8 +363,6 @@ pub fn cse_theme(slug: &str) -> Option<(ContentType, String)> {
 fn base_context(cookie_jar: &CookieJar<'_>, host: &Host<'_>, ip: Option<IpAddr>) -> HashMap<String, Value> {
     // Values of every page
     let mut context: HashMap<String, Value> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Custom Search Engine | ")),
         (String::from("buy"), json!(POLAR_URL)),
         (String::from("no_js"), json!(ip.is_none())),

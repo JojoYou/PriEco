@@ -51,14 +51,14 @@ function loadPage(withSettings) {
 
     // High Res Images script
     const highResScript = document.createElement("script");
-    highResScript.src = "static/js/high_res_img.js?v={{ js_version }}";
+    highResScript.src = "static/js/high_res_img.js";
     highResScript.defer = true;
     document.body.appendChild(highResScript);
 
     if (!/(^|\s)(site|domain):/i.test(decodeURIComponent(queryEnc()))) {
       ["util", "converter", "random", "color", "calculator"].forEach((name) => {
         const widgetScript = document.createElement("script");
-        widgetScript.src = "static/js/widgets/" + name + ".js?v={{ js_version }}";
+        widgetScript.src = "static/js/widgets/" + name + ".js";
         widgetScript.async = false;
         document.body.appendChild(widgetScript);
       });

@@ -76,7 +76,7 @@ use crate::{
     server::UserAgent,
 };
 use prieco_core::{
-    ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, CSS_VERSION, EmbeddingService, JS_VERSION,
+    ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, EmbeddingService,
     LatencySummary, PRIECO_BLOBS, SEARCH_WORK, Stage, TANTIVY_INDEX, get_domain, local_redirect,
     search::{
         decentralized::PROFILE_CACHE,
@@ -143,13 +143,8 @@ pub fn index(
 
     let mut context: HashMap<String, RocketValue> = HashMap::new();
 
-    context.insert(String::from("css_version"), json!(CSS_VERSION));
-    context.insert(String::from("js_version"), json!(JS_VERSION));
-
     let no_js = cookie_jar.get("js").is_some();
     let mut settings_ctx: HashMap<String, Value> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("no_js"), json!(no_js)),
     ]);
     settings::run(&mut settings_ctx, &Some(ip_addr), cookie_jar, host);
@@ -385,9 +380,6 @@ pub async fn search(
     let safe_search = cookie_jar.get("safe").map(|c| c.value()) != Some("0");
 
     let mut context: HashMap<String, Value> = HashMap::from([
-        // File versions
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         // Page title
         (
             String::from("title_query"),
@@ -451,8 +443,6 @@ pub async fn search(
 
     // Settings
     let mut settings_ctx: HashMap<String, Value> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("no_js"), json!(no_js)),
     ]);
     settings::run(&mut settings_ctx, &Some(client_ip.0), cookie_jar, host);
@@ -465,7 +455,6 @@ pub async fn search(
                 let mut multibang_ctx = HashMap::new();
                 multibang_ctx.insert("query", json!(params.q));
                 multibang_ctx.insert("redirects", json!(redirects));
-                multibang_ctx.insert("css_version", json!(CSS_VERSION));
 
                 return Ok((
                     ContentType::HTML,
@@ -1113,9 +1102,6 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
 pub fn settings_htmls(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::new();
 
-    context.insert(String::from("css_version"), json!(CSS_VERSION));
-    context.insert(String::from("js_version"), json!(JS_VERSION));
-
     if !cookie_jar.get("index").is_some() {
         context.insert(
             String::from("prieco_user_stats"),
@@ -1319,8 +1305,6 @@ pub fn set_preferences(params: SetPrefParams, cookie_jar: &CookieJar<'_>) -> Red
 #[get("/privacy")]
 pub fn privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Privacy Policy | ")),
     ]);
 
@@ -1333,8 +1317,6 @@ pub fn privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 #[get("/privacy-ext")]
 pub fn ext_privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Privacy Policy | ")),
     ]);
 
@@ -1347,8 +1329,6 @@ pub fn ext_privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 #[get("/submit")]
 pub fn submit(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Submit | ")),
     ]);
 
@@ -1527,8 +1507,6 @@ pub async fn indexnow_get(url: String, key: String, keyLocation: Option<String>)
 #[get("/roadmap")]
 pub fn roadmap(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Roadmap | ")),
     ]);
 
@@ -1614,8 +1592,6 @@ pub fn goggles(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     });
 
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Goggles | ")),
     ]);
 
@@ -1804,8 +1780,6 @@ pub fn export_quick_tune(cookie_jar: &CookieJar<'_>) -> QuickTuneExport {
 #[get("/thanks")]
 pub fn thanks(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Thank You! | ")),
     ]);
 
@@ -2115,8 +2089,6 @@ pub fn blog(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     posts.sort_by(|a, b| b.date.cmp(&a.date));
 
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!("Blog | ")),
         (String::from("posts"), json!(posts)),
     ]);
@@ -2144,8 +2116,6 @@ pub fn blog_post(
     let (title, date, desc) = extract_metadata(&content);
 
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("css_version"), json!(CSS_VERSION)),
-        (String::from("js_version"), json!(JS_VERSION)),
         (String::from("title_query"), json!(format!("{} | ", title))),
         (String::from("post_title"), json!(title)),
         (String::from("post_date"), json!(date)),

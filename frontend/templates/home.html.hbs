@@ -1,15 +1,15 @@
 {{> header }}
 
-<link rel="stylesheet" href="{{ css_path }}settings.css?v={{ css_version }}">
-<link rel="stylesheet" href="{{ css_theme }}settings.css?v={{ css_version }}">
+<link rel="stylesheet" href="{{ css_path }}settings.css">
+<link rel="stylesheet" href="{{ css_theme }}settings.css">
 {{#if no_js}}
   {{> settings settings}}
 {{else}}
   <div id="js_load_settings"></div>
 {{/if}}
 
-<link rel="stylesheet" href="{{ css_path }}home.css?v={{ css_version }}">
-<link rel="stylesheet" href="{{ css_theme }}home.css?v={{ css_version }}">
+<link rel="stylesheet" href="{{ css_path }}home.css">
+<link rel="stylesheet" href="{{ css_theme }}home.css">
 
 <label for="open-settings" class="open-settings-btn">
    <img src="static/img/icon/gear.svg" alt="open settings" width="13px">
@@ -255,8 +255,8 @@
 
 
 {{#unless no_js}}
-  <script src="static/js/del_query.js?v={{ js_version }}"></script>
-  <script src="static/js/suggestions.js?v={{ js_version }}"></script>
+  <script src="static/js/del_query.js"></script>
+  <script src="static/js/suggestions.js"></script>
 {{/unless}}
 
 {{> footer }}

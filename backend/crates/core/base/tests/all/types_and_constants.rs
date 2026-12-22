@@ -3,10 +3,10 @@
 use std::collections::HashSet;
 
 use prieco_core_base::{
-    BGE_MODEL, BLOG_POSTS_DIR, CACHE_VERSION_FILE, CONFIG_FILE, CSS_VERSION, DAILY_SALT_FILE,
+    BGE_MODEL, BLOG_POSTS_DIR, CACHE_VERSION_FILE, CONFIG_FILE, DAILY_SALT_FILE,
     DEFAULT_BLOB, DEFAULT_META, DEFAULT_TANTIVY, DEFAULT_VECTORS, DOCS_DIR, EMBED_MODEL,
     FINAL_SCORES, ID_MAP_FILE, ID_SIZE, IMG_CACHE_DIR, INDEX_UPDATES_FILE, IROH_SECRET_FILE,
-    ImgResult, JS_VERSION, PriEcoConfig, RECORD_SIZE, SEARCHED_K1, SEARCHED_K2, SKIP_MERGE_FILE,
+    ImgResult, PriEcoConfig, RECORD_SIZE, SEARCHED_K1, SEARCHED_K2, SKIP_MERGE_FILE,
     STATIC_DIR, STOP_FILE, SearchResult, Sitelink, TEMPLATES_DIR, VECTOR_DIM, WEIGHTS_JSON,
     WEIGHTS_READY, WebDocument, WebScrollResult, ZSTD_DICT, colors, icons,
 };
@@ -74,17 +74,6 @@ fn searched_hash_keys_are_fixed_and_distinct() {
     assert_eq!(SEARCHED_K1, 0xC70F6907A1C9566B);
     assert_eq!(SEARCHED_K2, 0x85E4C66FC71D33EF);
     assert_ne!(SEARCHED_K1, SEARCHED_K2);
-}
-
-#[test]
-fn asset_versions_are_semver_like() {
-    for v in [CSS_VERSION, JS_VERSION] {
-        let parts: Vec<&str> = v.split('.').collect();
-        assert_eq!(parts.len(), 3, "{}", v);
-        for p in parts {
-            p.parse::<u32>().unwrap();
-        }
-    }
 }
 
 #[test]

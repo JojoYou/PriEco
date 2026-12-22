@@ -1,5 +1,5 @@
-<link rel="stylesheet" href="{{ css_path }}search/search_bar.css?v={{ css_version }}">
-<link rel="stylesheet" href="{{ css_theme }}search/search_bar.css?v={{ css_version }}">
+<link rel="stylesheet" href="{{ css_path }}search/search_bar.css">
+<link rel="stylesheet" href="{{ css_theme }}search/search_bar.css">
 
 <div class="div_search_bar">
   {{#if cse}}
@@ -77,7 +77,7 @@
   {{/unless}}
 
 {{#unless no_js}}
-{{#unless cse}}<script src="/static/js/tune.js?v={{ js_version }}"></script>{{/unless}}
-<script src="static/js/suggestions.js?v={{ js_version }}"></script>
+{{#unless cse}}<script src="/static/js/tune.js"></script>{{/unless}}
+<script src="static/js/suggestions.js"></script>
 {{/unless}}
 </div>
