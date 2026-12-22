@@ -30,7 +30,7 @@
   {{#if site.slug}}
   <section class="cse_card">
     <h2>{{ site.name }}</h2>
-    <p><a href="{{ origin }}/cse/{{ site.slug }}" class="link" rel="noopener">{{ origin }}/cse/{{ site.slug }}</a></p>
+    <p><a href="{{ origin }}/cse/{{ site.slug }}" class="link" target="_blank" rel="noopener">{{ origin }}/cse/{{ site.slug }}</a></p>
     <p>Paste this search box anywhere on your site:</p>
     <textarea class="cse_code" readonly rows="4">&lt;form action="{{ origin }}/cse/{{ site.slug }}" method="get"&gt;
   &lt;input type="search" name="q" placeholder="Search {{ site.name }}"&gt;
