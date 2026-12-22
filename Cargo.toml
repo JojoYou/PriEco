@@ -33,6 +33,7 @@ members = [
     "backend/crates/pagerank",
     "backend/crates/insert",
     "backend/crates/web",
+    "backend/crates/cse",
     "backend/crates/crawler",
     "backend/crates/benchmark",
 
@@ -52,6 +53,7 @@ default-members = [
     "backend/crates/pagerank",
     "backend/crates/insert",
     "backend/crates/web",
+    "backend/crates/cse",
     "backend/crates/crawler",
     "backend/crates/benchmark",
 
@@ -118,6 +120,7 @@ prieco_insert = { path = "backend/crates/insert" }
 prieco_mini_crawler = { path = "backend/crates/crawler" }
 prieco_benchmark = { path = "backend/crates/benchmark" }
 prieco_web = { path = "backend/crates/web" }
+prieco_cse = { path = "backend/crates/cse" }
 
 ###
 # System

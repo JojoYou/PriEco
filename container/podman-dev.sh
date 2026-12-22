@@ -43,6 +43,7 @@ for key in tantivy_path meta_path vector_path blob_path; do
         /*) set -- "$@" -v "$dir:$dir:O" ;;
     esac
 done
+[ -f backend/.env ] && set -- "$@" -v "$PWD/backend/.env:/app/backend/.env:ro,z"
 
 echo "🧪 http://127.0.0.1:$PORT, stop with Ctrl+C"
 exec podman run --rm -it --name prieco-dev --network host \

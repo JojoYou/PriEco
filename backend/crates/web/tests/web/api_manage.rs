@@ -1,6 +1,6 @@
 //! Tests for src/functions/api/manage.rs: free tier counter and billing queue.
 //! Everything here is offline: support::init removes the POLAR_* env vars, so
-//! paid() and flush() return before any request to Polar.
+//! keyed() and flush() return before any request to Polar.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -8,7 +8,9 @@ use prieco_core::PRIECO_META;
 use time::OffsetDateTime;
 
 use crate::support::{init, unique, unique_u64};
-use crate::web::functions::api::manage::{API_BILLING_QUEUE, flush, free, paid};
+use crate::web::functions::api::manage::{
+    API_BILLING_QUEUE, Access, MAX_KEY_CALLS, flush, free, free_key, keyed, purge_free,
+};
 
 const LIMIT: usize = 25;
 
@@ -177,13 +179,112 @@ fn ipv4_and_ipv6_do_not_collide() {
     assert!(free(ip6));
 }
 
-/* ───────────────────────────── paid ───────────────────────────── */
+/* ───────────────────────────── free key tier ───────────────────────────── */
+
+const KEY_LIMIT: usize = MAX_KEY_CALLS as usize;
+
+fn use_up_key(id: &str, ip: IpAddr) {
+    for i in 0..KEY_LIMIT {
+        assert!(free_key(id, ip), "call {} of {} refused", i + 1, KEY_LIMIT);
+    }
+}
+
+#[test]
+fn key_limit_is_100() {
+    assert_eq!(KEY_LIMIT, 100);
+}
+
+#[test]
+fn key_allows_limit_then_refuses() {
+    init();
+    let id = unique("customer");
+    let ip = fresh_v4();
+
+    use_up_key(&id, ip);
+    assert!(!free_key(&id, ip));
+}
+
+#[test]
+fn key_limit_follows_customer_across_ips() {
+    init();
+    let id = unique("customer");
+
+    use_up_key(&id, fresh_v4());
+    assert!(!free_key(&id, fresh_v4()));
+}
+
+#[test]
+fn one_ip_cannot_add_up_more_keys() {
+    init();
+    let ip = fresh_v4();
+
+    use_up_key(&unique("customer"), ip);
+    assert!(!free_key(&unique("customer"), ip));
+}
+
+#[test]
+fn ipv6_same_64_shares_key_ip_counter() {
+    init();
+    let net = fresh_v6_net();
+
+    use_up_key(&unique("customer"), v6(net, 1));
+    assert!(!free_key(&unique("customer"), v6(net, 2)));
+}
+
+#[test]
+fn key_tier_and_keyless_tier_are_separate() {
+    init();
+    let ip = fresh_v4();
+
+    use_up(ip);
+    assert!(!free(ip));
+    assert!(free_key(&unique("customer"), ip));
+}
+
+#[test]
+fn refused_key_calls_do_not_increase_counts() {
+    init();
+    let id = unique("customer");
+    let ip = fresh_v4();
+
+    use_up_key(&id, ip);
+    for _ in 0..10 {
+        assert!(!free_key(&id, ip));
+    }
+
+    let mut key_id = b"k:".to_vec();
+    key_id.extend_from_slice(id.as_bytes());
+    let v = PRIECO_META.api_ks.get(key_id).unwrap().unwrap();
+    assert_eq!(v[4] as usize, KEY_LIMIT);
+}
+
+#[test]
+fn purge_removes_old_key_counters_only() {
+    init();
+    let old_id = unique("customer");
+    let new_id = unique("customer");
+
+    let mut old_key = b"k:".to_vec();
+    old_key.extend_from_slice(old_id.as_bytes());
+    let mut yesterday = (today() - 1).to_le_bytes().to_vec();
+    yesterday.push(5);
+    PRIECO_META.api_ks.insert(&old_key, yesterday).unwrap();
+
+    assert!(free_key(&new_id, fresh_v4()));
+    let mut new_key = b"k:".to_vec();
+    new_key.extend_from_slice(new_id.as_bytes());
+
+    purge_free();
+
+    assert!(PRIECO_META.api_ks.get(&old_key).unwrap().is_none());
+    assert!(PRIECO_META.api_ks.get(&new_key).unwrap().is_some());
+}
 
 #[tokio::test]
-async fn paid_without_polar_env_refuses() {
+async fn keyed_without_polar_env_denies() {
     init();
 
-    assert_eq!(paid(&unique("prieco_test")).await, None);
+    assert_eq!(keyed(&unique("prieco_test"), fresh_v4()).await, Access::Denied);
 }
 
 /* ───────────────────────────── billing queue ───────────────────────────── */

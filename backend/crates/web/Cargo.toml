@@ -16,6 +16,7 @@ doctest = false
 [dependencies]
 prieco_core = { workspace = true }
 prieco_benchmark = { workspace = true }
+prieco_cse = { workspace = true }
 
 rocket = { workspace = true }
 rocket_dyn_templates = { workspace = true }

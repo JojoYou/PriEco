@@ -4741,6 +4741,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "prieco_cse"
+version = "3.0.0"
+dependencies = [
+ "fjall",
+ "once_cell",
+ "prieco_core",
+ "rand 0.10.4",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "prieco_insert"
 version = "3.0.0"
 dependencies = [
@@ -4816,6 +4830,7 @@ dependencies = [
  "prieco_benchmark",
  "prieco_blob",
  "prieco_core",
+ "prieco_cse",
  "prieco_insert",
  "prieco_mini_crawler",
  "prieco_pagerank",
@@ -4845,6 +4860,7 @@ dependencies = [
  "parking_lot",
  "prieco_benchmark",
  "prieco_core",
+ "prieco_cse",
  "rand 0.10.4",
  "rayon",
  "regex",

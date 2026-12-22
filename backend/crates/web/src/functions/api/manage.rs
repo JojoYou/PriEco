@@ -7,7 +7,8 @@
 //! 1. [**Free**:][free] [MAX_IP_CALLS] requests a day per IP, counted in api keyspace.
 //!     * IPv6 is counted per /64.
 //!     * [Deleted][purge_free_loop] every midnight UTC.
-//! 2. [**Paid**:][paid] License key validated on Polar.sh, then customer state.
+//! 2. [**Key**:][keyed] Every valid license key gets [MAX_KEY_CALLS] free requests a day, per customer and per IP.
+//!     * Then credits or subscription, key validated on Polar.sh by [customer].
 //!     * Access with subscription or credits left.
 //!     * Results cached for [CACHE_EXPIRE] seconds, invalid keys too.
 //!     * When Polar.sh is down, [cached keys][stale] keep working.
@@ -16,14 +17,14 @@
 //!
 //! ## Usage
 //!
-//! Call [free] or [paid] before search, push customer id to [API_BILLING_QUEUE] after it.
+//! Call [free] or [keyed] before search, push customer id of [Access::Paid] to [API_BILLING_QUEUE] after it.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-12-16
+//! * Last Modified: 2026-12-22
 //!
 //! ## Planned Improvements
 //!
@@ -53,50 +54,55 @@ use tokio::time::sleep;
 */
 /// Free requests a day per IP.
 const MAX_IP_CALLS: u8 = 25;
+/// Free requests a day per API key and per IP of API key requests.
+pub const MAX_KEY_CALLS: u8 = 100;
 /// Seconds before a key is checked on Polar.sh again.
 const CACHE_EXPIRE: i64 = 300;
 /// Polar.sh product of unlimited subscription.
 const SUBSCRIPTION_ID: &str = "cd67ac3a-ad1c-4dd0-ab89-984698787e57";
 
-/// Manages free requests. Counts one request of `ip` for today.
-///
-/// # Returns
-///
-/// True if the request is allowed.
+/// Counts one free request of `ip` for today. True if under [MAX_IP_CALLS].
 pub fn free(ip: IpAddr) -> bool {
-    // Generate FJALL key
-    let mut key = b"f:".to_vec();
+    take(&[[b"f:".as_slice(), &ip_bytes(ip)].concat()], MAX_IP_CALLS)
+}
+
+/// Counts one free request of customer `id` and `ip` for today. True if both are under [MAX_KEY_CALLS].
+pub fn free_key(id: &str, ip: IpAddr) -> bool {
+    take(
+        &[[b"k:".as_slice(), id.as_bytes()].concat(), [b"i:".as_slice(), &ip_bytes(ip)].concat()],
+        MAX_KEY_CALLS,
+    )
+}
+
+/// IPv4 octets or the /64 of IPv6.
+fn ip_bytes(ip: IpAddr) -> Vec<u8> {
     match ip {
-        IpAddr::V4(v4) => key.extend_from_slice(&v4.octets()),
-        IpAddr::V6(v6) => key.extend_from_slice(&v6.octets()[..8]),
+        IpAddr::V4(v4) => v4.octets().to_vec(),
+        IpAddr::V6(v6) => v6.octets()[..8].to_vec(),
     }
+}
 
+/// Adds one to today's counters of `keys` if all are under `max`.
+fn take(keys: &[Vec<u8>], max: u8) -> bool {
     let today = today_stamp();
-
-    // Get value
-    let value = PRIECO_META.api_ks.get(&key).unwrap_or(None);
-    let mut count: u8 = 0;
-    if let Some(v) = value
-        && v.len() == 5
-        && v[0..4] == today
-    {
-        count = v[4];
-    }
-
-    // Don't allow more
-    if count >= MAX_IP_CALLS {
+    let used: Vec<u8> = keys
+        .iter()
+        .map(|key| match PRIECO_META.api_ks.get(key).unwrap_or(None) {
+            Some(v) if v.len() == 5 && v[0..4] == today => v[4],
+            _ => 0,
+        })
+        .collect();
+    if used.iter().any(|&n| n >= max) {
         return false;
     }
 
-    // Insert new value
-    let mut new_value = Vec::with_capacity(5);
-    new_value.extend_from_slice(&today);
-    new_value.push(count + 1);
-    if let Err(e) = PRIECO_META.api_ks.insert(&key, new_value) {
+    let mut batch = PRIECO_META.meta_db.batch();
+    for (key, n) in keys.iter().zip(used) {
+        batch.insert(&PRIECO_META.api_ks, key.clone(), [today.as_slice(), &[n + 1]].concat());
+    }
+    if let Err(e) = batch.commit() {
         eprintln!("{}Error inserting key:{} {}", colors::RED, colors::RESET, e);
     }
-
-    // Allow free call
     true
 }
 
@@ -110,12 +116,14 @@ pub fn purge_free() {
     let today = today_stamp();
     let mut batch = PRIECO_META.meta_db.batch();
 
-    for item in PRIECO_META.api_ks.prefix(b"f:") {
-        let Ok((k, v)) = item.into_inner() else {
-            continue;
-        };
-        if v.len() != 5 || v[0..4] != today {
-            batch.remove(&PRIECO_META.api_ks, k);
+    for prefix in [b"f:", b"k:", b"i:"] {
+        for item in PRIECO_META.api_ks.prefix(prefix) {
+            let Ok((k, v)) = item.into_inner() else {
+                continue;
+            };
+            if v.len() != 5 || v[0..4] != today {
+                batch.remove(&PRIECO_META.api_ks, k);
+            }
         }
     }
 
@@ -159,51 +167,67 @@ pub struct Customer {
 static CACHE: Lazy<Mutex<HashMap<String, Customer>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 /// If Polar.sh is down, keep serving cached keys.
 ///
-/// Uses one credit and checks the key again in a minute.
+/// Checks the key again in a minute.
 ///
 /// # Returns
 ///
-/// Customer id if the cached key has access.
+/// Customer id of the cached key.
 fn stale(key: &str) -> Option<String> {
     let mut cache = CACHE.lock();
-    if let Some(customer) = cache.get_mut(key)
-        && let Some(id) = &customer.id
-        && (customer.subscribed || customer.balance > 0)
-    {
-        customer.balance -= 1;
-        customer.checked = OffsetDateTime::now_utc().unix_timestamp() - CACHE_EXPIRE + 60;
-        return Some(id.clone());
-    }
-    None
+    let customer = cache.get_mut(key)?;
+    let id = customer.id.clone()?;
+    customer.checked = OffsetDateTime::now_utc().unix_timestamp() - CACHE_EXPIRE + 60;
+    Some(id)
 }
-/// Manages paid requests. Checks API key and uses one credit.
+
+/// Access of an API key request.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Access {
+    /// Under [MAX_KEY_CALLS] today, not billed.
+    Free,
+    /// Billed to this customer id.
+    Paid(String),
+    /// Invalid key, or free requests used and no credits left.
+    Denied,
+}
+
+/// Manages API key requests. [MAX_KEY_CALLS] free a day for every valid key, then credits.
 ///
 /// # Arguments
 ///
 /// * `key` - Polar.sh license key.
+/// * `ip` - Request IP.
+pub async fn keyed(key: &str, ip: IpAddr) -> Access {
+    let Some(id) = customer(key).await else {
+        return Access::Denied;
+    };
+
+    if free_key(&id, ip) {
+        return Access::Free;
+    }
+    match CACHE.lock().get_mut(key) {
+        Some(c) if c.subscribed || c.balance > 0 => {
+            c.balance -= 1;
+            Access::Paid(id)
+        }
+        _ => Access::Denied,
+    }
+}
+
+/// Validates API key on Polar.sh, cached for [CACHE_EXPIRE] seconds.
 ///
 /// # Returns
 ///
-/// Customer id to bill, `None` without access.
-pub async fn paid(key: &str) -> Option<String> {
+/// Customer id, `None` for invalid key.
+pub async fn customer(key: &str) -> Option<String> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
 
-    // Check cache
     {
-        let mut cache = CACHE.lock();
-        if let Some(customer) = cache.get_mut(key) {
-            // Invalidate key after 5 min to recheck with POLAR.sh
-            if now - customer.checked < CACHE_EXPIRE {
-                if let Some(id) = &customer.id
-                    && (customer.subscribed || customer.balance > 0)
-                {
-                    // Changed and given access
-                    customer.balance -= 1;
-                    return Some(id.clone());
-                }
-
-                return None; // Not given access
-            }
+        let cache = CACHE.lock();
+        if let Some(customer) = cache.get(key)
+            && now - customer.checked < CACHE_EXPIRE
+        {
+            return customer.id.clone();
         }
     }
 
@@ -360,20 +384,17 @@ pub async fn paid(key: &str) -> Option<String> {
         cache.clear();
     }
 
-    let allowed = subscribed || balance > 0;
-    let final_balance = if allowed { balance - 1 } else { balance };
-
     cache.insert(
         key.to_string(),
         Customer {
             id: Some(id.clone()),
             subscribed,
-            balance: final_balance,
+            balance,
             checked: OffsetDateTime::now_utc().unix_timestamp(),
         },
     );
 
-    if allowed { Some(id) } else { None }
+    Some(id)
 }
 
 /// Customer ids waiting to be billed, one per request.

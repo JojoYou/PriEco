@@ -1,0 +1,2 @@
+@import url("../light/cse.css") (prefers-color-scheme: light);
+@import url("../dark/cse.css") (prefers-color-scheme: dark);

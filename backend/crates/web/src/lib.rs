@@ -13,6 +13,7 @@ pub mod server;
 pub mod routes {
     pub mod apis;
     pub mod assets;
+    pub mod cse;
     pub mod mcp;
     pub mod pages;
     pub mod stats_tree;

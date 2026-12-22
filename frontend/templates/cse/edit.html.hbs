@@ -1,0 +1,111 @@
+{{> header }}
+
+<link rel="stylesheet" href="/static/css/cse.css?v={{ css_version }}">
+<link rel="stylesheet" href="{{ css_theme }}cse.css?v={{ css_version }}">
+
+<div class="cse_edit">
+  <h1>Custom Search Engine</h1>
+  <p class="cse_lead">Add search to your website.</p>
+  <p class="cse_lead">Or build your own web search engine.
+  <br>
+  Start free with a CSE version where you just change logo, colors and other settings.
+  <br>
+  Progress to a production-grade API with strong customization for your use case.
+  </p>
+
+  {{#if error}}<p class="cse_msg cse_error">{{ error }}</p>{{/if}}
+  {{#if message}}<p class="cse_msg cse_ok">{{ message }}</p>{{/if}}
+
+  {{#unless signed_in}}
+  <section class="cse_card">
+    <h2>Sign in</h2>
+    <p>You need a PriEco license key. <a href="{{ buy }}" class="link" target="_blank" rel="noopener">Get a free API key</a><br>It also gives 100 free API searches a day.</p>
+    <form action="/cse" method="POST" class="cse_form">
+      <label>License key <input name="key" value="{{ key }}" required autocomplete="off"></label>
+      <button type="submit" name="action" value="signin">Sign in</button>
+    </form>
+  </section>
+  {{else}}
+
+  {{#if site.slug}}
+  <section class="cse_card">
+    <h2>{{ site.name }}</h2>
+    <p><a href="{{ origin }}/cse/{{ site.slug }}" class="link" rel="noopener">{{ origin }}/cse/{{ site.slug }}</a></p>
+    <p>Paste this search box anywhere on your site:</p>
+    <textarea class="cse_code" readonly rows="4">&lt;form action="{{ origin }}/cse/{{ site.slug }}" method="get"&gt;
+  &lt;input type="search" name="q" placeholder="Search {{ site.name }}"&gt;
+  &lt;button type="submit"&gt;Search&lt;/button&gt;
+&lt;/form&gt;</textarea>
+    <p>Or use API:</p>
+    <textarea class="cse_code" readonly rows="2">{{ origin }}/api?format=google&amp;cx={{ site.slug }}&amp;key=YOUR_KEY&amp;q=Wikipedia</textarea>
+    <p>Searches today: <b>{{ searches_today }}</b>, last 30 days: <b>{{ searches_month }}</b></p>
+    <p class="cse_hint cse_warn">A search engine without searches and without you signing in for 30 days is deleted.</p>
+  </section>
+  {{/if}}
+
+  <section class="cse_card">
+    <h2>{{#if site.slug}}Settings{{else}}New search engine{{/if}}</h2>
+    <form action="/cse" method="POST" class="cse_form">
+      <input type="hidden" name="key" value="{{ key }}">
+
+      <label>Name <input name="name" value="{{ site.name }}" maxlength="60" required></label>
+      <label>Logo URL <input name="logo" value="{{ site.logo }}" placeholder="https://example.com/logo.png"></label>
+
+      <fieldset>
+        <legend>Search</legend>
+        <label class="cse_inline"><input type="radio" name="mode" value="site" {{#unless site.web}}checked{{/unless}}> Only these sites</label>
+        <label class="cse_inline"><input type="radio" name="mode" value="web" {{#if site.web}}checked{{/if}}> Whole web</label>
+      </fieldset>
+      <label>Sites to search, one a line, max 20
+        <textarea name="hosts" rows="3" placeholder="example.com">{{#each site.hosts}}{{ this }}&#10;{{/each}}</textarea>
+      </label>
+
+      <label>Theme
+        <select name="theme">
+          <option value="system" {{#if (eq site.theme "system")}}selected{{/if}}>System</option>
+          <option value="light" {{#if (eq site.theme "light")}}selected{{/if}}>Light</option>
+          <option value="dark" {{#if (eq site.theme "dark")}}selected{{/if}}>Dark</option>
+        </select>
+      </label>
+      <fieldset>
+        <legend>Colors, unchecked uses PriEco colors</legend>
+        <label class="cse_inline"><input type="checkbox" name="accent_on" {{#if site.accent}}checked{{/if}}> <input type="color" name="accent" value="{{#if site.accent}}{{ site.accent }}{{else}}#1a0dab{{/if}}"> Link color</label>
+        <label class="cse_inline"><input type="checkbox" name="background_on" {{#if site.background}}checked{{/if}}> <input type="color" name="background" value="{{#if site.background}}{{ site.background }}{{else}}#f2f4f7{{/if}}"> Background</label>
+        <label class="cse_inline"><input type="checkbox" name="text_on" {{#if site.text}}checked{{/if}}> <input type="color" name="text" value="{{#if site.text}}{{ site.text }}{{else}}#4d5156{{/if}}"> Text color</label>
+      </fieldset>
+
+      <label>Default language {{> select/lang }}</label>
+      <label>Default location {{> select/loc }}</label>
+      <label>Results per page
+        <select name="per_page">
+          <option value="10" {{#if (eq site.per_page 10)}}selected{{/if}}>10</option>
+          <option value="20" {{#if (eq site.per_page 20)}}selected{{/if}}>20</option>
+        </select>
+      </label>
+      <label class="cse_inline"><input type="checkbox" name="newtab" {{#if site.newtab}}checked{{/if}}> Open results in a new tab</label>
+      <label class="cse_inline"><input type="checkbox" name="nsfw" {{#if site.nsfw}}checked{{/if}}> Safe search off by default</label>
+      <label class="cse_inline"><input type="checkbox" name="merge" {{#if site.merge}}checked{{/if}}> Group results from the same site</label>
+      <label class="cse_inline"><input type="checkbox" name="videos" {{#if site.videos}}checked{{/if}}> Show videos</label>
+      <label class="cse_inline"><input type="checkbox" name="news" {{#if site.news}}checked{{/if}}> Show news</label>
+
+      <label>Pinned results, one a line: keyword | URL | title
+        <textarea name="pins" rows="4" placeholder="pricing | https://example.com/pricing | Our prices">{{ site.pins }}</textarea>
+      </label>
+      <label>Ranking rules, <a href="/goggles" class="link" rel="noopener">Goggle</a> format
+        <textarea name="rules" rows="5" placeholder="$boost=3,site=docs.example.com&#10;$discard,site=spam.example&#10;/blog/$boost=2">{{ site.rules }}</textarea>
+      </label>
+
+      <button type="submit" name="action" value="save" class="cse_save">{{#if site.slug}}Save{{else}}Create{{/if}}</button>
+    </form>
+  </section>
+
+  {{#if site.slug}}
+  <form action="/cse" method="POST" class="cse_card cse_actions">
+    <input type="hidden" name="key" value="{{ key }}">
+    <button type="submit" name="action" value="delete" class="cse_danger">Delete this search engine</button>
+  </form>
+  {{/if}}
+  {{/unless}}
+</div>
+
+{{> footer }}

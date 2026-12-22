@@ -2,13 +2,19 @@
 <link rel="stylesheet" href="{{ css_theme }}search/search_bar.css?v={{ css_version }}">
 
 <div class="div_search_bar">
+  {{#if cse}}
+  <a href="/cse/{{ cse.slug }}"
+    ><img src="{{#if cse.logo}}{{ cse.logo }}{{else}}static/img/prieco.webp{{/if}}" alt="{{ cse.name }} logo" class="logo"
+  /></a>
+  {{else}}
   <a href="/"
     ><img src="static/img/prieco.webp" alt="PriEco logo" class="logo"
   /></a>
+  {{/if}}
 
   <div class="div_search_type">
     <!-- Search bar -->
-<form action="search" method="{{#if check_post}}POST{{else}}GET{{/if}}" class="search_bar">
+<form action="{{#if cse}}/cse/{{ cse.slug }}{{else}}search{{/if}}" method="{{#if cse}}GET{{else}}{{#if check_post}}POST{{else}}GET{{/if}}{{/if}}" class="search_bar">
   <button class="search_button">
     <img src="static/img/icon/search.webp" alt="Search button icon" width="13px" />
   </button>
@@ -16,7 +22,7 @@
 
   <div class="search_input_wrapper">
     <div class="ghost_box search_box"></div>
-    <input name="q" placeholder="PriEco" value="{{ query }}" class="search_box" id="search_box" data-sxpr-input autocomplete="off">
+    <input name="q" placeholder="{{#if cse}}{{ cse.name }}{{else}}PriEco{{/if}}" value="{{ query }}" class="search_box" id="search_box" data-sxpr-input autocomplete="off">
     <div class="suggestions_container" style="display: none;"></div>
   </div>
 
@@ -27,6 +33,7 @@
   {{/unless}}
 </form>
 
+    {{#unless cse}}
     <!-- Type bar -->
     <div class="type_btns">
       <form action="search" method="{{#if check_post}}POST{{else}}GET{{/if}}">
@@ -58,16 +65,19 @@
       </form>
       {{/unless}}
     </div>
+    {{/unless}}
   </div>
 
+  {{#unless cse}}
   <div class="btn_settings">
     <label for="open-settings" class="open-settings-btn">
       <img src="static/img/icon/gear.svg" alt="open settings">
     </label>
   </div>
+  {{/unless}}
 
 {{#unless no_js}}
-<script src="/static/js/tune.js?v={{ js_version }}"></script>
+{{#unless cse}}<script src="/static/js/tune.js?v={{ js_version }}"></script>{{/unless}}
 <script src="static/js/suggestions.js?v={{ js_version }}"></script>
 {{/unless}}
 </div>

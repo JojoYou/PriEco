@@ -139,6 +139,7 @@ DEV_PORT ?= 8485
 
 podman-image: docs ## Build the image, PROFILE=release-dev for a faster build
 	podman build -f container/Dockerfile --build-arg PROFILE=$(PROFILE) --build-arg BUILD_ID=$(shell date +%s) -t prieco:new .
+	podman image prune -f >/dev/null
 
 podman-deploy: podman-image podman-swap ## Build, then start or swap the container without downtime
 podman-deploy-dev: PROFILE := release-dev

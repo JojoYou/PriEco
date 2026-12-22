@@ -289,6 +289,7 @@ async fn main() -> Result<(), rocket::Error> {
     // Background tasks
     tokio::spawn(flush_loop());
     tokio::spawn(purge_free_loop());
+    tokio::spawn(prieco_cse::cleanup_loop());
 
     // Spawn Thread Manager
     let _thread_handle = std::thread::spawn(move || {

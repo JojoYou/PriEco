@@ -496,6 +496,9 @@ pub async fn search(
             mobile,
             decentralize,
             safe_search,
+            sitelinks: true,
+            videos: true,
+            news: true,
         })
         .await;
 
@@ -646,6 +649,9 @@ pub async fn results_htmls(
         mobile,
         decentralize: params.dec,
         safe_search: cookie_jar.get("safe").map(|c| c.value()) != Some("0"),
+        sitelinks: true,
+        videos: true,
+        news: true,
     })
     .await;
 
@@ -902,6 +908,20 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
     let (api_today, _) = ANALYTICS.api_stats_today_yesterday();
     let api_days = ANALYTICS.daily_api_requests(30);
 
+    // CSE
+    let cse_days = ANALYTICS.counter_series("cse_queries", 30);
+    let cse_searchers = ANALYTICS.unique_series("cse_searchers", 1)[0].1;
+    let cse = json!({
+        "searches_today": fmt_num(today_yesterday(&cse_days).0),
+        "searchers_today": fmt_num(cse_searchers),
+        "visitors_today": fmt_num(ANALYTICS.unique_series("cse_visitors", 1)[0].1),
+        "pageviews_today": fmt_num(ANALYTICS.counter_series("cse_pageviews", 1)[0].1),
+        "sites_today": fmt_num(ANALYTICS.unique_series("cse_sites", 1)[0].1),
+        "per_searcher": ratio(today_yesterday(&cse_days).0, cse_searchers),
+        "bars": bar_series(&cse_days),
+        "x_labels": x_labels(&dates_of(&cse_days)),
+    });
+
     // Latency
     let lat_core = ANALYTICS.latency_summary(Stage::Core, 7);
 
@@ -1058,6 +1078,8 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
         // api
         (String::from("api_today"), json!(fmt_num(api_today))),
         (String::from("api_bars"), json!(bar_series(&api_days))),
+        // cse
+        (String::from("cse"), cse),
         // latency
         (String::from("lat_has_data"), json!(lat_core.count > 0)),
         (String::from("lat_p50"), json!(fmt_ms(lat_core.p50))),
@@ -1349,7 +1371,7 @@ struct PageDataPayload {
 }
 
 /// Sends URLs to the crawler on port 8090.
-async fn send_to_crawler(links: Vec<String>) -> Result<(), String> {
+pub async fn send_to_crawler(links: Vec<String>) -> Result<(), String> {
     let payload = PageDataPayload {
         page_url: "user-submission".to_string(),
         links,

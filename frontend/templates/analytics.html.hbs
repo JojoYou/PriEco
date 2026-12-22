@@ -258,6 +258,20 @@
     {{#each api_bars}}<rect class="bar" x="{{this.x}}" y="{{this.y}}" width="{{this.w}}" height="{{this.h}}"><title>{{this.label}}: {{this.count}}</title></rect>{{/each}}
   </svg>
 
+  <h3>Custom search engines</h3>
+  <dl>
+    <dt>Searches today</dt><dd>{{cse.searches_today}}</dd>
+    <dt>Searchers today</dt><dd>{{cse.searchers_today}}</dd>
+    <dt>Searches per searcher</dt><dd>{{cse.per_searcher}}</dd>
+    <dt>Visitors today</dt><dd>{{cse.visitors_today}}</dd>
+    <dt>Page views today</dt><dd>{{cse.pageviews_today}}</dd>
+    <dt>Active sites today</dt><dd>{{cse.sites_today}}</dd>
+  </dl>
+  <svg class="chart" viewBox="0 0 300 100" preserveAspectRatio="none">
+    {{#each cse.bars}}<rect class="bar" x="{{this.x}}" y="{{this.y}}" width="{{this.w}}" height="{{this.h}}"><title>{{this.label}}: {{this.count}}</title></rect>{{/each}}
+  </svg>
+  <div class="xlabels">{{#each cse.x_labels}}<span>{{this}}</span>{{/each}}</div>
+
   <h2>Telemetry</h2>
 
   <h3>Latency, 7 days</h3>

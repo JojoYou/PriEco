@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><base href="/"><title>{{#if query}}{{query}} | {{/if}}{{cse.name}}</title><link rel="icon" href="/static/img/favicon.ico" type="image/x-icon"><link rel="preload" href="/static/font/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{{ css_path }}universal.css?v={{ css_version }}"><link rel="stylesheet" href="{{ css_theme }}universal.css?v={{ css_version }}"><link rel="stylesheet" href="{{ css_path }}search/results.css?v={{ css_version }}"><link rel="stylesheet" href="{{ css_theme }}search/results.css?v={{ css_version }}"><link rel="stylesheet" href="/static/css/cse.css?v={{ css_version }}"><link rel="stylesheet" href="{{ css_theme }}cse.css?v={{ css_version }}"><link rel="stylesheet" href="/cse/{{ cse.slug }}/theme.css"></head><body class="cse_body">
+
+{{> search/search_bar }}
+
+{{#if pins}}
+<div class="div_output cse_pins">
+  {{#each pins}}
+  <div class="output"><div class="output_text">
+    <a href="{{ this.url }}" rel="noopener noreferrer" class="link" {{{ @root.newtab }}}><h3>{{ this.title }}</h3></a>
+    <p>{{ this.url }}</p>
+  </div></div>
+  {{/each}}
+</div>
+{{/if}}
+
+{{#if search_results}}
+  {{#if no_results}}
+    <div class="div_output"><p class="cse_empty">No results for <b>{{ query }}</b>.</p></div>
+  {{else}}
+    {{> search/results search_results}}
+  {{/if}}
+{{/if}}
+
+<footer class="cse_footer">
+  <a href="https://prieco.net/" rel="noopener">Powered by PriEco.net</a>
+</footer>
+
+<script src="/static/js/del_query.js?v={{ js_version }}"></script>
+</body></html>

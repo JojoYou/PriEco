@@ -87,6 +87,12 @@ pub struct EndParams<'r> {
     pub decentralize: bool,
     /// Hide NSFW results.
     pub safe_search: bool,
+    /// Merge results of the same domain to sitelinks.
+    pub sitelinks: bool,
+    /// Show videos.
+    pub videos: bool,
+    /// Show news.
+    pub news: bool,
 }
 /// Decides what kind of search to perform and runs it.
 ///
@@ -143,6 +149,9 @@ pub async fn run(params: EndParams<'_>) -> HashMap<String, Value> {
                 mobile: params.mobile,
                 decentralize: params.decentralize,
                 safe_search: params.safe_search,
+                sitelinks: params.sitelinks,
+                videos: params.videos,
+                news: params.news,
             })
             .await;
         }
@@ -241,6 +250,9 @@ pub struct AllParams<'r> {
     pub mobile: bool,
     pub decentralize: bool,
     pub safe_search: bool,
+    pub sitelinks: bool,
+    pub videos: bool,
+    pub news: bool,
 }
 /// Web search, see [module docs][self]. Fills `context`.
 async fn all_search(mut params: AllParams<'_>) {
@@ -264,7 +276,8 @@ async fn all_search(mut params: AllParams<'_>) {
     let site_query = lower_query.contains("site:") || lower_query.contains("domain:");
     let query_intent = search_db::query_intent(params.q, params.lang, params.loc);
 
-    let videos_enable = !site_query
+    let videos_enable = params.videos
+        && !site_query
         && matches!(
             query_intent,
             QueryIntent::Informational
@@ -272,7 +285,8 @@ async fn all_search(mut params: AllParams<'_>) {
                 | QueryIntent::Navigational
                 | QueryIntent::Unknown
         );
-    let news_enable = !site_query
+    let news_enable = params.news
+        && !site_query
         && matches!(
             query_intent,
             QueryIntent::Informational | QueryIntent::Navigational | QueryIntent::Unknown
@@ -327,7 +341,7 @@ async fn all_search(mut params: AllParams<'_>) {
         params.context.insert(String::from("answer"), json!(answer));
     }
 
-    let mut results_vec = if site_query {
+    let mut results_vec = if site_query || !params.sitelinks {
         results_vec
     } else {
         merge_sitelinks(results_vec)

@@ -17,6 +17,7 @@ test = false
 [dependencies]
 prieco_core = { workspace = true }
 prieco_web = { workspace = true }
+prieco_cse = { workspace = true }
 prieco_blob = { workspace = true }
 prieco_insert = { workspace = true }
 prieco_pagerank = { workspace = true }

@@ -4,7 +4,8 @@
 //!
 //! * [**Search API**:][api] `GET /api`, results from PriEco index.
 //!     * Free: 25 searches a day per IP.
-//!     * Paid: API key with credits, bought on Polar, see [manage][crate::functions::api::manage].
+//!     * API key: 100 free searches a day, then credits bought on Polar, see [manage][crate::functions::api::manage].
+//!     * `format=google`: Google Custom Search JSON API response, `cx` searches a CSE site.
 //! * [**Proxy**:][proxy_get] `GET`/`POST /proxy`, images and Search Expander files without leaking user IP.
 //! * [**Suggestions**:][om_sug] `GET /api/om_sug`, browser omnibox suggestions.
 //! * [**Feedback**:][send_signal] `POST /submit_msg`, roadmap message to Signal.
@@ -15,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-16
+//! * Last Modified: 2026-12-21
 //!
 //! ## Planned Improvements
 //!
@@ -28,6 +29,7 @@ use std::{
     fs::read_to_string,
     net::{IpAddr, ToSocketAddrs},
     path::Path,
+    time::Instant,
 };
 
 /*
@@ -51,7 +53,7 @@ use url::Url;
 */
 use crate::{
     functions::{
-        api::manage::{API_BILLING_QUEUE, free, paid},
+        api::manage::{API_BILLING_QUEUE, Access, MAX_KEY_CALLS, free, keyed},
         general::{get_goggle_ids, is_valid_url},
     },
     routes::pages::ClientIp,
@@ -59,21 +61,29 @@ use crate::{
 use prieco_core::{
     ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
     STATIC_DIR, colors, local_redirect,
-    search::{ranking::goggles::load_goggles, search_db},
+    search::{
+        ranking::goggles::{load_goggles, parse_goggle},
+        search_db,
+    },
 };
 
 /// Where API credits can be bought.
-const POLAR_URL: &str = "https://buy.polar.sh/polar_cl_oj0yTj0z4isxyAzUEg33xBjerkhrJpIhclrHU484jSE";
+pub const POLAR_URL: &str =
+    "https://buy.polar.sh/polar_cl_oj0yTj0z4isxyAzUEg33xBjerkhrJpIhclrHU484jSE";
 
 /// Query of [api].
-#[derive(FromForm)]
+///
+/// `key`, `cx`, `start`, `num`, `lr`, `gl`, `safe` and `siteSearch` work like in Google Custom Search JSON API.
+#[derive(FromForm, Default)]
 pub struct APIParams<'r> {
     /// API key. Missing or empty is a free request.
     pub a: Option<&'r str>,
-    /// Language code or 'all'.
-    pub lang: &'r str,
-    /// Country code or 'all'.
-    pub loc: &'r str,
+    /// API key, same as `a`.
+    pub key: Option<&'r str>,
+    /// Language code or 'all', default 'all'.
+    pub lang: Option<&'r str>,
+    /// Country code or 'all', default 'all'.
+    pub loc: Option<&'r str>,
     /// Query.
     pub q: &'r str,
     /// Goggle ids.
@@ -82,10 +92,32 @@ pub struct APIParams<'r> {
     pub dec: Option<bool>,
     /// Add page content (first 500 characters), default false.
     pub content: Option<bool>,
+    /// 'google' for Google Custom Search JSON API response.
+    pub format: Option<&'r str>,
+    /// CSE slug, searches like `/cse/<slug>`.
+    pub cx: Option<&'r str>,
+    /// First result, from 1. Google format only.
+    pub start: Option<usize>,
+    /// Results, 1 to 10, default 10. Google format only.
+    pub num: Option<usize>,
+    /// Language like 'lang_en'.
+    pub lr: Option<&'r str>,
+    /// Country code.
+    pub gl: Option<&'r str>,
+    /// 'off' turns safe search off.
+    pub safe: Option<&'r str>,
+    /// Only results of this site.
+    #[field(name = "siteSearch")]
+    pub site_search: Option<&'r str>,
 }
-/// Searches PriEco index and returns results in JSON. `GET /api?q=&lang=&loc=`
+
+/// Results of one request, Google format pages through them.
+const LIMIT: usize = 20;
+
+/// Searches PriEco index and returns results in JSON. `GET /api?q=`
 ///
 /// Every result has url, title, description, lang, loc, safe_s, image and optional content.
+/// With `format=google` the response has the shape of Google Custom Search JSON API.
 /// Paid requests are billed only when there are results.
 ///
 /// # Arguments
@@ -94,127 +126,267 @@ pub struct APIParams<'r> {
 ///
 /// # Returns
 ///
-/// Max 20 results. Empty when API env keys are missing.
+/// Max 20 results, Google format max 10 per page. Empty when API env keys are missing.
 ///
 /// # Errors
 ///
 /// * 429 when free limit is reached.
-/// * 402 when API key is invalid or has no credits.
+/// * 402 when API key is invalid, or its free requests are used and it has no credits.
+/// * 404 for unknown `cx`.
 ///
-/// Both with `buy` link.
+/// All with `buy` link.
 #[get("/api?<params..>")]
 pub async fn api(
     params: APIParams<'_>,
     client_ip: ClientIp,
     embedding_service: &State<EmbeddingService>,
-) -> Result<Json<Vec<RocketValue>>, (Status, Json<RocketValue>)> {
+) -> Result<Json<RocketValue>, (Status, Json<RocketValue>)> {
+    let started = Instant::now();
+    let google = params.format == Some("google");
+
     // Get env data
     let polar_api_key = match std::env::var("POLAR_API_KEY") {
         Ok(key) => key,
         Err(_) => {
             eprintln!("Warning: POLAR_API_KEY is missing!");
-            return Ok(Json(vec![]));
+            return Ok(Json(json!([])));
         }
     };
     let resulti_api_key = match std::env::var("RESULTI_API_KEY") {
         Ok(key) => key,
         Err(_) => {
             eprintln!("Warning: RESULTI_API_KEY is missing!");
-            return Ok(Json(vec![]));
+            return Ok(Json(json!([])));
         }
     };
     let uruky_api_key = match std::env::var("URUKY_API_KEY") {
         Ok(key) => key,
         Err(_) => {
             eprintln!("Warning: URUKY_API_KEY is missing!");
-            return Ok(Json(vec![]));
+            return Ok(Json(json!([])));
         }
     };
     let uruky_id = match std::env::var("URUKY_ID") {
         Ok(key) => key,
         Err(_) => {
             eprintln!("Warning: URUKY_ID is missing!");
-            return Ok(Json(vec![]));
+            return Ok(Json(json!([])));
         }
     };
 
+    let api_key = params.a.filter(|k| !k.is_empty()).or(params.key);
+
+    // CSE site
+    let site = match params.cx.filter(|cx| !cx.is_empty()) {
+        Some(cx) => match prieco_cse::get(cx) {
+            Some(site) => {
+                prieco_cse::touch(&site.slug);
+                Some(site)
+            }
+            None => return Err(api_error(Status::NotFound, "Unknown cx", google)),
+        },
+        None => None,
+    };
+
     // Check legibility of the request
-    let polar_id: Option<String> = match params.a {
+    let polar_id: Option<String> = match api_key {
         // Resulti is unlimited AND Uruky is old (upcomming update)
         Some(key) if key == resulti_api_key || key == uruky_api_key => None,
         // Request doesn't have an API key, it's a free request
         // Check legibility
         None | Some("") => {
             if !free(client_ip.0) {
-                return Err((
+                return Err(api_error(
                     Status::TooManyRequests,
-                    Json(json!({
-                        "error": "Free limit of 25 searches a day reached",
-                        "buy": POLAR_URL
-                    })),
+                    &format!(
+                        "Free limit of 25 searches a day reached. A free API key gives {} a day: {}",
+                        MAX_KEY_CALLS, POLAR_URL
+                    ),
+                    google,
                 ));
             }
 
             None
         }
         // Request has other API key
-        Some(key) => match paid(key).await {
-            Some(id) => Some(id),
-            None => {
-                return Err((
+        Some(key) => match keyed(key, client_ip.0).await {
+            Access::Free => None,
+            Access::Paid(id) => Some(id),
+            Access::Denied => {
+                return Err(api_error(
                     Status::PaymentRequired,
-                    Json(json!({
-                        "error": "Invalid API key or no credits left",
-                        "buy": POLAR_URL
-                    })),
+                    &format!(
+                        "Invalid API key, or {} free searches of today used and no credits left. Buy credits: {}",
+                        MAX_KEY_CALLS, POLAR_URL
+                    ),
+                    google,
                 ));
             }
         },
     };
+
     ANALYTICS.record_api_request();
 
     let decentralized = params.dec.unwrap_or(true);
 
-    let active_goggles = load_goggles(&get_goggle_ids(params.goggles, None));
+    let mut active_goggles = load_goggles(&get_goggle_ids(params.goggles, None));
+    if let Some(site) = site.as_ref().filter(|s| !s.rules.trim().is_empty()) {
+        active_goggles.push(std::sync::Arc::new(parse_goggle(&site.rules).rules));
+    }
+
+    let lang = params
+        .lang
+        .or_else(|| params.lr.and_then(|lr| lr.strip_prefix("lang_")))
+        .or_else(|| site.as_ref().map(|s| s.lang.as_str()))
+        .unwrap_or("all")
+        .to_lowercase();
+    let loc = params
+        .loc
+        .or(params.gl)
+        .or_else(|| site.as_ref().map(|s| s.loc.as_str()))
+        .unwrap_or("all")
+        .to_lowercase();
+    let safe_search = match params.safe {
+        Some(safe) => safe != "off",
+        None => !site.as_ref().is_some_and(|s| s.nsfw),
+    };
+
+    let mut query = match &site {
+        Some(site) => prieco_cse::search_query(site, params.q),
+        None => params.q.to_string(),
+    };
+    if let Some(host) = params
+        .site_search
+        .filter(|h| !h.is_empty() && !h.contains(char::is_whitespace))
+    {
+        query = format!("site:{} {}", host, query);
+    }
 
     let full_results = search_db::run_json(
-        params.q,
-        params.lang,
-        params.loc,
+        &query,
+        &lang,
+        &loc,
         embedding_service,
         active_goggles,
         false,
         decentralized,
-        true,
+        safe_search,
         PRIECO_INDEX.clone(),
         None,
-        20,
+        LIMIT,
         None,
     )
     .await;
 
-    let content_bool = params.content.unwrap_or(false);
-    let results: Vec<serde_json::Value> = full_results
-        .into_iter()
-        .map(|res| {
-            let mut r = json!({
-                "url": res["url"],
-                "title": res["title"],
-                "description": res["description"],
-                "lang": res["lang"],
-                "loc": res["loc"],
-                "safe_s": res["safe_s"],
-                "image": res["image"]
-            });
-            if content_bool {
-                r["content"] = res["content"].clone();
-            }
-            r
-        })
-        .collect();
+    let non_empty_results = !full_results.is_empty();
 
-    if !results.is_empty()
-        && params.a == Some(uruky_api_key.as_str())
+    let response = if google {
+        let total = full_results.len();
+        let start = params.start.unwrap_or(1).clamp(1, LIMIT);
+        let num = params.num.unwrap_or(10).clamp(1, 10);
+
+        let items: Vec<RocketValue> = full_results
+            .iter()
+            .skip(start - 1)
+            .take(num)
+            .map(|res| {
+                let link = res["url"].as_str().unwrap_or_default();
+                let title = res["title"].as_str().unwrap_or_default();
+                let snippet = res["description"].as_str().unwrap_or_default();
+                let display_link = Url::parse(link)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or_default();
+                json!({
+                    "kind": "customsearch#result",
+                    "title": title,
+                    "htmlTitle": escape_html(title),
+                    "link": link,
+                    "displayLink": display_link,
+                    "snippet": snippet,
+                    "htmlSnippet": escape_html(snippet),
+                    "formattedUrl": link,
+                    "htmlFormattedUrl": escape_html(link),
+                })
+            })
+            .collect();
+
+        let page = |start_index: usize, count: usize| {
+            json!({
+                "title": format!("PriEco Search - {}", params.q),
+                "totalResults": total.to_string(),
+                "searchTerms": params.q,
+                "count": count,
+                "startIndex": start_index,
+                "inputEncoding": "utf8",
+                "outputEncoding": "utf8",
+                "safe": if safe_search { "active" } else { "off" },
+                "cx": params.cx.unwrap_or_default(),
+            })
+        };
+
+        let mut queries = json!({ "request": [page(start, items.len())] });
+        if start - 1 + num < total {
+            queries["nextPage"] = json!([page(start + num, num)]);
+        }
+        if start > 1 {
+            let previous = start.saturating_sub(num).max(1);
+            queries["previousPage"] = json!([page(previous, num)]);
+        }
+
+        let seconds = started.elapsed().as_secs_f64();
+        let mut body = json!({
+            "kind": "customsearch#search",
+            "queries": queries,
+            "context": {
+                "title": site.as_ref().map_or("PriEco", |s| s.name.as_str())
+            },
+            "searchInformation": {
+                "searchTime": seconds,
+                "formattedSearchTime": format!("{:.2}", seconds),
+                "totalResults": total.to_string(),
+                "formattedTotalResults": total.to_string(),
+            },
+        });
+        let promotions: Vec<RocketValue> = site
+            .as_ref()
+            .map(|s| prieco_cse::pinned(s, params.q))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|pin| json!({ "title": pin.title, "link": pin.url, "displayLink": Url::parse(&pin.url).ok().and_then(|u| u.host_str().map(String::from)) }))
+            .collect();
+        if !promotions.is_empty() {
+            body["promotions"] = json!(promotions);
+        }
+        if !items.is_empty() {
+            body["items"] = json!(items);
+        }
+        body
+    } else {
+        let content_bool = params.content.unwrap_or(false);
+        let results: Vec<RocketValue> = full_results
+            .into_iter()
+            .map(|res| {
+                let mut r = json!({
+                    "url": res["url"],
+                    "title": res["title"],
+                    "description": res["description"],
+                    "lang": res["lang"],
+                    "loc": res["loc"],
+                    "safe_s": res["safe_s"],
+                    "image": res["image"]
+                });
+                if content_bool {
+                    r["content"] = res["content"].clone();
+                }
+                r
+            })
+            .collect();
+        json!(results)
+    };
+
+    if non_empty_results
+        && api_key == Some(uruky_api_key.as_str())
         && let Err(e) = CLIENT
             .post("https://api.polar.sh/v1/events/ingest")
             .header("Authorization", format!("Bearer {}", polar_api_key))
@@ -234,11 +406,11 @@ pub async fn api(
     }
 
     // Bill customer
-    if let Some(id) = polar_id.filter(|_| !results.is_empty()) {
+    if let Some(id) = polar_id.filter(|_| non_empty_results) {
         API_BILLING_QUEUE.lock().push(id);
     }
 
-    Ok(Json(results))
+    Ok(Json(response))
 }
 
 /// Proxies remote content, `GET /proxy?u=<URL encoded URL>`.
@@ -683,4 +855,37 @@ pub async fn om_sug(q: &str) -> Json<RocketValue> {
     }
 
     Json(json!([q, phrases]))
+}
+
+/// Error response, Google shaped for Google format.
+fn api_error(status: Status, message: &str, google: bool) -> (Status, Json<RocketValue>) {
+    if google {
+        let reason = match status.code {
+            429 => "RESOURCE_EXHAUSTED",
+            402 | 403 => "PERMISSION_DENIED",
+            _ => "INVALID_ARGUMENT",
+        };
+        return (
+            status,
+            Json(json!({
+                "error": {
+                    "code": status.code,
+                    "message": message,
+                    "status": reason,
+                    "buy": POLAR_URL
+                }
+            })),
+        );
+    }
+
+    (status, Json(json!({ "error": message, "buy": POLAR_URL })))
+}
+
+/// Text with HTML special characters escaped.
+fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
 }

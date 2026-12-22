@@ -1,0 +1,151 @@
+.cse_empty {
+    padding: 16px 0;
+}
+
+.cse_footer {
+    padding: 24px 4vw;
+    font-size: 0.85rem;
+    opacity: 0.8;
+}
+
+.cse_footer a {
+    color: inherit;
+}
+
+.cse_edit {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 32px 20px 64px;
+}
+
+.cse_edit h1 {
+    margin-bottom: 8px;
+}
+
+.cse_lead {
+    margin-bottom: 24px;
+    opacity: 0.85;
+}
+
+.cse_card {
+    margin-top: 20px;
+    padding: 20px;
+    border: 1px solid #8884;
+    border-radius: 16px;
+}
+
+.cse_card h2 {
+    margin-bottom: 12px;
+    font-size: 1.2rem;
+}
+
+.cse_card p {
+    margin: 8px 0;
+}
+
+.cse_form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.cse_form label,
+.cse_form fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border: 0;
+}
+
+.cse_form .cse_inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.cse_form input:not([type="radio"], [type="checkbox"], [type="color"]),
+.cse_form textarea,
+.cse_form select,
+.cse_code {
+    padding: 8px 12px;
+    border: 1px solid #8888;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.cse_code {
+    width: 100%;
+    font-family: monospace;
+    resize: vertical;
+}
+
+.cse_edit button {
+    align-self: flex-start;
+    padding: 10px 22px;
+    border: 0;
+    border-radius: 20px;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.cse_hint {
+    font-size: 0.9rem;
+    opacity: 0.75;
+}
+
+.cse_actions {
+    display: flex;
+    justify-content: center;
+}
+
+.cse_edit .cse_danger {
+    align-self: center;
+    background: #c8623c;
+    color: white;
+}
+
+.cse_msg {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 8px;
+}
+
+.cse_error {
+    background: #c8623c33;
+}
+
+.cse_ok {
+    background: #2f9e5b33;
+}
+
+.cse_body .quick_tune,
+.cse_body .qt_menu {
+    display: none;
+}
+
+.cse_form input[type="color"] {
+    width: 44px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid #8888;
+    border-radius: 6px;
+    background: transparent;
+}
+
+.cse_pins + .div_output {
+    margin-top: 0;
+}
+
+.cse_warn {
+    color: #c8623c;
+    opacity: 1;
+}
+
+.cse_edit .cse_save {
+    background: #2f9e5b;
+    color: white;
+}

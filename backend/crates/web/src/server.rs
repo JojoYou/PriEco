@@ -32,6 +32,7 @@ use crate::{
         apis::*,
         assets::*,
         benchmark_r::benchmark_r,
+        cse::{cse_index, cse_post, cse_search, cse_theme},
         mcp::{mcp, mcp_get},
         pages::*,
     },
@@ -194,6 +195,11 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 // MCP
                 mcp,
                 mcp_get,
+                // CSE
+                cse_index,
+                cse_post,
+                cse_search,
+                cse_theme,
                 // Settings
                 settings_htmls,
                 settings_update,

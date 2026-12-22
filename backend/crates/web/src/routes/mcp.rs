@@ -98,12 +98,13 @@ pub async fn mcp(
             let response = api(
                 APIParams {
                     a,
-                    lang: args["lang"].as_str().unwrap_or("en"),
-                    loc: args["loc"].as_str().unwrap_or("us"),
+                    lang: Some(args["lang"].as_str().unwrap_or("en")),
+                    loc: Some(args["loc"].as_str().unwrap_or("us")),
                     q: args["query"].as_str().unwrap_or(""),
                     goggles: args["goggles"].as_str(),
                     dec: args["dec"].as_bool(),
                     content: Some(args["content"].as_bool().unwrap_or(true)),
+                    ..Default::default()
                 },
                 ClientIp(client_ip.0),
                 embedding_service,

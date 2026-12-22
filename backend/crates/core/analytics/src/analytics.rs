@@ -8,7 +8,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-16
+//! * Last Modified: 2026-12-21
 
 /*
   Import system libraries
@@ -463,6 +463,49 @@ impl AnalyticsDb {
             (self.get_u64(&total_key) + 1).to_le_bytes(),
         );
         batch.commit().expect("API request tracking write failed");
+    }
+
+    /// Counts one CSE search and, once per day, its searcher. Kept apart from PriEco searches.
+    ///
+    /// Searchers only for a [real browser][is_real_browser].
+    ///
+    /// # Arguments
+    ///
+    /// * `ip` - Visitor IP, only hashed.
+    /// * `user_agent` - Only hashed.
+    pub fn record_cse_query(&self, ip: &str, user_agent: &str) {
+        self.count("cse_queries");
+
+        if !real_browser(user_agent) {
+            return;
+        }
+
+        let hash = self.visitor_hash(ip, user_agent, "cse_search", self.today());
+        self.hll_add("cse_searchers", hash);
+    }
+
+    /// Counts a CSE page view, once per day a unique CSE visitor and the site as active.
+    ///
+    /// Only for a [real browser][is_real_browser].
+    ///
+    /// # Arguments
+    ///
+    /// * `ip` - Visitor IP, only hashed.
+    /// * `user_agent` - Only hashed.
+    /// * `slug` - CSE site.
+    pub fn record_cse_visitor(&self, ip: &str, user_agent: &str, slug: &str) {
+        if !real_browser(user_agent) {
+            return;
+        }
+
+        let date = self.today();
+        self.count("cse_pageviews");
+
+        let hash = self.visitor_hash(ip, user_agent, "cse", date);
+        self.hll_add("cse_visitors", hash);
+
+        let site_hash = self.visitor_hash("", "", slug, date);
+        self.hll_add("cse_sites", site_hash);
     }
 
     /// Record one latency sample. Cheap: one mutex + hashmap increment.
