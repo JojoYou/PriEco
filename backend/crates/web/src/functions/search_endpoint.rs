@@ -293,7 +293,7 @@ async fn all_search(mut params: AllParams<'_>) {
         );
     let answer_enable = !site_query
         && (intent(params.q, params.lang) == QueryIntent::Informational
-            || answer::question(params.q));
+            || answer::question(params.q, params.lang));
 
     let (q, lang, loc) = (params.q, params.lang, params.loc);
     let goggles = std::mem::take(&mut params.goggles);
@@ -316,7 +316,7 @@ async fn all_search(mut params: AllParams<'_>) {
             .await; // Search database: Modify results + return confidence score
 
             if answer_enable {
-                answer::run(q, &results_vec).await
+                answer::run(q, lang, &results_vec).await
             } else {
                 None
             }

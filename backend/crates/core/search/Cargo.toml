@@ -39,3 +39,4 @@ iroh-gossip = { workspace = true }
 data-encoding = { workspace = true }
 n0-future = { workspace = true }
 aho-corasick = { workspace = true }
+unicode-normalization = { workspace = true }

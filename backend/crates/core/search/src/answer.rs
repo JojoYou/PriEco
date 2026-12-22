@@ -4,26 +4,33 @@
 //!
 //! ## Architecture
 //!
-//! 1. [**Split**:][page_sentences] Description and content of the top [ANSWER_RESULTS] into sentences.
-//! 2. [**Filter**:][page_text] Only pages with enough [prose][is_prose] and a [sentence][is_candidate] [about the query][covers_query].
-//! 3. [**Page**:][run] [RERANKER] scores the text of every page without its title, best one wins.
+//! 1. [**Accents**:][run] Query words typed without accents get them from the top [ANSWER_RESULTS],
+//!    if only the accented word is there.
+//! 2. [**Split**:][page_sentences] Description and content of the top [ANSWER_RESULTS] into sentences.
+//! 3. [**Filter**:][page_text] Only pages with enough [prose][is_prose] and a sentence [about the query][covers_query].
+//! 4. [**Page**:][run] [RERANKER] scores the text of every page without its title, best one wins.
 //!     * Logit has to be at least [ANSWER_MIN_LOGIT].
 //!     * Lower results lose [RANK_PENALTY] per position.
-//! 4. [**Highlight**:][run] [RERANKER] scores sentences of this page, best one is highlighted.
+//! 5. [**Highlight**:][run] [RERANKER] scores sentences of this page, best one is highlighted.
+//!
+//! Words of every language are in 'answer.json', a language uses its own and English ones.
+//! 'all' and other languages use all of them. Query words are compared without accents.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-20
-//! * Last Modified: 2026-12-20
+//! * Last Modified: 2026-12-22
 
 /*
   Import external libraries
 */
+use ahash::AHashMap;
 use once_cell::sync::Lazy;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /*
   Import own libraries
@@ -45,46 +52,126 @@ const SENTENCE_CHARS: std::ops::RangeInclusive<usize> = 25..=300;
 /// Shortest and longest shown text, in characters.
 const SHOWN_CHARS: std::ops::RangeInclusive<usize> = 120..=600;
 
-/// Questions, emojis, website notices and ads.
-static JUNK_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(concat!(
-        r"(?i)[?？|\x{2600}-\x{27BF}\x{2B00}-\x{2BFF}\x{1F300}-\x{1FAFF}]",
-        r"|this (web)?site|our website|uses? cookies|accept cookies|enable javascript",
-        r"|terms of (service|use)|privacy policy|all rights reserved|click here",
-        r"|(explore|discover) the|delve into|(learn|read) more|(try|use) our",
-    ))
-    .unwrap()
-});
-/// Words that start a sentence, show where a heading without punctuation ends.
-static SENTENCE_START_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(concat!(
-        r"^(The|An|In|As|To|If|When|While|It|This|These|That|There|You|Your|We|Our|They|For|With",
-        r"|However|Before|After|Once|Although|Since|Because|Most|Many|Some)$",
-    ))
-    .unwrap()
-});
-/// Query words that don't say what the query is about.
-static QUESTION_WORD_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(concat!(
-        r"^(how|what|when|where|which|who|whose|why|does|did|can|are|was|has|have|the|and|for|you",
-        r"|your|with|from|that|this|get|make|best|should|would|could|about)$",
-    ))
-    .unwrap()
-});
-static YES_NO_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(concat!(
-        r"(?i)^(is|are|was|were|am|does|do|did|can|could|will|would|should|shall|has|have|had",
-        r"|may|might|must|isn't|aren't|doesn't|don't|can't|won't)\s+\S",
-    ))
-    .unwrap()
-});
-/// Words with a dot that don't end a sentence: one letter, short numbers and abbreviations.
-static ABBREVIATION_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(concat!(
-        r"(?i)^\(?(\w|\d\d|mrs?|ms|dr|prof|st|vs|etc|e\.g|i\.e|approx|no|inc|ltd|co|corp|jr|sr|u\.s|u\.k",
-        r"|napr|tzv|resp|ing|mgr)\.$",
-    ))
-    .unwrap()
+/// Highest share of capitalized words in prose.
+const CAPITAL_SHARE: f32 = 0.6;
+/// Share added to [CAPITAL_SHARE] in languages that capitalize nouns.
+const NOUN_CAPITAL_SHARE: f32 = 0.2;
+/// Share taken from [CAPITAL_SHARE] when 4 or more capitalized words follow each other.
+const RUN_CAPITAL_SHARE: f32 = 0.2;
+/// Marks of a question.
+const QUESTION_MARKS: [char; 4] = ['?', '？', '؟', '\u{037E}'];
+
+/// Words of one language in 'answer.json', every entry is a regex.
+#[derive(Deserialize, Default, Clone)]
+struct LanguageWords {
+    /// Query words that don't say what the query is about, lowercase.
+    #[serde(default)]
+    question_words: Vec<String>,
+    /// Starts of questions.
+    #[serde(default)]
+    question_starts: Vec<String>,
+    /// Ends of questions.
+    #[serde(default)]
+    question_ends: Vec<String>,
+    /// Words that start a sentence, show where a heading without punctuation ends.
+    #[serde(default)]
+    sentence_starts: Vec<String>,
+    /// Website notices and ads.
+    #[serde(default)]
+    junk: Vec<String>,
+    /// Words with a dot that don't end a sentence, without the dot.
+    #[serde(default)]
+    abbreviations: Vec<String>,
+    /// Nouns start with a capital letter.
+    #[serde(default)]
+    capitalized_nouns: bool,
+}
+
+/// Regexes of one language.
+struct Rules {
+    /// Questions, emojis, website notices and ads.
+    junk: Regex,
+    sentence_start: Regex,
+    /// Without accents.
+    question_word: Regex,
+    /// Without accents.
+    question: Regex,
+    /// One letter, short numbers and abbreviations.
+    abbreviation: Regex,
+    /// Highest share of capitalized words in prose.
+    capital_share: f32,
+}
+
+/// Language code → [Rules] of its and English words, 'all' has words of every language.
+static RULES: Lazy<AHashMap<String, Rules>> = Lazy::new(|| {
+    let languages: AHashMap<String, LanguageWords> =
+        serde_json::from_str(include_str!("../../../../data/answer.json"))
+            .expect("Error: answer.json format does not match required schema.");
+    let english = languages.get("en").cloned().unwrap_or_default();
+
+    let mut sets: Vec<(String, Vec<&LanguageWords>, f32)> = languages
+        .iter()
+        .map(|(lang, words)| {
+            let capital_share = match words.capitalized_nouns {
+                true => CAPITAL_SHARE + NOUN_CAPITAL_SHARE,
+                false => CAPITAL_SHARE,
+            };
+            (lang.clone(), vec![&english, words], capital_share)
+        })
+        .collect();
+    sets.push((
+        String::from("all"),
+        languages.values().collect(),
+        CAPITAL_SHARE,
+    ));
+
+    let mut rules = AHashMap::new();
+    for (lang, set, capital_share) in sets {
+        let join = |list: fn(&LanguageWords) -> &[String]| {
+            set.iter()
+                .flat_map(|words| list(words))
+                .map(String::as_str)
+                .collect::<Vec<&str>>()
+                .join("|")
+        };
+        let regex = |pattern: String| {
+            Regex::new(&pattern).expect("Error: answer.json has an invalid regex.")
+        };
+        let fold = |text: String| {
+            text.nfd()
+                .filter(|c| !is_combining_mark(*c))
+                .collect::<String>()
+        };
+
+        let question_starts = fold(join(|words| &words.question_starts));
+        let question_ends = fold(join(|words| &words.question_ends));
+        let question = match question_ends.is_empty() {
+            true => format!(r"(?i)^(?:{})\s+\S", question_starts),
+            false => format!(r"(?i)^(?:{})\s+\S|(?:{})$", question_starts, question_ends),
+        };
+
+        rules.insert(
+            lang,
+            Rules {
+                junk: regex(format!(
+                    r"(?i)[?？؟\x{{037E}}|\x{{2600}}-\x{{27BF}}\x{{2B00}}-\x{{2BFF}}\x{{1F300}}-\x{{1FAFF}}]|{}",
+                    join(|words| &words.junk)
+                )),
+                sentence_start: regex(format!("^(?:{})$", join(|words| &words.sentence_starts))),
+                question_word: regex(format!(
+                    "^(?:{})$",
+                    fold(join(|words| &words.question_words))
+                )),
+                question: regex(question),
+                abbreviation: regex(format!(
+                    r"(?i)^\(?(?:\w|\d\d|{})\.$",
+                    join(|words| &words.abbreviations)
+                )),
+                capital_share,
+            },
+        );
+    }
+    rules
 });
 
 /// Best sentence with the text around it and source page.
@@ -102,9 +189,20 @@ pub struct Answer {
     pub favicon: String,
 }
 
-pub fn question(query: &str) -> bool {
+/// True if `query` in `lang` is a question.
+pub fn question(query: &str, lang: &str) -> bool {
     let query = query.trim();
-    query.ends_with(['?', '？']) || YES_NO_RE.is_match(query)
+    query.ends_with(QUESTION_MARKS)
+        || RULES
+            .get(lang)
+            .unwrap_or_else(|| &RULES["all"])
+            .question
+            .is_match(
+                &query
+                    .nfd()
+                    .filter(|c| !is_combining_mark(*c))
+                    .collect::<String>(),
+            )
 }
 
 /// Finds the best answer in the top results.
@@ -112,24 +210,61 @@ pub fn question(query: &str) -> bool {
 /// # Arguments
 ///
 /// * `query` - Query.
+/// * `lang` - Language code.
 /// * `results` - Results, best first.
 ///
 /// # Returns
 ///
 /// `None` if no page is good enough or the reranker fails.
-pub async fn run(query: &str, results: &[SearchResult]) -> Option<Answer> {
+pub async fn run(query: &str, lang: &str, results: &[SearchResult]) -> Option<Answer> {
+    let rules = RULES.get(lang).unwrap_or_else(|| &RULES["all"]);
+    let fold = |word: &str| -> String { word.nfd().filter(|c| !is_combining_mark(*c)).collect() };
+
+    let mut counts: AHashMap<String, usize> = AHashMap::new();
+    for result in results.iter().take(ANSWER_RESULTS) {
+        for text in [&result.title, &result.description, &result.content] {
+            for word in text
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty())
+            {
+                *counts.entry(word.to_lowercase()).or_default() += 1;
+            }
+        }
+    }
+
+    let mut accented: AHashMap<String, (&str, usize)> = AHashMap::new();
+    for (word, &count) in &counts {
+        let best = accented.entry(fold(word)).or_insert((word.as_str(), 0));
+        if count > best.1 {
+            *best = (word.as_str(), count);
+        }
+    }
+    let query: String = query
+        .split_inclusive(|c: char| !c.is_alphanumeric())
+        .map(|piece| {
+            let word = piece.trim_end_matches(|c: char| !c.is_alphanumeric());
+            let lower = word.to_lowercase();
+            match accented.get(&lower) {
+                Some((form, _)) if !counts.contains_key(&lower) && fold(&lower) == lower => {
+                    piece.replacen(word, form, 1)
+                }
+                _ => piece.to_string(),
+            }
+        })
+        .collect();
+
     let (pages, texts): (Vec<(usize, Vec<String>)>, Vec<String>) = results
         .iter()
         .take(ANSWER_RESULTS)
         .enumerate()
         .filter_map(|(rank, result)| {
-            let sentences = page_sentences(&result.description, &result.content);
-            let text = page_text(query, &result.title, &sentences)?;
+            let sentences = page_sentences(rules, &result.description, &result.content);
+            let text = page_text(rules, &query, &result.title, &sentences)?;
             Some(((rank, sentences), text))
         })
         .unzip();
 
-    let (logit, rank, sentences) = score(query, &texts)
+    let (logit, rank, sentences) = score(&query, &texts)
         .await?
         .into_iter()
         .zip(&pages)
@@ -144,15 +279,19 @@ pub async fn run(query: &str, results: &[SearchResult]) -> Option<Answer> {
     );
 
     let (candidates, passages): (Vec<usize>, Vec<String>) = (0..sentences.len())
-        .filter(|&i| candidate(&sentences[i]))
+        .filter(|&i| {
+            SENTENCE_CHARS.contains(&sentences[i].chars().count())
+                && !sentences[i].ends_with('…')
+                && prose(rules, &sentences[i])
+        })
         .map(|i| (i, format!("{}. {}", result.title, sentences[i])))
         .unzip();
     let (best, _) = candidates
         .into_iter()
-        .zip(score(query, &passages).await?)
+        .zip(score(&query, &passages).await?)
         .max_by(|a, b| a.1.total_cmp(&b.1))?;
 
-    let (first, last) = window(sentences, best);
+    let (first, last) = window(rules, sentences, best);
     Some(Answer {
         before: sentences[first..best].join(" "),
         sentence: sentences[best].clone(),
@@ -176,14 +315,20 @@ async fn score(query: &str, passages: &[String]) -> Option<Vec<f32>> {
 /// [Prose][is_prose] of a page for scoring.
 ///
 /// `None` if there isn't enough, it isn't about the query or it's mostly questions.
-fn page_text(query: &str, title: &str, sentences: &[String]) -> Option<String> {
-    let about_query = sentences
+fn page_text(rules: &Rules, query: &str, title: &str, sentences: &[String]) -> Option<String> {
+    let about_query = sentences.iter().any(|s| {
+        SENTENCE_CHARS.contains(&s.chars().count())
+            && !s.ends_with('…')
+            && prose(rules, s)
+            && covers_query(rules, query, &format!("{} {}", title, s))
+    });
+    let questions = sentences
         .iter()
-        .any(|s| candidate(s) && covers_query(query, &format!("{} {}", title, s)));
-    let questions = sentences.iter().filter(|s| s.contains(['?', '？'])).count();
+        .filter(|s| s.contains(QUESTION_MARKS))
+        .count();
     let text: String = sentences
         .iter()
-        .filter(|s| prose(s))
+        .filter(|s| prose(rules, s))
         .flat_map(|s| s.chars().chain([' ']))
         .take(*SHOWN_CHARS.end())
         .collect();
@@ -198,13 +343,13 @@ fn page_text(query: &str, title: &str, sentences: &[String]) -> Option<String> {
 ///
 /// If content has the description in it, only content from there on is used,
 /// because headings are before it.
-fn page_sentences(description: &str, content: &str) -> Vec<String> {
+fn page_sentences(rules: &Rules, description: &str, content: &str) -> Vec<String> {
     let start = description.trim().trim_end_matches(['.', '…']).trim_end();
     let all = match content.find(start) {
-        Some(position) => split_sentences(&content[position..], true),
+        Some(position) => split_sentences(rules, &content[position..], true),
         None => [
-            split_sentences(description, false),
-            split_sentences(content, true),
+            split_sentences(rules, description, false),
+            split_sentences(rules, content, true),
         ]
         .concat(),
     };
@@ -223,35 +368,36 @@ fn page_sentences(description: &str, content: &str) -> Vec<String> {
 ///
 /// Unfinished end of the text loses its last word and ends with '…'.
 /// `cut` means that text without punctuation at the end is unfinished.
-fn split_sentences(text: &str, cut: bool) -> Vec<String> {
+fn split_sentences(rules: &Rules, text: &str, cut: bool) -> Vec<String> {
     let text = text
         .replace('。', "。 ")
         .replace('！', "！ ")
-        .replace('？', "？ ");
+        .replace('？', "？ ")
+        .replace('؟', "؟ ");
     let words: Vec<&str> = text.split_whitespace().collect();
     let mut sentences = Vec::new();
     let mut start = 0;
 
     for (i, word) in words.iter().enumerate() {
         let word = word.trim_end_matches(['"', '”', '“', '’', '»', ')', ']']);
-        let ends = word.ends_with(['.', '!', '?', '…', '。', '！', '？'])
+        let ends = word.ends_with(['.', '!', '?', '…', '。', '！', '？', '؟', '\u{037E}'])
             && match words.get(i + 1) {
                 Some(next) => {
-                    !next.starts_with(char::is_lowercase) && !ABBREVIATION_RE.is_match(word)
+                    !next.starts_with(char::is_lowercase) && !rules.abbreviation.is_match(word)
                 }
                 None => !word.ends_with("..") && !word.ends_with('…'),
             };
         if ends {
-            sentences.push(strip_heading(&words[start..=i]).join(" "));
+            sentences.push(strip_heading(rules, &words[start..=i]).join(" "));
             start = i + 1;
         }
     }
 
     if let Some((last, rest)) = words[start..].split_last() {
         if !cut && !last.ends_with("..") && !last.ends_with('…') {
-            sentences.push(strip_heading(&words[start..]).join(" "));
+            sentences.push(strip_heading(rules, &words[start..]).join(" "));
         } else if !rest.is_empty() {
-            let rest = strip_heading(rest).join(" ");
+            let rest = strip_heading(rules, rest).join(" ");
             sentences.push(format!("{}…", rest.trim_end_matches(',')));
         }
     }
@@ -260,13 +406,13 @@ fn split_sentences(text: &str, cut: bool) -> Vec<String> {
 
 /// Words of a sentence without a heading stuck to its start.
 ///
-/// Heading has mostly capital letters and is followed by [SENTENCE_START_RE] and a lowercase word.
-fn strip_heading<'a, 'b>(words: &'b [&'a str]) -> &'b [&'a str] {
+/// Heading has mostly capital letters and is followed by a sentence start and a lowercase word.
+fn strip_heading<'a, 'b>(rules: &Rules, words: &'b [&'a str]) -> &'b [&'a str] {
     let start = (1..words.len().saturating_sub(1)).find(|&i| {
-        SENTENCE_START_RE.is_match(words[i])
+        rules.sentence_start.is_match(words[i])
             && words[i + 1].starts_with(char::is_lowercase)
             && !words[i - 1].ends_with([',', ';', ':'])
-            && capital_share(&words[..i]) >= 0.6
+            && capital_share(&words[..i]) >= rules.capital_share
     });
     &words[start.unwrap_or(0)..]
 }
@@ -274,7 +420,7 @@ fn strip_heading<'a, 'b>(words: &'b [&'a str]) -> &'b [&'a str] {
 /// First and last sentence to show around `best`, as many as fit in [SHOWN_CHARS].
 ///
 /// Stops at text that isn't [prose][is_prose], the sentences next to `best` only can't be junk.
-fn window(sentences: &[String], best: usize) -> (usize, usize) {
+fn window(rules: &Rules, sentences: &[String], best: usize) -> (usize, usize) {
     let length = |i: usize| sentences[i].chars().count() + 1;
     let (mut first, mut last) = (best, best);
     let mut total = length(best);
@@ -283,8 +429,8 @@ fn window(sentences: &[String], best: usize) -> (usize, usize) {
         let old_total = total;
         let fits = |i: usize, total: usize| {
             total + length(i) <= *SHOWN_CHARS.end()
-                && (prose(&sentences[i])
-                    || (i.abs_diff(best) == 1 && !JUNK_RE.is_match(&sentences[i])))
+                && (prose(rules, &sentences[i])
+                    || (i.abs_diff(best) == 1 && !rules.junk.is_match(&sentences[i])))
         };
 
         if last + 1 < sentences.len() && fits(last + 1, total) {
@@ -301,15 +447,8 @@ fn window(sentences: &[String], best: usize) -> (usize, usize) {
     }
 }
 
-/// True if a sentence can be highlighted: good length, finished and [prose][is_prose].
-fn candidate(sentence: &str) -> bool {
-    SENTENCE_CHARS.contains(&sentence.chars().count())
-        && !sentence.ends_with('…')
-        && prose(sentence)
-}
-
 /// False for junk, headings, menus and product names, they have mostly capital letters.
-fn prose(sentence: &str) -> bool {
+fn prose(rules: &Rules, sentence: &str) -> bool {
     let words: Vec<&str> = sentence.split_whitespace().collect();
     let share = capital_share(&words);
 
@@ -328,10 +467,10 @@ fn prose(sentence: &str) -> bool {
         }
     }
 
-    !JUNK_RE.is_match(sentence)
-        && share <= 0.6
+    !rules.junk.is_match(sentence)
+        && share <= rules.capital_share
         && longest_run < 6
-        && (longest_run < 4 || share <= 0.4)
+        && (longest_run < 4 || share <= rules.capital_share - RUN_CAPITAL_SHARE)
 }
 
 /// Share of words that start with a capital letter, numbers don't count.
@@ -348,16 +487,18 @@ fn capital_share(words: &[&str]) -> f32 {
 
 /// True if `text` has the important query words: all of one or two, more than half of more.
 ///
-/// Word endings can differ. Languages without spaces always pass.
-fn covers_query(query: &str, text: &str) -> bool {
+/// Word endings and accents can differ. Languages without spaces always pass.
+fn covers_query(rules: &Rules, query: &str, text: &str) -> bool {
     let (query, text) = (query.to_lowercase(), text.to_lowercase());
     if query.contains(|c| matches!(c, '\u{0E00}'..='\u{0E7F}' | '\u{2E80}'..='\u{D7AF}')) {
         return true;
     }
+    let query: String = query.nfd().filter(|c| !is_combining_mark(*c)).collect();
+    let text: String = text.nfd().filter(|c| !is_combining_mark(*c)).collect();
 
     let words = |text| str::split(text, |c: char| !c.is_alphanumeric());
     let stems: Vec<String> = words(&query)
-        .filter(|word| word.chars().count() >= 3 && !QUESTION_WORD_RE.is_match(word))
+        .filter(|word| word.chars().count() >= 3 && !rules.question_word.is_match(word))
         .map(|word| {
             word.chars()
                 .take((word.chars().count() - 2).max(4))

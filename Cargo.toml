@@ -214,6 +214,7 @@ bincode-next = { version = "2.1.0", features = ["serde"] }
 scraper = "0.29.0"                                         # HTML management
 regex = "1.11.1"                                           # Regular expressions
 whatlang = "0.18.0"                                        # Language detection from text
+unicode-normalization = "0.1.26"                           # Remove accents to compare words
 maxminddb = "0.33.0"                                       # Reading Maxmind DB for IP to country
 env_logger = "0.11.8"                                      # Logger: Used to disable Foster parenting not implemented
 log = "0.4.28"                                             # Logger: Used to disable Foster parenting not implemented

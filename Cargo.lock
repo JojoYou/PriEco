@@ -4735,6 +4735,7 @@ dependencies = [
  "tantivy",
  "time",
  "tokio",
+ "unicode-normalization",
  "url",
  "urlencoding",
  "zstd",
