@@ -104,7 +104,7 @@
 
 .cse_edit .cse_danger {
     align-self: center;
-    background: #c8623c;
+    background: red;
     color: white;
 }
 
@@ -115,11 +115,13 @@
 }
 
 .cse_error {
-    background: #c8623c33;
+    background: red;
+    color: white;
 }
 
 .cse_ok {
-    background: #2f9e5b33;
+    background: rgb(62, 220, 226);
+    color: #1e1e20;
 }
 
 .cse_body .quick_tune,
@@ -141,11 +143,11 @@
 }
 
 .cse_warn {
-    color: #c8623c;
+    color: red;
     opacity: 1;
 }
 
 .cse_edit .cse_save {
-    background: #2f9e5b;
-    color: white;
+    background: rgb(3, 215, 129);
+    color: #1e1e20;
 }
