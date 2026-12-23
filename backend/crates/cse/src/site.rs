@@ -1,10 +1,11 @@
 //! # Custom Search Engine
 //!
-//! Stores custom search engines in the `cse` keyspace, one per license key, under a random slug.
+//! Stores custom search engines in the `cse` keyspace under a random slug, edited with a secret link.
 //!
 //! ## Architecture
 //!
-//! 1. [**Save**:][run] Creates or updates the engine of the owner.
+//! 1. [**Save**:][run] Creates or updates the engine of the owner secret.
+//!     * Empty owner creates a new engine with a new secret.
 //!     * [**Check**:][apply] Checks the draft and takes its settings.
 //!     * Returns homepages of new hosts for the crawler.
 //! 2. [**Delete**:][delete] Deletes the engine of the owner.
@@ -19,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-21
-//! * Last Modified: 2026-12-22
+//! * Last Modified: 2026-12-23
 //!
 //! ## Planned Improvements
 //!
@@ -57,7 +58,7 @@ const MAX_PINS: usize = 50;
 const MAX_RULES: usize = 20_000;
 /// Theme choices.
 const THEMES: [&str; 3] = ["system", "light", "dark"];
-/// Characters of a slug.
+/// Characters of a slug and of a secret.
 const SLUG_CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
 
 /// Slug -> JSON [Site].
@@ -76,7 +77,7 @@ static SITES: Lazy<Keyspace> = Lazy::new(|| {
 #[serde(default)]
 pub struct Site {
     pub slug: String,   // Random, '/cse/<slug>'
-    pub owner: String,  // Polar.sh customer id
+    pub owner: String,  // Secret of the edit link
     pub last_used: i64, // Unix time of last search or owner visit
 
     pub name: String,
@@ -117,7 +118,7 @@ pub struct Pin {
 ///
 /// # Arguments
 ///
-/// * `owner` - Polar.sh customer id.
+/// * `owner` - Secret of the edit link, empty for a new engine.
 /// * `draft` - Settings from the edit form.
 ///
 /// # Returns
@@ -134,7 +135,11 @@ pub struct Pin {
 /// Only if system runs out of memory.
 pub fn run(owner: &str, draft: Site) -> Result<(Site, Vec<String>), String> {
     // Engine of owner or a new one
-    let mut site: Site = match of_owner(owner) {
+    let found: Option<Site> = match owner.is_empty() {
+        true => None,
+        false => of_owner(owner),
+    };
+    let mut site: Site = match found {
         Some(site) => site,
         None => {
             // Random slug nobody has
@@ -146,9 +151,17 @@ pub fn run(owner: &str, draft: Site) -> Result<(Site, Vec<String>), String> {
                     .collect();
             }
 
+            // New secret without owner
+            let owner: String = match owner.is_empty() {
+                true => (0..32)
+                    .map(|_| SLUG_CHARS[rng.random_range(0..SLUG_CHARS.len())] as char)
+                    .collect(),
+                false => owner.to_string(),
+            };
+
             Site {
                 slug,
-                owner: owner.to_string(),
+                owner,
                 last_used: SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |d| d.as_secs() as i64),

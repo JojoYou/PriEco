@@ -1,5 +1,5 @@
 const UI_CACHE = "prieco-ui";
-const RESULTS_CACHE = "prieco-results";
+const RESULTS_CACHE = "prieco-results-2";
 const MEDIA_CACHE = "prieco-media";
 const LIMITS = { [RESULTS_CACHE]: 200, [MEDIA_CACHE]: 300 };
 const CACHE_VER_URL = "/cache-ver";
@@ -81,7 +81,7 @@ async function checkVersion() {
 
 function cacheFor(url) {
   const path = url.pathname;
-  if (NETWORK_ONLY.includes(path) || path.startsWith("/api")) return null;
+  if (NETWORK_ONLY.includes(path) || path.startsWith("/api") || path.startsWith("/cse")) return null;
   if (path === "/proxy") {
     const target = url.searchParams.get("u") || "";
     if (target.startsWith("https://duckduckgo.com/ac/")) return null;

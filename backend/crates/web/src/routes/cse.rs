@@ -4,8 +4,8 @@
 //!
 //! ## Architecture
 //!
-//! 1. [**Edit**:][cse_index] `/cse`, owner signs in with a Polar.sh license key, no cookies.
-//!     * [**Actions**:][cse_post] Sign in, save (creates on first save) and delete. One engine per key.
+//! 1. [**Edit**:][cse_index] `/cse`, new engine form, `/cse?edit=<secret>` edits an engine. No sign in, no cookies.
+//!     * [**Actions**:][cse_post] Save (first save creates the engine and its secret link) and delete.
 //!     * New hosts are sent to the crawler.
 //! 2. [**Results**:][cse_search] `/cse/<slug>?q=`, PriEco page with the engine's logo, colors, rules and pins.
 //!     * Visitor cookies win over the engine's defaults.
@@ -16,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-21
-//! * Last Modified: 2026-12-22
+//! * Last Modified: 2026-12-23
 //!
 //! ## Planned Improvements
 //!
@@ -46,7 +46,6 @@ use urlencoding::encode;
 */
 use crate::{
     functions::{
-        api::manage::customer,
         general::get_goggle_ids,
         search_endpoint::{self, EndParams, get_user_qt_prefs},
     },
@@ -63,10 +62,54 @@ use prieco_core::{
 };
 use prieco_cse::Site;
 
-/// Edit page, sign in form.
-#[get("/cse")]
-pub fn cse_index(cookie_jar: &CookieJar<'_>, host: &Host<'_>) -> Template {
-    Template::render("cse/edit", base_context(cookie_jar, host, None))
+/// Edit page, new engine form or the engine of a secret link.
+#[get("/cse?<edit>")]
+pub fn cse_index(edit: Option<&str>, cookie_jar: &CookieJar<'_>, host: &Host<'_>) -> Template {
+    let mut context: HashMap<String, Value> = base_context(cookie_jar, host, None);
+
+    // Engine of the link
+    // Owner visit counts as use
+    let site: Option<Site> = edit
+        .filter(|e| !e.is_empty())
+        .and_then(prieco_cse::of_owner);
+    match &site {
+        Some(site) => prieco_cse::touch(&site.slug),
+        None if edit.is_some() => {
+            context.insert(String::from("error"), json!("Unknown edit link."));
+        }
+        None => {}
+    }
+
+    // Engine or empty form
+    // Empty form creates a new one
+    let site: Site = site.unwrap_or(Site {
+        theme: String::from("system"),
+        lang: String::from("all"),
+        loc: String::from("all"),
+        per_page: 20,
+        merge: true,
+        videos: true,
+        news: true,
+        ..Default::default()
+    });
+
+    // Searches of last 30 days
+    let searches = ANALYTICS.counter_series(&format!("cse:{}", site.slug), 30);
+    context.insert(
+        String::from("searches_today"),
+        json!(searches.last().map_or(0, |d| d.1)),
+    );
+    context.insert(
+        String::from("searches_month"),
+        json!(searches.iter().map(|d| d.1).sum::<u64>()),
+    );
+
+    // Settings for the form
+    context.insert(String::from("selected_lang"), json!(site.lang));
+    context.insert(String::from("selected_loc"), json!(site.loc));
+    context.insert(String::from("site"), json!(site));
+
+    Template::render("cse/edit", context)
 }
 
 /*
@@ -75,8 +118,8 @@ pub fn cse_index(cookie_jar: &CookieJar<'_>, host: &Host<'_>) -> Template {
 /// Edit form. Colors count only with their checkbox.
 #[derive(FromForm)]
 pub struct CseForm<'r> {
-    key: &'r str,
-    action: &'r str, // 'signin', 'save' or 'delete'
+    secret: &'r str, // Empty for a new engine
+    action: &'r str, // 'save' or 'delete'
 
     name: Option<&'r str>,
     logo: Option<&'r str>,
@@ -107,7 +150,7 @@ pub struct CseForm<'r> {
 
 /// Owner actions of the edit page.
 ///
-/// Signs in with the license key, saves or deletes the engine of the key and shows it.
+/// Saves or deletes the engine of the secret and shows it. Saving without a secret creates an engine.
 ///
 /// # Arguments
 ///
@@ -117,7 +160,7 @@ pub struct CseForm<'r> {
 ///
 /// # Returns
 ///
-/// Edit page with the engine, or with an empty form when the key has none.
+/// Edit page with the engine, or with an empty form.
 ///
 /// # Panics
 ///
@@ -128,25 +171,22 @@ pub async fn cse_post(
     cookie_jar: &CookieJar<'_>,
     host: &Host<'_>,
 ) -> Template {
-    // Page with the key
-    // The key is sent with every form, there are no cookies
     let mut context: HashMap<String, Value> = base_context(cookie_jar, host, None);
-    let key = form.key.trim();
-    context.insert(String::from("key"), json!(key));
 
-    // Sign in
-    let owner = match customer(key).await {
-        Some(owner) => owner,
-        None => {
-            context.insert(String::from("error"), json!("Invalid license key."));
-
-            return Template::render("cse/edit", context);
-        }
+    // Engine of the secret
+    // The secret is sent with every form, there are no cookies
+    let owner = form.secret.trim();
+    let mut site: Option<Site> = match owner.is_empty() {
+        true => None,
+        false => prieco_cse::of_owner(owner),
     };
-    context.insert(String::from("signed_in"), json!(true));
+    if site.is_none() && !owner.is_empty() {
+        context.insert(String::from("error"), json!("Unknown edit link."));
+
+        return Template::render("cse/edit", context);
+    }
 
     // Run action
-    let mut site: Option<Site> = prieco_cse::of_owner(&owner);
     match form.action {
         "save" => {
             // Engine settings of the form
@@ -186,30 +226,39 @@ pub async fn cse_post(
             };
 
             // Save
-            match prieco_cse::run(&owner, draft.clone()) {
+            match prieco_cse::run(owner, draft.clone()) {
                 Ok((saved, new_urls)) => {
                     // Crawl new hosts
                     if !new_urls.is_empty() {
                         tokio::spawn(send_to_crawler(new_urls));
                     }
 
-                    context.insert(String::from("message"), json!("Saved."));
+                    // New engine shows its link
+                    let message = match site.is_none() {
+                        true => "Created. Save the edit link below!",
+                        false => "Saved.",
+                    };
+                    context.insert(String::from("message"), json!(message));
                     site = Some(saved);
                 }
                 Err(error) => {
                     // Show what the owner wrote
                     // Nothing is lost on a typo
                     context.insert(String::from("error"), json!(error));
-                    site = Some(Site {
-                        slug: site.map(|s| s.slug).unwrap_or_default(),
-                        ..draft
+                    site = Some(match site {
+                        Some(s) => Site {
+                            slug: s.slug,
+                            owner: s.owner,
+                            ..draft
+                        },
+                        None => draft,
                     });
                 }
             }
         }
         "delete" => {
             // Delete
-            prieco_cse::delete(&owner);
+            prieco_cse::delete(owner);
             context.insert(String::from("message"), json!("Deleted."));
             site = None;
         }

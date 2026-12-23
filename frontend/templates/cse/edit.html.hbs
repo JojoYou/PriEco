@@ -16,37 +16,29 @@
   {{#if error}}<p class="cse_msg cse_error">{{ error }}</p>{{/if}}
   {{#if message}}<p class="cse_msg cse_ok">{{ message }}</p>{{/if}}
 
-  {{#unless signed_in}}
-  <section class="cse_card">
-    <h2>Sign in</h2>
-    <p>You need a PriEco license key. <a href="{{ buy }}" class="link" target="_blank" rel="noopener">Get a free API key</a> (No credit card required)<br>It also gives 100 free API searches a day.</p>
-    <form action="/cse" method="POST" class="cse_form">
-      <label>License key <input name="key" value="{{ key }}" required autocomplete="off"></label>
-      <button type="submit" name="action" value="signin">Sign in</button>
-    </form>
-  </section>
-  {{else}}
-
   {{#if site.slug}}
   <section class="cse_card">
     <h2>{{ site.name }}</h2>
+    <p><b>Edit link<b>. Anyone with it can edit this engine:</p>
+    <textarea class="cse_code" readonly rows="1">{{ origin }}/cse?edit={{ site.owner }}</textarea>
+    <b><p>CSE URL:</p></b>
     <p><a href="{{ origin }}/cse/{{ site.slug }}" class="link" target="_blank" rel="noopener">{{ origin }}/cse/{{ site.slug }}</a></p>
-    <p>Paste this search box anywhere on your site:</p>
+    <p>Paste this search box on your site:</p>
     <textarea class="cse_code" readonly rows="4">&lt;form action="{{ origin }}/cse/{{ site.slug }}" method="get"&gt;
   &lt;input type="search" name="q" placeholder="Search {{ site.name }}"&gt;
   &lt;button type="submit"&gt;Search&lt;/button&gt;
 &lt;/form&gt;</textarea>
-    <p>Or use API:</p>
+    <p>Or use API, <a href="{{ buy }}" class="link" target="_blank" rel="noopener">get a free API key</a> (no credit card) for 100 free searches a day:</p>
     <textarea class="cse_code" readonly rows="2">{{ origin }}/api?format=google&amp;cx={{ site.slug }}&amp;key=YOUR_KEY&amp;q=Wikipedia</textarea>
     <p>Searches today: <b>{{ searches_today }}</b>, last 30 days: <b>{{ searches_month }}</b></p>
-    <p class="cse_hint cse_warn">A search engine without searches and without you signing in for 30 days is deleted.</p>
+    <p class="cse_hint cse_warn">A search engine without searches and without you opening the edit link for 30 days is deleted.</p>
   </section>
   {{/if}}
 
   <section class="cse_card">
     <h2>{{#if site.slug}}Settings{{else}}New search engine{{/if}}</h2>
     <form action="/cse" method="POST" class="cse_form">
-      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="secret" value="{{ site.owner }}">
 
       <label>Name <input name="name" value="{{ site.name }}" maxlength="60" required></label>
       <label>Logo URL <input name="logo" value="{{ site.logo }}" placeholder="https://example.com/logo.png"></label>
@@ -101,11 +93,10 @@
 
   {{#if site.slug}}
   <form action="/cse" method="POST" class="cse_card cse_actions">
-    <input type="hidden" name="key" value="{{ key }}">
-    <button type="submit" name="action" value="delete" class="cse_danger">Delete this search engine</button>
+    <input type="hidden" name="secret" value="{{ site.owner }}">
+    <button type="submit" name="action" value="delete" class="cse_danger">Delete</button>
   </form>
   {{/if}}
-  {{/unless}}
 </div>
 
 {{> footer }}

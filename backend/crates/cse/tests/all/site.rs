@@ -1,4 +1,4 @@
-//! Tests for src/site.rs: run, owners, settings, pins, query, theme, touch.
+//! Tests for src/site.rs: run, owners, secrets, settings, pins, query, theme, touch.
 
 use prieco_cse::{Pin, Site, delete, get, of_owner, pinned, run, search_query, theme_css, touch};
 
@@ -57,6 +57,16 @@ fn first_run_creates_site_with_random_slug() {
     assert!((now() - site.last_used).abs() < 60);
     assert_eq!(get(&site.slug), Some(site.clone()));
     assert_eq!(of_owner(&owner), Some(site));
+}
+
+#[test]
+fn empty_owner_creates_site_with_new_secret() {
+    init();
+
+    let (site, _) = run("", web()).unwrap();
+    assert_eq!(site.owner.len(), 32);
+    assert_eq!(of_owner(&site.owner), Some(site.clone()));
+    assert_ne!(run("", web()).unwrap().0.owner, site.owner);
 }
 
 #[test]
