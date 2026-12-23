@@ -115,7 +115,7 @@ pub fn cse_index(edit: Option<&str>, cookie_jar: &CookieJar<'_>, host: &Host<'_>
 /*
   Structures
 */
-/// Edit form. Colors count only with their checkbox.
+/// Edit form. Colors left at PriEco's defaults are not saved.
 #[derive(FromForm)]
 pub struct CseForm<'r> {
     secret: &'r str, // Empty for a new engine
@@ -130,9 +130,6 @@ pub struct CseForm<'r> {
     accent: Option<&'r str>,
     background: Option<&'r str>,
     text: Option<&'r str>,
-    accent_on: bool,
-    background_on: bool,
-    text_on: bool,
 
     lang: Option<&'r str>,
     loc: Option<&'r str>,
@@ -190,11 +187,10 @@ pub async fn cse_post(
     match form.action {
         "save" => {
             // Engine settings of the form
-            // Unchecked color is empty, so PriEco's color stays
             let text = |value: Option<&str>| value.unwrap_or_default().trim().to_string();
-            let color = |on: bool, value: Option<&str>| match on {
-                true => text(value),
-                false => String::new(),
+            let color = |value: Option<&str>, default: &str| match text(value).to_lowercase() {
+                value if value == default => String::new(),
+                value => value,
             };
             let draft = Site {
                 name: text(form.name),
@@ -206,9 +202,9 @@ pub async fn cse_post(
                 web: form.mode == Some("web"),
 
                 theme: text(form.theme),
-                accent: color(form.accent_on, form.accent),
-                background: color(form.background_on, form.background),
-                text: color(form.text_on, form.text),
+                accent: color(form.accent, "#1a0dab"),
+                background: color(form.background, "#f2f4f7"),
+                text: color(form.text, "#4d5156"),
 
                 lang: text(form.lang),
                 loc: text(form.loc),

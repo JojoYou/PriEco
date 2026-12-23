@@ -60,10 +60,10 @@
         </select>
       </label>
       <fieldset>
-        <legend>Colors, unchecked uses PriEco colors</legend>
-        <label class="cse_inline"><input type="checkbox" name="accent_on" {{#if site.accent}}checked{{/if}}> <input type="color" name="accent" value="{{#if site.accent}}{{ site.accent }}{{else}}#1a0dab{{/if}}"> Link color</label>
-        <label class="cse_inline"><input type="checkbox" name="background_on" {{#if site.background}}checked{{/if}}> <input type="color" name="background" value="{{#if site.background}}{{ site.background }}{{else}}#f2f4f7{{/if}}"> Background</label>
-        <label class="cse_inline"><input type="checkbox" name="text_on" {{#if site.text}}checked{{/if}}> <input type="color" name="text" value="{{#if site.text}}{{ site.text }}{{else}}#4d5156{{/if}}"> Text color</label>
+        <legend>Colors</legend>
+        <label class="cse_inline"><input type="color" name="accent" value="{{#if site.accent}}{{ site.accent }}{{else}}#1a0dab{{/if}}"> Link color</label>
+        <label class="cse_inline"><input type="color" name="background" value="{{#if site.background}}{{ site.background }}{{else}}#f2f4f7{{/if}}"> Background</label>
+        <label class="cse_inline"><input type="color" name="text" value="{{#if site.text}}{{ site.text }}{{else}}#4d5156{{/if}}"> Text color</label>
       </fieldset>
 
       <label>Default language {{> select/lang }}</label>
