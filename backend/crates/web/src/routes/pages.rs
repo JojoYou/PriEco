@@ -76,8 +76,8 @@ use crate::{
     server::UserAgent,
 };
 use prieco_core::{
-    ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, EmbeddingService,
-    LatencySummary, PRIECO_BLOBS, SEARCH_WORK, Stage, TANTIVY_INDEX, get_domain, local_redirect,
+    ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, EmbeddingService, LatencySummary, PRIECO_BLOBS,
+    SEARCH_WORK, Stage, TANTIVY_INDEX, get_domain, local_redirect,
     search::{
         decentralized::PROFILE_CACHE,
         ranking::goggles::{fetch_and_store, load_goggles, refresh_stale_goggles},
@@ -144,9 +144,8 @@ pub fn index(
     let mut context: HashMap<String, RocketValue> = HashMap::new();
 
     let no_js = cookie_jar.get("js").is_some();
-    let mut settings_ctx: HashMap<String, Value> = HashMap::from([
-        (String::from("no_js"), json!(no_js)),
-    ]);
+    let mut settings_ctx: HashMap<String, Value> =
+        HashMap::from([(String::from("no_js"), json!(no_js))]);
     settings::run(&mut settings_ctx, &Some(ip_addr), cookie_jar, host);
 
     if no_js {
@@ -442,9 +441,8 @@ pub async fn search(
     context.insert(String::from("no_js"), json!(no_js));
 
     // Settings
-    let mut settings_ctx: HashMap<String, Value> = HashMap::from([
-        (String::from("no_js"), json!(no_js)),
-    ]);
+    let mut settings_ctx: HashMap<String, Value> =
+        HashMap::from([(String::from("no_js"), json!(no_js))]);
     settings::run(&mut settings_ctx, &Some(client_ip.0), cookie_jar, host);
 
     if no_js {
@@ -1304,9 +1302,8 @@ pub fn set_preferences(params: SetPrefParams, cookie_jar: &CookieJar<'_>) -> Red
 /// PriEco privacy policy, `GET /privacy`.
 #[get("/privacy")]
 pub fn privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
-    let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("Privacy Policy | ")),
-    ]);
+    let mut context: HashMap<String, RocketValue> =
+        HashMap::from([(String::from("title_query"), json!("Privacy Policy | "))]);
 
     settings::run(&mut context, &None, cookie_jar, host);
 
@@ -1316,9 +1313,8 @@ pub fn privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 /// PriEco Web Discovery privacy policy, `GET /privacy-ext`.
 #[get("/privacy-ext")]
 pub fn ext_privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
-    let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("Privacy Policy | ")),
-    ]);
+    let mut context: HashMap<String, RocketValue> =
+        HashMap::from([(String::from("title_query"), json!("Privacy Policy | "))]);
 
     settings::run(&mut context, &None, cookie_jar, host);
 
@@ -1328,9 +1324,8 @@ pub fn ext_privacy(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 /// URL submit page, `GET /submit`.
 #[get("/submit")]
 pub fn submit(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
-    let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("Submit | ")),
-    ]);
+    let mut context: HashMap<String, RocketValue> =
+        HashMap::from([(String::from("title_query"), json!("Submit | "))]);
 
     settings::run(&mut context, &None, cookie_jar, host);
 
@@ -1506,9 +1501,8 @@ pub async fn indexnow_get(url: String, key: String, keyLocation: Option<String>)
 /// PriEco roadmap, `GET /roadmap`.
 #[get("/roadmap")]
 pub fn roadmap(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
-    let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("Roadmap | ")),
-    ]);
+    let mut context: HashMap<String, RocketValue> =
+        HashMap::from([(String::from("title_query"), json!("Roadmap | "))]);
 
     settings::run(&mut context, &None, cookie_jar, host);
 
@@ -1591,9 +1585,8 @@ pub fn goggles(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
         refresh_stale_goggles().await;
     });
 
-    let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("Goggles | ")),
-    ]);
+    let mut context: HashMap<String, RocketValue> =
+        HashMap::from([(String::from("title_query"), json!("Goggles | "))]);
 
     context.insert(String::from("no_js"), json!(cookie_jar.get("js").is_some()));
 
@@ -1779,9 +1772,8 @@ pub fn export_quick_tune(cookie_jar: &CookieJar<'_>) -> QuickTuneExport {
 /// Big thank you for money transfer, usually donation. `GET /thanks`
 #[get("/thanks")]
 pub fn thanks(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
-    let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("Thank You! | ")),
-    ]);
+    let mut context: HashMap<String, RocketValue> =
+        HashMap::from([(String::from("title_query"), json!("Thank You! | "))]);
 
     settings::run(&mut context, &None, cookie_jar, host);
 

@@ -69,7 +69,10 @@ pub fn free(ip: IpAddr) -> bool {
 /// Counts one free request of customer `id` and `ip` for today. True if both are under [MAX_KEY_CALLS].
 pub fn free_key(id: &str, ip: IpAddr) -> bool {
     take(
-        &[[b"k:".as_slice(), id.as_bytes()].concat(), [b"i:".as_slice(), &ip_bytes(ip)].concat()],
+        &[
+            [b"k:".as_slice(), id.as_bytes()].concat(),
+            [b"i:".as_slice(), &ip_bytes(ip)].concat(),
+        ],
         MAX_KEY_CALLS,
     )
 }
@@ -98,7 +101,11 @@ fn take(keys: &[Vec<u8>], max: u8) -> bool {
 
     let mut batch = PRIECO_META.meta_db.batch();
     for (key, n) in keys.iter().zip(used) {
-        batch.insert(&PRIECO_META.api_ks, key.clone(), [today.as_slice(), &[n + 1]].concat());
+        batch.insert(
+            &PRIECO_META.api_ks,
+            key.clone(),
+            [today.as_slice(), &[n + 1]].concat(),
+        );
     }
     if let Err(e) = batch.commit() {
         eprintln!("{}Error inserting key:{} {}", colors::RED, colors::RESET, e);

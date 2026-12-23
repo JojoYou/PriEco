@@ -284,7 +284,10 @@ fn purge_removes_old_key_counters_only() {
 async fn keyed_without_polar_env_denies() {
     init();
 
-    assert_eq!(keyed(&unique("prieco_test"), fresh_v4()).await, Access::Denied);
+    assert_eq!(
+        keyed(&unique("prieco_test"), fresh_v4()).await,
+        Access::Denied
+    );
 }
 
 /* ───────────────────────────── billing queue ───────────────────────────── */

@@ -123,7 +123,11 @@ pub struct CseForm<'r> {
 ///
 /// Only if system runs out of memory.
 #[post("/cse", data = "<form>")]
-pub async fn cse_post(form: Form<CseForm<'_>>, cookie_jar: &CookieJar<'_>, host: &Host<'_>) -> Template {
+pub async fn cse_post(
+    form: Form<CseForm<'_>>,
+    cookie_jar: &CookieJar<'_>,
+    host: &Host<'_>,
+) -> Template {
     // Page with the key
     // The key is sent with every form, there are no cookies
     let mut context: HashMap<String, Value> = base_context(cookie_jar, host, None);
@@ -232,8 +236,14 @@ pub async fn cse_post(form: Form<CseForm<'_>>, cookie_jar: &CookieJar<'_>, host:
 
     // Searches of last 30 days
     let searches = ANALYTICS.counter_series(&format!("cse:{}", site.slug), 30);
-    context.insert(String::from("searches_today"), json!(searches.last().map_or(0, |d| d.1)));
-    context.insert(String::from("searches_month"), json!(searches.iter().map(|d| d.1).sum::<u64>()));
+    context.insert(
+        String::from("searches_today"),
+        json!(searches.last().map_or(0, |d| d.1)),
+    );
+    context.insert(
+        String::from("searches_month"),
+        json!(searches.iter().map(|d| d.1).sum::<u64>()),
+    );
 
     // Settings for the form
     context.insert(String::from("selected_lang"), json!(site.lang));
@@ -289,12 +299,18 @@ pub async fn cse_search(
     };
     context.insert(String::from("query"), json!(query));
     context.insert(String::from("type"), json!("all"));
-    context.insert(String::from("cse"), json!({ "slug": site.slug, "name": site.name, "logo": logo }));
+    context.insert(
+        String::from("cse"),
+        json!({ "slug": site.slug, "name": site.name, "logo": logo }),
+    );
 
     // Engine defaults
     // Visitor's own theme wins
     if cookie("theme").is_none() {
-        context.insert(String::from("css_theme"), json!(format!("/static/css/{}/", site.theme)));
+        context.insert(
+            String::from("css_theme"),
+            json!(format!("/static/css/{}/", site.theme)),
+        );
     }
     if site.newtab {
         context.insert(String::from("newtab"), json!("target='_blank'"));
@@ -333,10 +349,16 @@ pub async fn cse_search(
             list.truncate(site.per_page);
             context.insert(String::from("no_results"), json!(list.is_empty()));
         }
-        results.insert(String::from("css_path"), context.get("css_path").cloned().unwrap_or_default());
+        results.insert(
+            String::from("css_path"),
+            context.get("css_path").cloned().unwrap_or_default(),
+        );
 
         // Results and pins
-        context.insert(String::from("pins"), json!(prieco_cse::pinned(&site, query)));
+        context.insert(
+            String::from("pins"),
+            json!(prieco_cse::pinned(&site, query)),
+        );
         context.insert(String::from("search_results"), json!(results));
 
         // Count search
@@ -360,10 +382,17 @@ pub fn cse_theme(slug: &str) -> Option<(ContentType, String)> {
 /* Helper functions */
 
 /// Context of every CSE page. No JS on the edit page, it's on '/cse' and scripts are relative.
-fn base_context(cookie_jar: &CookieJar<'_>, host: &Host<'_>, ip: Option<IpAddr>) -> HashMap<String, Value> {
+fn base_context(
+    cookie_jar: &CookieJar<'_>,
+    host: &Host<'_>,
+    ip: Option<IpAddr>,
+) -> HashMap<String, Value> {
     // Values of every page
     let mut context: HashMap<String, Value> = HashMap::from([
-        (String::from("title_query"), json!("Custom Search Engine | ")),
+        (
+            String::from("title_query"),
+            json!("Custom Search Engine | "),
+        ),
         (String::from("buy"), json!(POLAR_URL)),
         (String::from("no_js"), json!(ip.is_none())),
         (String::from("origin"), json!(format!("https://{}", host))),

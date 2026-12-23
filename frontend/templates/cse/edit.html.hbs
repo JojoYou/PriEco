@@ -19,7 +19,7 @@
   {{#unless signed_in}}
   <section class="cse_card">
     <h2>Sign in</h2>
-    <p>You need a PriEco license key. <a href="{{ buy }}" class="link" target="_blank" rel="noopener">Get a free API key</a><br>It also gives 100 free API searches a day.</p>
+    <p>You need a PriEco license key. <a href="{{ buy }}" class="link" target="_blank" rel="noopener">Get a free API key</a> (No credit card required)<br>It also gives 100 free API searches a day.</p>
     <form action="/cse" method="POST" class="cse_form">
       <label>License key <input name="key" value="{{ key }}" required autocomplete="off"></label>
       <button type="submit" name="action" value="signin">Sign in</button>
@@ -56,7 +56,7 @@
         <label class="cse_inline"><input type="radio" name="mode" value="site" {{#unless site.web}}checked{{/unless}}> Only these sites</label>
         <label class="cse_inline"><input type="radio" name="mode" value="web" {{#if site.web}}checked{{/if}}> Whole web</label>
       </fieldset>
-      <label>Sites to search, one a line, max 20
+      <label>Sites to search, one a line, max 50
         <textarea name="hosts" rows="3" placeholder="example.com">{{#each site.hosts}}{{ this }}&#10;{{/each}}</textarea>
       </label>
 

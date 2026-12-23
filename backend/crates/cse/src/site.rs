@@ -50,7 +50,7 @@ use prieco_core::{PRIECO_META, colors};
 /// Seconds without use before the engine is deleted.
 pub const MAX_IDLE: i64 = 30 * 86_400;
 /// Hosts of one engine.
-const MAX_HOSTS: usize = 20;
+const MAX_HOSTS: usize = 50;
 /// Pinned results of one engine.
 const MAX_PINS: usize = 50;
 /// Bytes of ranking rules.
@@ -239,7 +239,7 @@ fn apply(site: &mut Site, draft: Site) -> Result<(), String> {
     // Site mode needs at least one
     if hosts.len() > MAX_HOSTS || (!draft.web && hosts.is_empty()) {
         return Err(String::from(
-            "Add 1 to 20 sites to search, or choose the whole web.",
+            "Add 1 to 50 sites to search, or choose the whole web.",
         ));
     }
 
