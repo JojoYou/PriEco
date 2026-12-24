@@ -155,7 +155,7 @@ fn setup_sandbox_blog() -> (SandboxTemplatesGuard, PathBuf) {
 
     // Copy real layout & blog index templates from repo into sandbox
     let real_tpl = templates_dir();
-    for rel in ["header.html.hbs", "footer.html.hbs", "blog/index.html.hbs"] {
+    for rel in ["header.html.hbs", "footer.html.hbs", "blog/index.html.hbs", "blog/post.html.hbs"] {
         let dst = sandbox_tpl_root.join(rel);
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).unwrap();
@@ -170,7 +170,6 @@ title: Older Post
 date: 2026-01-10
 desc: First post description
 --}}
-{{> header }}
 <article>
   <h1>{{post_title}}</h1>
   <p>{{post_date}} - {{post_desc}}</p>
@@ -180,8 +179,7 @@ desc: First post description
   <div class="content-sidebar">
     <p>Alpha sidebar excluded</p>
   </div>
-</article>
-{{> footer }}"#,
+</article>"#,
     )
     .unwrap();
 
@@ -192,10 +190,8 @@ title: Newer Post
 date: 2026-09-20
 desc: Second post description
 --}}
-{{> header }}
 <div class="content-main"><p>Beta main body</p></div>
-<div class="content-sidebar"><p>Beta sidebar excluded</p></div>
-{{> footer }}"#,
+<div class="content-sidebar"><p>Beta sidebar excluded</p></div>"#,
     )
     .unwrap();
 

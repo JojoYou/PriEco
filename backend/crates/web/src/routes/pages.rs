@@ -55,7 +55,7 @@ use rocket::{
     time::Duration,
     uri,
 };
-use rocket_dyn_templates::Template;
+use rocket_dyn_templates::{Template, handlebars::Handlebars};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{
@@ -2100,6 +2100,14 @@ pub fn blog_post(
     cookie_jar: &CookieJar<'_>,
     host: &Host,
 ) -> Result<Template, NotFound<String>> {
+    if slug.is_empty()
+        || !slug
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(NotFound("Blog post not found".to_string()));
+    }
+
     let file_path = format!("{}/{}.html.hbs", BLOG_POSTS_DIR, slug);
 
     let content =
@@ -2116,7 +2124,12 @@ pub fn blog_post(
 
     settings::run(&mut context, &None, cookie_jar, host);
 
-    Ok(Template::render(format!("blog/post/{}", slug), context))
+    let post_html = Handlebars::new()
+        .render_template(&content, &context)
+        .map_err(|_| NotFound("Blog post not found".to_string()))?;
+    context.insert(String::from("post_html"), json!(post_html));
+
+    Ok(Template::render("blog/post", context))
 }
 
 /// Blog RSS with full posts, `GET /blog/rss.xml`.
