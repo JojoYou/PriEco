@@ -207,8 +207,8 @@ pub struct FileLocks {
 pub const STATIC_DIR: &str = "frontend/static";
 /// Handlebars templates.
 pub const TEMPLATES_DIR: &str = "frontend/templates";
-/// Blog post templates.
-pub const BLOG_POSTS_DIR: &str = "frontend/templates/blog/post";
+/// Blog posts in Markdown.
+pub const BLOG_POSTS_DIR: &str = "frontend/blog";
 /// Built MkDocs and API docs, served on '/docs'.
 pub const DOCS_DIR: &str = "frontend/site";
 

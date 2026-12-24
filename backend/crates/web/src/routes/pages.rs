@@ -55,7 +55,8 @@ use rocket::{
     time::Duration,
     uri,
 };
-use rocket_dyn_templates::{Template, handlebars::Handlebars};
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
+use rocket_dyn_templates::Template;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{
@@ -2035,18 +2036,30 @@ pub fn country_info(code: &str) -> (&'static str, &'static str) {
 /*
   Blog
 */
-/// Blog post from a template in [BLOG_POSTS_DIR].
+/// Section of a blog post, from its `##` heading.
+#[derive(Serialize)]
+pub struct BlogSection {
+    /// Heading anchor.
+    pub id: String,
+    pub title: String,
+}
+
+/// Blog post from a Markdown file in [BLOG_POSTS_DIR].
 #[derive(Serialize)]
 pub struct BlogPost {
     pub title: String,
     /// Description.
     pub desc: String,
-    /// File name without '.html.hbs'.
+    /// File name without '.md'.
     pub slug: String,
     /// 'YYYY-M-D'.
     pub date: String,
-    /// Post content, only for RSS.
+    /// Hero image url, empty for none.
+    pub image: String,
+    /// Rendered Markdown.
     pub html: String,
+    /// Sidebar sections.
+    pub sections: Vec<BlogSection>,
 }
 
 /// Blog, `GET /blog`. Newest posts first.
@@ -2056,26 +2069,7 @@ pub fn blog(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_name = path.file_name()?.to_str()?;
-
-            let slug = file_name.strip_suffix(".html.hbs")?;
-            if slug.is_empty() || !path.is_file() {
-                return None;
-            }
-
-            let content = read_to_string(&path).ok()?;
-            let (title, date, desc) = extract_metadata(&content);
-
-            Some(BlogPost {
-                title,
-                slug: slug.to_string(),
-                date,
-                desc,
-                html: String::new(),
-            })
-        })
+        .filter_map(|entry| read_post(entry.file_name().to_str()?.strip_suffix(".md")?))
         .collect();
 
     posts.sort_by(|a, b| b.date.cmp(&a.date));
@@ -2100,34 +2094,14 @@ pub fn blog_post(
     cookie_jar: &CookieJar<'_>,
     host: &Host,
 ) -> Result<Template, NotFound<String>> {
-    if slug.is_empty()
-        || !slug
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
-        return Err(NotFound("Blog post not found".to_string()));
-    }
-
-    let file_path = format!("{}/{}.html.hbs", BLOG_POSTS_DIR, slug);
-
-    let content =
-        read_to_string(&file_path).map_err(|_| NotFound("Blog post not found".to_string()))?;
-
-    let (title, date, desc) = extract_metadata(&content);
+    let post = read_post(slug).ok_or_else(|| NotFound("Blog post not found".to_string()))?;
 
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!(format!("{} | ", title))),
-        (String::from("post_title"), json!(title)),
-        (String::from("post_date"), json!(date)),
-        (String::from("post_desc"), json!(desc)),
+        (String::from("title_query"), json!(format!("{} | ", post.title))),
+        (String::from("post"), json!(post)),
     ]);
 
     settings::run(&mut context, &None, cookie_jar, host);
-
-    let post_html = Handlebars::new()
-        .render_template(&content, &context)
-        .map_err(|_| NotFound("Blog post not found".to_string()))?;
-    context.insert(String::from("post_html"), json!(post_html));
 
     Ok(Template::render("blog/post", context))
 }
@@ -2139,28 +2113,7 @@ pub fn rss_feed() -> (ContentType, String) {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            let file_name = path.file_name()?.to_str()?;
-
-            let slug = file_name.strip_suffix(".html.hbs")?;
-            if slug.is_empty() || !path.is_file() {
-                return None;
-            }
-
-            let content = read_to_string(&path).ok()?;
-            let (title, date, desc) = extract_metadata(&content);
-
-            let html = extract_main_content(&content);
-
-            Some(BlogPost {
-                title,
-                slug: slug.to_string(),
-                date,
-                desc,
-                html,
-            })
-        })
+        .filter_map(|entry| read_post(entry.file_name().to_str()?.strip_suffix(".md")?))
         .collect();
 
     posts.sort_by(|a, b| b.date.cmp(&a.date));
@@ -2210,57 +2163,103 @@ pub fn rss_feed() -> (ContentType, String) {
     (ContentType::XML, rss_xml)
 }
 
-/// Reads title, date and description from the `{{!-- --}}` comment at the start of a post.
+/// Reads `<slug>.md` from [BLOG_POSTS_DIR]: the `---` front matter (title, date, desc, image)
+/// and the Markdown, with an anchor and a sidebar section for every `##` heading.
 ///
 /// # Returns
 ///
-/// (title, date, description), with defaults when missing.
-fn extract_metadata(content: &str) -> (String, String, String) {
-    let mut title = String::from("Untitled");
-    let mut desc = String::from("Empty description");
-    let mut date = String::from("No date");
+/// None for a missing post or a slug with other than ASCII letters, digits, '-' and '_'.
+fn read_post(slug: &str) -> Option<BlogPost> {
+    if slug.is_empty()
+        || !slug
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
 
-    let mut in_metadata = false;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed == "{{!--" {
-            in_metadata = true;
-            continue;
-        }
-        if trimmed == "--}}" {
-            break;
-        }
+    let content = read_to_string(format!("{}/{}.md", BLOG_POSTS_DIR, slug))
+        .ok()?
+        .replace("\r\n", "\n");
 
-        if in_metadata {
-            if let Some(rest) = trimmed.strip_prefix("title: ") {
-                title = rest.to_string();
-            } else if let Some(rest) = trimmed.strip_prefix("date: ") {
-                date = rest.to_string();
-            } else if let Some(rest) = trimmed.strip_prefix("desc: ") {
-                desc = rest.to_string();
+    let mut post = BlogPost {
+        title: String::from("Untitled"),
+        desc: String::from("Empty description"),
+        slug: slug.to_string(),
+        date: String::from("No date"),
+        image: String::new(),
+        html: String::new(),
+        sections: Vec::new(),
+    };
+
+    let mut markdown = content.as_str();
+    if let Some(rest) = content.strip_prefix("---\n")
+        && let Some((front_matter, body)) = rest.split_once("\n---\n")
+    {
+        markdown = body;
+        for line in front_matter.lines() {
+            let Some((key, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim().to_string();
+            match key.trim() {
+                "title" => post.title = value,
+                "date" => post.date = value,
+                "desc" => post.desc = value,
+                "image" => post.image = value,
+                _ => {}
             }
         }
     }
 
-    (title, date, desc)
-}
+    let mut events: Vec<Event> = Parser::new_ext(
+        markdown,
+        Options::ENABLE_TABLES
+            | Options::ENABLE_STRIKETHROUGH
+            | Options::ENABLE_HEADING_ATTRIBUTES,
+    )
+    .collect();
 
-/// Html inside 'content-main' div of a post, empty if not found.
-fn extract_main_content(content: &str) -> String {
-    if let Some(start_idx) = content.find(r#"<div class="content-main">"#)
-        && let Some(end_idx) = content[start_idx..].find(r#"<div class="content-sidebar">"#)
-    {
-        let chunk = &content[start_idx..start_idx + end_idx];
+    for i in 0..events.len() {
+        let Event::Start(Tag::Heading {
+            level: HeadingLevel::H2,
+            id,
+            ..
+        }) = &events[i]
+        else {
+            continue;
+        };
+        let custom_id = id.as_ref().map(|id| id.to_string());
 
-        let inner_start = r#"<div class="content-main">"#.len();
-        let inner_content = &chunk[inner_start..];
+        let title = events[i + 1..]
+            .iter()
+            .take_while(|event| !matches!(event, Event::End(TagEnd::Heading(_))))
+            .filter_map(|event| match event {
+                Event::Text(text) | Event::Code(text) => Some(text.as_ref()),
+                _ => None,
+            })
+            .collect::<String>()
+            .trim()
+            .to_string();
 
-        if let Some(last_div) = inner_content.rfind("</div>") {
-            return inner_content[..last_div].trim().to_string();
+        let id = custom_id.unwrap_or_else(|| {
+            title
+                .to_lowercase()
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|word| !word.is_empty())
+                .collect::<Vec<&str>>()
+                .join("-")
+        });
+
+        if let Event::Start(Tag::Heading { id: heading_id, .. }) = &mut events[i] {
+            *heading_id = Some(id.clone().into());
         }
-        return inner_content.trim().to_string();
+        post.sections.push(BlogSection { id, title });
     }
-    String::new()
+
+    html::push_html(&mut post.html, events.into_iter());
+
+    Some(post)
 }
 
 /// PriEco architecture & workflow visualizer

@@ -119,6 +119,48 @@ section.blog-content-card {
     object-fit: contain;
 }
 
+.content-main p + p,
+.content-main p + ul,
+.content-main p + ol,
+.content-main ul + p,
+.content-main ol + p {
+    margin-top: 1.2em;
+}
+
+.content-main p:has(img) {
+    max-width: 900px;
+}
+
+.content-main ul,
+.content-main ol {
+    max-width: 65ch;
+    padding-left: 1.5em;
+    line-height: 1.6;
+    font-size: 1.15rem;
+    color: #e0e0e0;
+}
+
+.content-main code {
+    font-family: monospace;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 0.1em 0.35em;
+    border-radius: 6px;
+}
+
+.content-main pre {
+    max-width: 900px;
+    overflow-x: auto;
+    margin: 1.2em 0;
+    padding: 1em;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.content-main pre code {
+    background: none;
+    padding: 0;
+}
+
 .content-sidebar {
     width: 260px;
     flex-shrink: 0;

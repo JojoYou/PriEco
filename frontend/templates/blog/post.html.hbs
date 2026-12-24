@@ -1,3 +1,38 @@
 {{> header }}
-{{{post_html}}}
+<link rel="stylesheet" href="/static/css/post.css">
+<link href="{{ css_path }}roadmap.css" rel="stylesheet" type="text/css">
+
+<div class="background"></div>
+
+<section class="blog-post-wrapper">
+    <div class="post-hero">
+        <div class="post-header">
+            <h1>{{post.title}}</h1>
+            <p class="post-meta">{{post.date}} &mdash; {{post.desc}}</p>
+        </div>
+        {{#if post.image}}
+        <div class="hero-image">
+            <img src="{{post.image}}" alt="{{post.title}} main image" class="top-img">
+        </div>
+        {{/if}}
+    </div>
+
+    <section class="blog-content-card">
+        <div class="content-main">
+            {{{post.html}}}
+        </div>
+
+        {{#if post.sections}}
+        <div class="content-sidebar">
+            <h3>Sections</h3>
+            <ul>
+                {{#each post.sections}}
+                <li><a href="#{{this.id}}">&rsaquo; {{this.title}}</a></li>
+                {{/each}}
+            </ul>
+        </div>
+        {{/if}}
+    </section>
+</section>
+
 {{> footer }}

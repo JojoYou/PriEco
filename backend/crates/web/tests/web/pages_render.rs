@@ -149,7 +149,7 @@ impl Drop for SandboxTemplatesGuard {
 fn setup_sandbox_blog() -> (SandboxTemplatesGuard, PathBuf) {
     let root = init();
     let sandbox_tpl_root = root.join(TEMPLATES_DIR);
-    let _ = fs::remove_dir_all(&sandbox_tpl_root);
+    let _ = fs::remove_dir_all(root.join("frontend"));
     let blog_posts_path = root.join(BLOG_POSTS_DIR);
     fs::create_dir_all(&blog_posts_path).unwrap();
 
@@ -164,54 +164,47 @@ fn setup_sandbox_blog() -> (SandboxTemplatesGuard, PathBuf) {
     }
 
     fs::write(
-        blog_posts_path.join("alpha.html.hbs"),
-        r#"{{!--
+        blog_posts_path.join("alpha.md"),
+        r#"---
 title: Older Post
 date: 2026-01-10
 desc: First post description
---}}
-<article>
-  <h1>{{post_title}}</h1>
-  <p>{{post_date}} - {{post_desc}}</p>
-  <div class="content-main">
-    <p>Alpha body content</p>
-  </div>
-  <div class="content-sidebar">
-    <p>Alpha sidebar excluded</p>
-  </div>
-</article>"#,
+image: /static/img/blog/alpha.png
+---
+
+## Alpha intro
+
+Alpha body content
+
+## Custom anchor {#alpha-custom}
+
+Second **section**
+"#,
     )
     .unwrap();
 
     fs::write(
-        blog_posts_path.join("beta.html.hbs"),
-        r#"{{!--
-title: Newer Post
-date: 2026-09-20
-desc: Second post description
---}}
-<div class="content-main"><p>Beta main body</p></div>
-<div class="content-sidebar"><p>Beta sidebar excluded</p></div>"#,
+        blog_posts_path.join("beta.md"),
+        "---\r\ntitle: Newer Post\r\ndate: 2026-09-20\r\ndesc: Second post description\r\n---\r\n\r\nBeta main body\r\n",
     )
     .unwrap();
 
-    fs::write(
-        blog_posts_path.join("no_meta.html.hbs"),
-        "<div class=\"content-main\"><p>No metadata body</p></div><div class=\"content-sidebar\">Side</div>",
-    )
-    .unwrap();
+    fs::write(blog_posts_path.join("no_meta.md"), "No metadata body").unwrap();
 
-    // Non-.html.hbs file must be ignored by both /blog and /blog/rss.xml
+    // Non-.md files must be ignored by both /blog and /blog/rss.xml
     fs::write(blog_posts_path.join("notes.txt"), "not a blog post").unwrap();
+    fs::write(blog_posts_path.join("old.html.hbs"), "old template post").unwrap();
+    // File name outside the slug allowlist must be skipped
+    fs::write(blog_posts_path.join("bad.name.md"), "Bad name body").unwrap();
 
     (
-        SandboxTemplatesGuard(sandbox_tpl_root.clone()),
+        SandboxTemplatesGuard(root.join("frontend")),
         sandbox_tpl_root,
     )
 }
 
 #[test]
-fn blog_rss_feed_formats_orders_and_extracts_main_content() {
+fn blog_rss_feed_formats_orders_and_renders_markdown() {
     let _lock = BLOG_LOCK.lock().unwrap();
     let (_cleanup, _tpl_dir) = setup_sandbox_blog();
 
@@ -228,21 +221,21 @@ fn blog_rss_feed_formats_orders_and_extracts_main_content() {
     assert!(xml.contains("<link>https://prieco.net/blog/alpha</link>"));
     assert!(xml.contains("<title><![CDATA[Untitled]]></title>"));
     assert!(xml.contains("<description><![CDATA[Empty description]]></description>"));
-    assert!(
-        !xml.contains("notes.txt"),
-        "non-.html.hbs should be skipped"
-    );
+    assert!(!xml.contains("notes.txt"), "non-.md should be skipped");
+    assert!(!xml.contains("old template post"), "non-.md should be skipped");
+    assert!(!xml.contains("Bad name body"), "bad slug should be skipped");
 
     // Descending date order: 2026-09-20 (beta) before 2026-01-10 (alpha)
     let beta_pos = xml.find("<title><![CDATA[Newer Post]]></title>").unwrap();
     let alpha_pos = xml.find("<title><![CDATA[Older Post]]></title>").unwrap();
     assert!(beta_pos < alpha_pos, "RSS items not sorted newest first");
 
-    // extract_main_content includes content-main and stops before content-sidebar
+    // Full rendered Markdown, CRLF front matter parsed
     assert!(xml.contains("<p>Alpha body content</p>"), "{}", xml);
+    assert!(xml.contains("<strong>section</strong>"), "{}", xml);
     assert!(xml.contains("<p>Beta main body</p>"), "{}", xml);
-    assert!(!xml.contains("Alpha sidebar excluded"), "{}", xml);
-    assert!(!xml.contains("Beta sidebar excluded"), "{}", xml);
+    assert!(xml.contains("<p>No metadata body</p>"), "{}", xml);
+    assert!(!xml.contains("title: Newer Post"), "{}", xml);
 }
 
 #[test]
@@ -269,9 +262,23 @@ fn blog_index_and_post_routes_render_and_handle_missing_or_traversal() {
     assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::HTML));
     let post_html = r.into_string().unwrap();
-    assert!(post_html.contains("Older Post"));
-    assert!(post_html.contains("2026-01-10 - First post description"));
-    assert!(post_html.contains("Alpha body content"));
+    assert!(post_html.contains("<h1>Older Post</h1>"));
+    assert!(post_html.contains("2026-01-10 &mdash; First post description"));
+    assert!(post_html.contains("<p>Alpha body content</p>"));
+    assert!(post_html.contains(r#"src="/static/img/blog/alpha.png""#));
+    assert!(post_html.contains(r#"<h2 id="alpha-intro">Alpha intro</h2>"#));
+    assert!(post_html.contains(r#"<h2 id="alpha-custom">Custom anchor</h2>"#));
+    assert!(post_html.contains(r##"<a href="#alpha-intro">&rsaquo; Alpha intro</a>"##));
+    assert!(post_html.contains(r##"<a href="#alpha-custom">&rsaquo; Custom anchor</a>"##));
+    assert!(!post_html.contains("title: Older Post"));
+
+    // No image, no headings: no hero, no sidebar
+    let r = c.get("/blog/beta").with_host("prieco.net").dispatch();
+    assert_eq!(r.status(), Status::Ok);
+    let post_html = r.into_string().unwrap();
+    assert!(post_html.contains("<h1>Newer Post</h1>"));
+    assert!(!post_html.contains("hero-image"));
+    assert!(!post_html.contains("content-sidebar"));
 
     // GET /blog/<missing>
     let r = c
@@ -282,7 +289,14 @@ fn blog_index_and_post_routes_render_and_handle_missing_or_traversal() {
     assert_eq!(r.into_string().unwrap(), "Blog post not found");
 
     // Path traversal probes must never succeed
-    for probe in ["/blog/..%2Findex", "/blog/..%2F..%2Fetc%2Fpasswd"] {
+    for probe in [
+        "/blog/..%2Findex",
+        "/blog/..%2F..%2Fetc%2Fpasswd",
+        "/blog/..%5Cgoggles",
+        "/blog/bad.name",
+        "/blog/alpha%00",
+        "/blog/old.html.hbs",
+    ] {
         let r = c.get(probe).with_host("prieco.net").dispatch();
         assert_ne!(
             r.status(),
