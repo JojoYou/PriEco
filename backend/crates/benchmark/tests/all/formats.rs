@@ -143,6 +143,37 @@ fn beir_setup_extracts_zip_converts_qrels_and_queries_and_is_idempotent() {
 }
 
 #[test]
+fn beir_setup_reruns_when_only_queries_file_exists() {
+    let tmp = TmpDir::new("beir_partial", "partialds");
+    let ds = tmp.beir_dataset();
+    let source = ds.path("partialds");
+    fs::create_dir_all(source.join("qrels")).unwrap();
+    fs::write(source.join("corpus.jsonl"), "").unwrap();
+    fs::write(
+        source.join("qrels").join("test.tsv"),
+        "query-id\tcorpus-id\tscore\nq1\td1\t1\n",
+    )
+    .unwrap();
+    fs::write(
+        source.join("queries.jsonl"),
+        "{\"_id\":\"q1\",\"text\":\"fresh query\"}\n",
+    )
+    .unwrap();
+    fs::write(ds.path("queries.tsv"), "stale\tquery\n").unwrap();
+
+    (ds.setup)(&ds).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(ds.path("qrels.trec")).unwrap(),
+        "q1 0 d1 1\n"
+    );
+    assert_eq!(
+        fs::read_to_string(ds.path("queries.tsv")).unwrap(),
+        "q1\tfresh query\n"
+    );
+}
+
+#[test]
 fn beir_setup_errors_on_missing_or_corrupt_zip() {
     let tmp_missing = TmpDir::new("beir_missing", "missingds");
     let ds_missing = tmp_missing.beir_dataset();

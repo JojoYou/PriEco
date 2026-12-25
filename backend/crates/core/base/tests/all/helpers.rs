@@ -122,6 +122,18 @@ fn write_file_releases_lock_when_open_fails_on_directory() {
     );
 }
 
+fn join_within<T>(h: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
+    let end = std::time::Instant::now() + limit;
+    while !h.is_finished() {
+        assert!(
+            std::time::Instant::now() < end,
+            "background thread did not finish within {limit:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.join().unwrap()
+}
+
 /* ───────────────────────────── file locks ───────────────────────────── */
 
 #[test]
@@ -146,7 +158,7 @@ fn file_lock_enforces_cross_thread_exclusion() {
     );
 
     release_file_lock(&key);
-    handle.join().unwrap();
+    join_within(handle, Duration::from_secs(10));
     assert!(entered.load(Ordering::SeqCst));
 }
 

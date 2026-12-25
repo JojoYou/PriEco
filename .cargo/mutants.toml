@@ -1,0 +1,13 @@
+exclude_globs = [
+    "backend/crates/core/index/src/vector.rs",
+    "backend/crates/core/query/src/embedder.rs",
+    "backend/crates/core/query/src/reranker.rs",
+    "backend/crates/benchmark/src/dataset/index.rs",
+    "backend/crates/benchmark/src/runner.rs",
+]
+exclude_re = [
+    "core/search/src/answer\\.rs:.*(replace run |replace score | in run$)",
+    "benchmark/src/dataset/mod\\.rs:.*Dataset::(index_dir|import_dir|docids_file|indexed_file)",
+    "benchmark/src/quality/msmarco\\.rs:.*replace prepare ",
+    "core/index/src/ingest\\.rs:.*( in run_in$|replace vector_process_retry |replace append_to_bucket |replace ingest_peer_documents |<impl Write for AtomicFile>::flush)",
+]

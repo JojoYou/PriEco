@@ -2,7 +2,7 @@
 title: Customizing search results in PriEco
 date: 2026-08-15
 desc: Find out how you can customize PriEco results and Brave search and how it works.
-image: /static/img/blog/goggles-hero.png
+image: /static/img/blog/goggles/hero.avif
 ---
 
 ## It was the most requested feature! And a pain to make it work {#feature}
@@ -46,7 +46,7 @@ small websites or there are many more of these filters and anyone can create the
 Every time you make a search there is a "Quick Tune" (this is how it's called) icon at the right corner.
 If you wish to personalize results, either boost, reduce or block results from a domain, you click it and adjust results page.
 
-[![Search Quick Tune example](/static/img/blog/goggles-quick-tune.png)](/search?t=all&q=Apple)
+[![Search Quick Tune example](/static/img/blog/goggles/quick-tune.avif)](/search?t=all&q=Apple)
 
 - ➖ icon means you don't want to tinker with the domain, and you want to fully let PriEco decide how it gets ranked. (It's default behavior)
 - 👍 icon means you like results from this domain, and you want to see them higher in the results page and more of them.
@@ -55,7 +55,7 @@ If you wish to personalize results, either boost, reduce or block results from a
 
 After you decide how you want the domains to perform, you need to perform the search again.
 
-![Quick Tuned](/static/img/blog/goggles-quick-tuned.png)
+![Quick Tuned](/static/img/blog/goggles/quick-tuned.avif)
 
 A new menu will appear in Quick Tune with all modified domains. So that you can modify the changes.
 

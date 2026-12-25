@@ -249,3 +249,15 @@ fn vector_process_without_cuda_returns_error_instead_of_panicking() {
         "expected Err when cuda feature is disabled, got Ok"
     );
 }
+
+#[test]
+fn merge_partial_trailing_record_does_not_hide_bucket_entry_with_same_id() {
+    sandbox();
+    write_bucket(16, &[record(9, 9.0)]);
+    let mut data = record(1, 1.0);
+    data.extend_from_slice(&9u64.to_le_bytes());
+    data.extend_from_slice(&[0xCD; 12]);
+    fs::write(staging_path(16), data).unwrap();
+    merge_bucket(16, &PRIECO_CONFIG.vector_path).unwrap();
+    assert_eq!(read_bucket(16), vec![(9, 9.0), (1, 1.0)]);
+}

@@ -155,7 +155,12 @@ fn setup_sandbox_blog() -> (SandboxTemplatesGuard, PathBuf) {
 
     // Copy real layout & blog index templates from repo into sandbox
     let real_tpl = templates_dir();
-    for rel in ["header.html.hbs", "footer.html.hbs", "blog/index.html.hbs", "blog/post.html.hbs"] {
+    for rel in [
+        "header.html.hbs",
+        "footer.html.hbs",
+        "blog/index.html.hbs",
+        "blog/post.html.hbs",
+    ] {
         let dst = sandbox_tpl_root.join(rel);
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent).unwrap();
@@ -222,7 +227,10 @@ fn blog_rss_feed_formats_orders_and_renders_markdown() {
     assert!(xml.contains("<title><![CDATA[Untitled]]></title>"));
     assert!(xml.contains("<description><![CDATA[Empty description]]></description>"));
     assert!(!xml.contains("notes.txt"), "non-.md should be skipped");
-    assert!(!xml.contains("old template post"), "non-.md should be skipped");
+    assert!(
+        !xml.contains("old template post"),
+        "non-.md should be skipped"
+    );
     assert!(!xml.contains("Bad name body"), "bad slug should be skipped");
 
     // Descending date order: 2026-09-20 (beta) before 2026-01-10 (alpha)

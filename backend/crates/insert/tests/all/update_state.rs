@@ -528,6 +528,18 @@ fn ping_update_does_not_modify_document() {
 
 /* ───────────────────────────── PingDeadLinksUpdate (local HTTP) ───────────────────────────── */
 
+fn join_within<T>(h: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
+    let end = std::time::Instant::now() + limit;
+    while !h.is_finished() {
+        assert!(
+            std::time::Instant::now() < end,
+            "background thread did not finish within {limit:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.join().unwrap()
+}
+
 fn spawn_status_server(
     bind_ip: &str,
     statuses: Vec<&'static str>,
@@ -585,7 +597,7 @@ fn ping_update_200_401_403_return_unchanged_immediately() {
         let u = PingDeadLinksUpdate::default();
         let mut d = doc(&format!("http://127.0.0.1:{}/page", port));
         let action = u.apply(&mut d);
-        handle.join().unwrap();
+        join_within(handle, std::time::Duration::from_secs(15));
         assert!(
             matches!(action, UpdateAction::Unchanged),
             "expected Unchanged for {}",
@@ -602,7 +614,7 @@ fn ping_update_retries_after_500_and_succeeds_on_200() {
     let u = PingDeadLinksUpdate::new();
     let mut d = doc(&format!("http://127.0.0.1:{}/flaky", port));
     let action = u.apply(&mut d);
-    handle.join().unwrap();
+    join_within(handle, std::time::Duration::from_secs(15));
     assert!(matches!(action, UpdateAction::Unchanged));
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 }
@@ -619,7 +631,7 @@ fn ping_update_404_x3_deletes_and_caches_dead_domain() {
 
     let mut d1 = doc(&format!("http://127.0.0.99:{}/dead1", port));
     assert!(matches!(u.apply(&mut d1), UpdateAction::Deleted));
-    handle.join().unwrap();
+    join_within(handle, std::time::Duration::from_secs(15));
     assert_eq!(hits.load(Ordering::SeqCst), 3);
 
     // Second call on the same dead domain must short-circuit via cache with 0 server requests.

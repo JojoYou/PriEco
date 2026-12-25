@@ -40,6 +40,7 @@ use std::{
   Import external libraries
 */
 use prieco_core::decode::decode_blob_to_html_rendered;
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 use rocket::{
     Request, Response, State,
     form::{Form, FromForm},
@@ -55,7 +56,6 @@ use rocket::{
     time::Duration,
     uri,
 };
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 use rocket_dyn_templates::Template;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -2097,7 +2097,10 @@ pub fn blog_post(
     let post = read_post(slug).ok_or_else(|| NotFound("Blog post not found".to_string()))?;
 
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!(format!("{} | ", post.title))),
+        (
+            String::from("title_query"),
+            json!(format!("{} | ", post.title)),
+        ),
         (String::from("post"), json!(post)),
     ]);
 
@@ -2214,9 +2217,7 @@ fn read_post(slug: &str) -> Option<BlogPost> {
 
     let mut events: Vec<Event> = Parser::new_ext(
         markdown,
-        Options::ENABLE_TABLES
-            | Options::ENABLE_STRIKETHROUGH
-            | Options::ENABLE_HEADING_ATTRIBUTES,
+        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_HEADING_ATTRIBUTES,
     )
     .collect();
 

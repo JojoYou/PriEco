@@ -65,6 +65,18 @@ fn http_ok(body: &[u8]) -> Vec<u8> {
     resp
 }
 
+fn join_within<T>(h: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
+    let end = std::time::Instant::now() + limit;
+    while !h.is_finished() {
+        assert!(
+            std::time::Instant::now() < end,
+            "background thread did not finish within {limit:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.join().unwrap()
+}
+
 #[tokio::test]
 async fn multi_file_download_sends_identity_encoding_preserves_binary_and_cleans_part() {
     let tmp = TmpDir::new("multi");
@@ -95,7 +107,7 @@ async fn multi_file_download_sends_identity_encoding_preserves_binary_and_cleans
     let u1 = format!("http://127.0.0.1:{}/files/text.tsv", port);
     let u2 = format!("http://127.0.0.1:{}/files/blob.bin.gz", port);
     let ok = download::run(&tmp.dir_str(), &[u1.as_str(), u2.as_str()]).await;
-    handle.join().unwrap();
+    join_within(handle, std::time::Duration::from_secs(15));
 
     assert!(ok);
     assert_eq!(fs::read(tmp.0.join("text.tsv")).unwrap(), b"1\thello\n");
@@ -176,7 +188,7 @@ async fn http_404_and_500_return_false_without_creating_final_file() {
 
         let url = format!("http://127.0.0.1:{}/missing.tsv", port);
         let ok = download::run(&tmp.dir_str(), &[url.as_str()]).await;
-        handle.join().unwrap();
+        join_within(handle, std::time::Duration::from_secs(15));
 
         assert!(!ok, "expected false for {}", status);
         assert!(!tmp.0.join("missing.tsv").exists());
@@ -200,7 +212,7 @@ async fn truncated_body_returns_false_without_renaming_part_to_final() {
 
     let url = format!("http://127.0.0.1:{}/truncated.bin", port);
     let ok = download::run(&tmp.dir_str(), &[url.as_str()]).await;
-    handle.join().unwrap();
+    join_within(handle, std::time::Duration::from_secs(15));
 
     assert!(!ok);
     assert!(

@@ -51,6 +51,18 @@ fn http(status: &str, extra_headers: &str, body: &[u8]) -> Vec<u8> {
     r
 }
 
+fn join_within<T>(h: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
+    let end = std::time::Instant::now() + limit;
+    while !h.is_finished() {
+        assert!(
+            std::time::Instant::now() < end,
+            "background thread did not finish within {limit:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.join().unwrap()
+}
+
 fn client() -> primp::Client {
     primp::Client::builder()
         .no_proxy()
@@ -210,7 +222,7 @@ async fn client_timeout_returns_empty_tuple() {
         (body.as_str(), status, time, final_url.as_str()),
         ("", 0, 0.0, "")
     );
-    let _ = handle.join();
+    join_within(handle, std::time::Duration::from_secs(10));
 }
 
 #[tokio::test]

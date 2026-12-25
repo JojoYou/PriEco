@@ -574,3 +574,15 @@ fn reranker_tokenizer_json_parses_and_encodes_pairs() {
     let enc = tok.encode(("query", "passage text"), true).unwrap();
     assert!(enc.get_ids().len() > 3);
 }
+
+#[test]
+fn qu_pipeline_keeps_two_letter_keywords() {
+    let has = |etype: EntityType, value: &str| {
+        QU_PIPELINE
+            .metadata_map
+            .iter()
+            .any(|(t, v)| *t == etype && v == value)
+    };
+    assert!(has(EntityType::PersonName, "aa"));
+    assert!(has(EntityType::PersonName, "ab"));
+}

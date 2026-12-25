@@ -11,9 +11,13 @@ use std::{
 use flate2::{Compression, write::GzEncoder};
 use prieco_benchmark::{
     dataset::{Dataset, load_docids, no_setup, open_text, read_queries},
+    latency::work::write_work,
     quality::write_run,
 };
-use prieco_core::url_to_id;
+use prieco_core::{
+    url_to_id,
+    work::{WORK_KINDS, Work},
+};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -216,5 +220,31 @@ fn load_docids_and_write_run_roundtrip_dedup_and_atomic_cleanup() {
             "q2 Q0 D2 1 2 prieco",
             "q2 Q0 D1 2 1 prieco",
         ]
+    );
+}
+
+/* ───────────────────────────── write_work ───────────────────────────── */
+
+#[test]
+fn write_work_writes_header_and_one_row_per_query() {
+    let tmp = TmpDir::new("work");
+    let dir = tmp.path.join("latency").to_string_lossy().into_owned();
+    let mut first = [0u64; WORK_KINDS];
+    first[0] = 5;
+    let second = [7u64; WORK_KINDS];
+
+    write_work(
+        &dir,
+        "set",
+        &[("q1".to_string(), first), ("q2".to_string(), second)],
+    );
+
+    let keys: Vec<&str> = Work::ALL.iter().map(|work| work.key()).collect();
+    let mut expected = format!("qid\t{}\n", keys.join("\t"));
+    expected.push_str(&format!("q1\t5{}\n", "\t0".repeat(WORK_KINDS - 1)));
+    expected.push_str(&format!("q2\t{}\n", vec!["7"; WORK_KINDS].join("\t")));
+    assert_eq!(
+        fs::read_to_string(format!("{}/work_set.tsv", dir)).unwrap(),
+        expected
     );
 }

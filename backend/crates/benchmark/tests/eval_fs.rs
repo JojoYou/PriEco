@@ -19,8 +19,10 @@ use prieco_benchmark::{
     quality::{
         self,
         metrics::{mrr, ndcg, recall},
+        msmarco,
     },
 };
+use prieco_core::url_to_id;
 
 static SERIAL: Mutex<()> = Mutex::new(());
 static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -132,6 +134,19 @@ fn eval_run_plain_and_gz_qrels_filtering_tiebreak_exclusion_missing_query_and_ex
         "runtime/benchmarks/msmarco/quality/notes.txt",
         "ignore me\n",
     );
+    sb.write(
+        "runtime/benchmarks/msmarco/quality/xxx_trec_dl_2019.trec",
+        "q1 Q0 D1 1 9.0 prieco\n",
+    );
+    sb.write(
+        "runtime/benchmarks/msmarco/quality/run_trec_dl_2019.txt",
+        "q1 Q0 D1 1 9.0 prieco\n",
+    );
+    fs::create_dir_all(
+        sb.root
+            .join("runtime/benchmarks/msmarco/quality/run_trec_dl_2020.trec"),
+    )
+    .unwrap();
 
     // 2) MS MARCO `.gz` qrels (`msmarco_dev` -> `msmarco-docdev-qrels.tsv.gz`)
     // - q10: D10=1; run ranks D_miss (score 10.0) then D10 (score 2.0)
@@ -243,5 +258,55 @@ fn eval_work_parses_tsvs_ignores_baseline_and_non_numeric_and_sorts_ascending() 
             ("total_ns".to_string(), vec![100.0, 200.0, 300.0]),
             ("fts_ns".to_string(), vec![10.0, 50.0]),
         ]
+    );
+}
+
+#[test]
+fn msmarco_wrappers_read_and_write_in_msmarco_dir() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let sb = CwdSandbox::new("msmarco");
+
+    sb.write(
+        "runtime/benchmarks/msmarco/dataset/queries.tsv",
+        "q1\thello world\nq2\tunjudged\n",
+    );
+    sb.write(
+        "runtime/benchmarks/msmarco/dataset/qrels.txt",
+        "q1 0 D1 1\n",
+    );
+    assert_eq!(
+        msmarco::read_queries("queries.tsv", "qrels.txt").unwrap(),
+        vec![("q1".to_string(), "hello world".to_string())]
+    );
+
+    sb.write(
+        "runtime/benchmarks/msmarco/dataset/docids.tsv",
+        "https://a.example/1\tD1\nhttps://b.example/2\tD2\n",
+    );
+    let docids = msmarco::load_docids();
+    assert_eq!(docids.len(), 2);
+    assert_eq!(
+        docids.get(&url_to_id("https://a.example/1")),
+        Some(&"D1".to_string())
+    );
+    assert_eq!(
+        docids.get(&url_to_id("https://b.example/2")),
+        Some(&"D2".to_string())
+    );
+
+    msmarco::write_run(
+        "trec_dl_2019",
+        &[(
+            "q1".to_string(),
+            vec![
+                ("https://b.example/2".to_string(), 2.0),
+                ("https://a.example/1".to_string(), 1.0),
+            ],
+        )],
+        &docids,
+    );
+    assert_eq!(
+        fs::read_to_string("runtime/benchmarks/msmarco/quality/run_trec_dl_2019.trec").unwrap(),
+        "q1 Q0 D2 1 2 prieco\nq1 Q0 D1 2 1 prieco\n"
     );
 }

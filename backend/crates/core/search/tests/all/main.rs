@@ -6,6 +6,7 @@
 
 mod support;
 
+mod answer;
 mod decentralized;
 mod goggles;
 mod hand;

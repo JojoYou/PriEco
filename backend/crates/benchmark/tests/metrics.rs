@@ -198,3 +198,16 @@ fn extra_metrics_are_zero_for_empty_runs_and_no_queries() {
     assert_approx(err(&none, 10), 0.0);
     assert_approx(bpref(&none), 0.0);
 }
+
+#[test]
+fn extra_metrics_average_over_queries() {
+    let j = [graded(), late()];
+    assert_approx(r_precision(&j), (1.0 / 3.0 + 0.0) / 2.0);
+    assert_approx(err(&j, 1), (7.0 / 16.0 + 0.0) / 2.0);
+    assert_approx(bpref(&j), (1.0 / 3.0 + 1.0 / 2.0) / 2.0);
+}
+
+#[test]
+fn bpref_without_judged_non_relevant_counts_every_relevant_fully() {
+    assert_approx(bpref(&[late()]), 1.0 / 2.0);
+}
