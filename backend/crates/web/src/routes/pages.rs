@@ -2171,8 +2171,18 @@ pub fn rss_feed() -> (ContentType, String) {
 pub fn sitemap() -> (ContentType, String) {
     let mut urls = String::new();
     for page in [
-        "", "blog", "goggles", "roadmap", "stats", "architecture", "cse", "submit", "thanks",
-        "privacy", "privacy-ext", "docs/",
+        "",
+        "blog",
+        "goggles",
+        "roadmap",
+        "stats",
+        "architecture",
+        "cse",
+        "submit",
+        "thanks",
+        "privacy",
+        "privacy-ext",
+        "docs/",
     ] {
         urls.push_str(&format!(
             "\n    <url><loc>https://prieco.net/{page}</loc></url>"
@@ -2190,7 +2200,10 @@ pub fn sitemap() -> (ContentType, String) {
             format_description!("[year]-[month padding:none]-[day padding:none]"),
         )
         .ok()
-        .and_then(|date| date.format(format_description!("[year]-[month]-[day]")).ok())
+        .and_then(|date| {
+            date.format(format_description!("[year]-[month]-[day]"))
+                .ok()
+        })
         .map(|date| format!("<lastmod>{date}</lastmod>"))
         .unwrap_or_default();
 

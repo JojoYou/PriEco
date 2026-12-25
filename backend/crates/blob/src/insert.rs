@@ -160,7 +160,7 @@ pub fn run() {
 ///
 /// Only if system runs out of memory.
 fn find_all_directories() -> Vec<PathBuf> {
-    let path = Path::new(BLOB_IMPORT_DIR);
+    let path = Path::new(BLOB_IMPORT_DIR.as_str());
     if !path.exists() {
         let _ = create_dir_all(path);
         return Vec::new();

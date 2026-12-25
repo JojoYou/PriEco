@@ -60,7 +60,11 @@ pub static META_DECODER: Lazy<Option<DecoderDictionary<'static>>> = Lazy::new(||
 });
 
 /// Directory with '.tar.gz' files for [blob storage][PRIECO_BLOBS].
-pub const BLOB_IMPORT_DIR: &str = "/mnt/hdd/imp_blob/";
+///
+/// Path is `PRIECO_BLOB_IMPORT` or '/mnt/hdd/imp_blob/'.
+pub static BLOB_IMPORT_DIR: Lazy<String> = Lazy::new(|| {
+    std::env::var("PRIECO_BLOB_IMPORT").unwrap_or_else(|_| String::from("/mnt/hdd/imp_blob/"))
+});
 
 /// Fjall database with result meta data and small site data.
 pub struct PriecoMetaStorage {

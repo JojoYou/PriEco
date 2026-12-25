@@ -11,7 +11,7 @@ use std::{
 use flate2::{Compression, write::GzEncoder};
 use prieco_benchmark::{
     dataset::{Dataset, load_docids, no_setup, open_text, read_queries},
-    latency::work::write_work,
+    latency::work::{parse_work, write_work},
     quality::write_run,
 };
 use prieco_core::{
@@ -247,4 +247,19 @@ fn write_work_writes_header_and_one_row_per_query() {
         fs::read_to_string(format!("{}/work_set.tsv", dir)).unwrap(),
         expected
     );
+}
+
+#[test]
+fn parse_work_maps_qid_to_numeric_columns() {
+    let parsed = parse_work("qid\tcpu_ns\tread_bytes\nq1\t3\tx\nq2\t5\n");
+    assert_eq!(parsed.len(), 2);
+    assert_eq!(
+        parsed["q1"].iter().collect::<Vec<_>>(),
+        vec![(&"cpu_ns".to_string(), &3)]
+    );
+    assert_eq!(
+        parsed["q2"].iter().collect::<Vec<_>>(),
+        vec![(&"cpu_ns".to_string(), &5)]
+    );
+    assert!(parse_work("").is_empty());
 }

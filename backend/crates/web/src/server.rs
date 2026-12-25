@@ -174,8 +174,8 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 set_preferences, // Set cookie preferences
                 sw_js,           // Service worker (Browser cache + unduck)
                 unduck_js,
-                security, // Security.txt
-                robots,   // Robots.txt
+                security,     // Security.txt
+                robots,       // Robots.txt
                 indexnow_key, // IndexNow key file
                 osd,
                 script,

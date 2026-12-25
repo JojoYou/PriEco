@@ -203,11 +203,18 @@ async fn body_read_error_after_valid_headers_preserves_status_time_and_url() {
 async fn client_timeout_returns_empty_tuple() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
     let handle = thread::spawn(move || {
-        if let Ok((mut s, _)) = listener.accept() {
-            let _ = read_request_path(&mut s);
-            thread::sleep(Duration::from_millis(450));
-            let _ = s.write_all(&http("200 OK", "", b"too late"));
+        let end = std::time::Instant::now() + Duration::from_secs(3);
+        while std::time::Instant::now() < end {
+            if let Ok((mut s, _)) = listener.accept() {
+                s.set_nonblocking(false).unwrap();
+                let _ = read_request_path(&mut s);
+                thread::sleep(Duration::from_millis(450));
+                let _ = s.write_all(&http("200 OK", "", b"too late"));
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
         }
     });
 

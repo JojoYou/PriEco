@@ -88,7 +88,7 @@ struct LanguageWords {
 }
 
 /// Regexes of one language.
-struct Rules {
+pub struct Rules {
     /// Questions, emojis, website notices and ads.
     junk: Regex,
     sentence_start: Regex,
@@ -103,7 +103,7 @@ struct Rules {
 }
 
 /// Language code → [Rules] of its and English words, 'all' has words of every language.
-static RULES: Lazy<AHashMap<String, Rules>> = Lazy::new(|| {
+pub static RULES: Lazy<AHashMap<String, Rules>> = Lazy::new(|| {
     let languages: AHashMap<String, LanguageWords> =
         serde_json::from_str(include_str!("../../../../data/answer.json"))
             .expect("Error: answer.json format does not match required schema.");
@@ -315,7 +315,7 @@ async fn score(query: &str, passages: &[String]) -> Option<Vec<f32>> {
 /// [Prose][is_prose] of a page for scoring.
 ///
 /// `None` if there isn't enough, it isn't about the query or it's mostly questions.
-fn page_text(rules: &Rules, query: &str, title: &str, sentences: &[String]) -> Option<String> {
+pub fn page_text(rules: &Rules, query: &str, title: &str, sentences: &[String]) -> Option<String> {
     let about_query = sentences.iter().any(|s| {
         SENTENCE_CHARS.contains(&s.chars().count())
             && !s.ends_with('…')
@@ -343,7 +343,7 @@ fn page_text(rules: &Rules, query: &str, title: &str, sentences: &[String]) -> O
 ///
 /// If content has the description in it, only content from there on is used,
 /// because headings are before it.
-fn page_sentences(rules: &Rules, description: &str, content: &str) -> Vec<String> {
+pub fn page_sentences(rules: &Rules, description: &str, content: &str) -> Vec<String> {
     let start = description.trim().trim_end_matches(['.', '…']).trim_end();
     let all = match content.find(start) {
         Some(position) => split_sentences(rules, &content[position..], true),
@@ -368,7 +368,7 @@ fn page_sentences(rules: &Rules, description: &str, content: &str) -> Vec<String
 ///
 /// Unfinished end of the text loses its last word and ends with '…'.
 /// `cut` means that text without punctuation at the end is unfinished.
-fn split_sentences(rules: &Rules, text: &str, cut: bool) -> Vec<String> {
+pub fn split_sentences(rules: &Rules, text: &str, cut: bool) -> Vec<String> {
     let text = text
         .replace('。', "。 ")
         .replace('！', "！ ")
@@ -407,7 +407,7 @@ fn split_sentences(rules: &Rules, text: &str, cut: bool) -> Vec<String> {
 /// Words of a sentence without a heading stuck to its start.
 ///
 /// Heading has mostly capital letters and is followed by a sentence start and a lowercase word.
-fn strip_heading<'a, 'b>(rules: &Rules, words: &'b [&'a str]) -> &'b [&'a str] {
+pub fn strip_heading<'a, 'b>(rules: &Rules, words: &'b [&'a str]) -> &'b [&'a str] {
     let start = (1..words.len().saturating_sub(1)).find(|&i| {
         rules.sentence_start.is_match(words[i])
             && words[i + 1].starts_with(char::is_lowercase)
@@ -420,7 +420,7 @@ fn strip_heading<'a, 'b>(rules: &Rules, words: &'b [&'a str]) -> &'b [&'a str] {
 /// First and last sentence to show around `best`, as many as fit in [SHOWN_CHARS].
 ///
 /// Stops at text that isn't [prose][is_prose], the sentences next to `best` only can't be junk.
-fn window(rules: &Rules, sentences: &[String], best: usize) -> (usize, usize) {
+pub fn window(rules: &Rules, sentences: &[String], best: usize) -> (usize, usize) {
     let length = |i: usize| sentences[i].chars().count() + 1;
     let (mut first, mut last) = (best, best);
     let mut total = length(best);
@@ -448,7 +448,7 @@ fn window(rules: &Rules, sentences: &[String], best: usize) -> (usize, usize) {
 }
 
 /// False for junk, headings, menus and product names, they have mostly capital letters.
-fn prose(rules: &Rules, sentence: &str) -> bool {
+pub fn prose(rules: &Rules, sentence: &str) -> bool {
     let words: Vec<&str> = sentence.split_whitespace().collect();
     let share = capital_share(&words);
 
@@ -474,7 +474,7 @@ fn prose(rules: &Rules, sentence: &str) -> bool {
 }
 
 /// Share of words that start with a capital letter, numbers don't count.
-fn capital_share(words: &[&str]) -> f32 {
+pub fn capital_share(words: &[&str]) -> f32 {
     let letters = || {
         words
             .iter()
@@ -488,7 +488,7 @@ fn capital_share(words: &[&str]) -> f32 {
 /// True if `text` has the important query words: all of one or two, more than half of more.
 ///
 /// Word endings and accents can differ. Languages without spaces always pass.
-fn covers_query(rules: &Rules, query: &str, text: &str) -> bool {
+pub fn covers_query(rules: &Rules, query: &str, text: &str) -> bool {
     let (query, text) = (query.to_lowercase(), text.to_lowercase());
     if query.contains(|c| matches!(c, '\u{0E00}'..='\u{0E7F}' | '\u{2E80}'..='\u{D7AF}')) {
         return true;

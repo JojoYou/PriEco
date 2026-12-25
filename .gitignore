@@ -18,3 +18,5 @@
 # Runtime
 /runtime/
 /demo/
+/mutants.missed.txt
+/mutants.timeout.txt

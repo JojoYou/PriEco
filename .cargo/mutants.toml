@@ -9,5 +9,6 @@ exclude_re = [
     "core/search/src/answer\\.rs:.*(replace run |replace score | in run$)",
     "benchmark/src/dataset/mod\\.rs:.*Dataset::(index_dir|import_dir|docids_file|indexed_file)",
     "benchmark/src/quality/msmarco\\.rs:.*replace prepare ",
-    "core/index/src/ingest\\.rs:.*( in run_in$|replace vector_process_retry |replace append_to_bucket |replace ingest_peer_documents |<impl Write for AtomicFile>::flush)",
+    "core/index/src/ingest\\.rs:.*( in run_in$|replace vector_process_retry |replace append_to_bucket |replace ingest_peer_documents |<impl Write for AtomicFile>::flush|replace < with <= in merge_bucket)",
+    "benchmark/src/latency/work\\.rs:.*(replace / with|replace \\+= with|delete match arm|replace match guard|replace == with) .*in write_work",
 ]

@@ -873,12 +873,10 @@ pub static SPELL_CHECKER: Lazy<Arc<SymSpell<UnicodeStringStrategy>>> = Lazy::new
 
     let en_dict = include_str!("../../../../data/spell_check/frequency_dictionary_en_82_765.txt")
         .trim_start_matches('\u{feff}');
-    let mut word_count = 0;
-    for line in en_dict.lines() {
-        if symspell.load_dictionary_line(line, 0, 1, " ") {
-            word_count += 1;
-        }
-    }
+    let word_count = en_dict
+        .lines()
+        .filter(|line| symspell.load_dictionary_line(line, 0, 1, " "))
+        .count();
     println!(
         "{}Loaded English dictionary ({} words){}",
         colors::GREEN,
@@ -889,12 +887,10 @@ pub static SPELL_CHECKER: Lazy<Arc<SymSpell<UnicodeStringStrategy>>> = Lazy::new
     let en_bigrams =
         include_str!("../../../../data/spell_check/frequency_bigramdictionary_en_243_342.txt")
             .trim_start_matches('\u{feff}');
-    let mut bigram_count = 0;
-    for line in en_bigrams.lines() {
-        if symspell.load_bigram_dictionary_line(line, 0, 2, " ") {
-            bigram_count += 1;
-        }
-    }
+    let bigram_count = en_bigrams
+        .lines()
+        .filter(|line| symspell.load_bigram_dictionary_line(line, 0, 2, " "))
+        .count();
     println!(
         "{}Loaded English bigrams ({} entries){}",
         colors::GREEN,

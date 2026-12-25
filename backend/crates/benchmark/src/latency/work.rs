@@ -141,7 +141,7 @@ pub fn write_work(dir: &str, name: &str, works: &[(String, [u64; WORK_KINDS])]) 
 /// # Returns
 ///
 /// qid → column name → value.
-fn parse_work(text: &str) -> HashMap<String, HashMap<String, u64>> {
+pub fn parse_work(text: &str) -> HashMap<String, HashMap<String, u64>> {
     let mut lines = text.lines();
     let Some(header) = lines.next() else {
         return HashMap::new();
