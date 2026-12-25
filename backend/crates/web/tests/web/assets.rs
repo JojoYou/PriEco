@@ -53,7 +53,10 @@ fn security_and_robots_routes() {
     let r = c.get("/robots.txt").dispatch();
     assert_eq!(r.status(), Status::Ok);
     assert_eq!(r.content_type(), Some(ContentType::Text));
-    assert_eq!(r.into_string().unwrap(), "User-agent: *\nDisallow: /search");
+    assert_eq!(
+        r.into_string().unwrap(),
+        "User-agent: *\nDisallow: /search\nSitemap: https://prieco.net/sitemap.xml"
+    );
 }
 
 /* ───────────────────────────── OpenSearch ───────────────────────────── */

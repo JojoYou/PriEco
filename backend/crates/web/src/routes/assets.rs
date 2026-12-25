@@ -4,6 +4,7 @@
 //!
 //! * [sw_js], [unduck_js] - Service worker and unduck, had to be moved to root.
 //! * [security], [robots] - '.well-known/security.txt' and 'robots.txt'.
+//! * [indexnow_key] - IndexNow key file, has to be on root.
 //! * [osd] - OpenSearch description, for Firefox default search engine.
 //! * [script] - JavaScript built from Handlebars templates.
 //!
@@ -12,7 +13,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-25
 //!
 //! ## Planned Improvements
 //!
@@ -86,10 +87,27 @@ pub async fn security() -> RawText<&'static str> {
     )
 }
 
-/// `GET /robots.txt`. Bots can access everything except '/search'.
+/// `GET /robots.txt`. Bots can access everything except '/search', with the sitemap.
 #[get("/robots.txt")]
 pub async fn robots() -> RawText<&'static str> {
-    RawText("User-agent: *\nDisallow: /search")
+    RawText("User-agent: *\nDisallow: /search\nSitemap: https://prieco.net/sitemap.xml")
+}
+
+/// IndexNow key file, `GET /<file>`. Has to be on root to cover all URLs.
+///
+/// Key is from 'INDEXNOW_KEY' environment variable.
+///
+/// # Arguments
+///
+/// * `file` - Requested file, only '<key>.txt' matches.
+///
+/// # Returns
+///
+/// Key as text, or 404 when the name doesn't match or the key isn't set.
+#[get("/<file>", rank = 30)]
+pub async fn indexnow_key(file: &str) -> Option<RawText<String>> {
+    let key = std::env::var("INDEXNOW_KEY").ok()?;
+    (file == format!("{key}.txt")).then_some(RawText(key))
 }
 
 /// OpenSearch description, `GET /osd.xml`.

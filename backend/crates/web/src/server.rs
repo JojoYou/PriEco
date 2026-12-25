@@ -176,6 +176,7 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 unduck_js,
                 security, // Security.txt
                 robots,   // Robots.txt
+                indexnow_key, // IndexNow key file
                 osd,
                 script,
                 privacy, // Privacy Policy
@@ -233,7 +234,8 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 // Blog
                 blog,
                 blog_post,
-                rss_feed
+                rss_feed,
+                sitemap
             ],
         )
         .mount("/static", FileServer::from(STATIC_DIR)) // Assets

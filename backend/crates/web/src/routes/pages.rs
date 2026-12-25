@@ -2166,6 +2166,48 @@ pub fn rss_feed() -> (ContentType, String) {
     (ContentType::XML, rss_xml)
 }
 
+/// Sitemap of public pages and blog posts, `GET /sitemap.xml`.
+#[get("/sitemap.xml")]
+pub fn sitemap() -> (ContentType, String) {
+    let mut urls = String::new();
+    for page in [
+        "", "blog", "goggles", "roadmap", "stats", "architecture", "cse", "submit", "thanks",
+        "privacy", "privacy-ext", "docs/",
+    ] {
+        urls.push_str(&format!(
+            "\n    <url><loc>https://prieco.net/{page}</loc></url>"
+        ));
+    }
+
+    for post in read_dir(BLOG_POSTS_DIR)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| read_post(entry.file_name().to_str()?.strip_suffix(".md")?))
+    {
+        let lastmod = Date::parse(
+            &post.date,
+            format_description!("[year]-[month padding:none]-[day padding:none]"),
+        )
+        .ok()
+        .and_then(|date| date.format(format_description!("[year]-[month]-[day]")).ok())
+        .map(|date| format!("<lastmod>{date}</lastmod>"))
+        .unwrap_or_default();
+
+        urls.push_str(&format!(
+            "\n    <url><loc>https://prieco.net/blog/{slug}</loc>{lastmod}</url>",
+            slug = post.slug
+        ));
+    }
+
+    (
+        ContentType::XML,
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">{urls}\n</urlset>"
+        ),
+    )
+}
+
 /// Reads `<slug>.md` from [BLOG_POSTS_DIR]: the `---` front matter (title, date, desc, image)
 /// and the Markdown, with an anchor and a sidebar section for every `##` heading.
 ///
