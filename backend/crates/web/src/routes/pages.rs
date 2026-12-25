@@ -19,7 +19,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-20
+//! * Last Modified: 2026-12-25
 //!
 //! ## Planned Improvements
 //!
@@ -457,7 +457,7 @@ pub async fn search(
 
                 return Ok((
                     ContentType::HTML,
-                    Template::render("multibang", &multibang_ctx),
+                    Template::render("shared/multibang", &multibang_ctx),
                 ));
             }
         }
@@ -1091,7 +1091,7 @@ pub async fn stats(client_ip: ClientIp, cookie_jar: &CookieJar<'_>, host: &Host<
     ]);
 
     settings::run(&mut context, &Some(client_ip.0), cookie_jar, host);
-    Template::render("analytics", context)
+    Template::render("web/analytics", context)
 }
 
 /// Settings html, `GET /settings_html`.
@@ -1125,7 +1125,7 @@ pub fn settings_htmls(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 
     settings::run(&mut context, &None, cookie_jar, host);
 
-    Template::render("settings", &context)
+    Template::render("shared/settings", &context)
 }
 
 /// Settings form without JS. Missing checkbox means off.
@@ -1507,7 +1507,7 @@ pub fn roadmap(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 
     settings::run(&mut context, &None, cookie_jar, host);
 
-    Template::render("roadmap", context)
+    Template::render("web/roadmap", context)
 }
 
 /// Like or dislike of a roadmap feature.
@@ -2080,7 +2080,7 @@ pub fn blog(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     ]);
 
     settings::run(&mut context, &None, cookie_jar, host);
-    Template::render("blog/index", context)
+    Template::render("web/blog/index", context)
 }
 
 /// Blog post, `GET /blog/<slug>`.
@@ -2106,7 +2106,7 @@ pub fn blog_post(
 
     settings::run(&mut context, &None, cookie_jar, host);
 
-    Ok(Template::render("blog/post", context))
+    Ok(Template::render("web/blog/post", context))
 }
 
 /// Blog RSS with full posts, `GET /blog/rss.xml`.
@@ -2175,6 +2175,7 @@ pub fn sitemap() -> (ContentType, String) {
         "blog",
         "goggles",
         "roadmap",
+        "tier/index",
         "stats",
         "architecture",
         "cse",

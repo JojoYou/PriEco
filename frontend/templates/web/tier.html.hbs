@@ -1,0 +1,86 @@
+{{> shared/header }}
+
+<link rel="stylesheet" href="{{ css_path }}tier.css">
+
+<div class="background"></div>
+
+{{#*inline "card"}}
+<a class="tier_card" href="{{ url }}" target="_blank" rel="noopener">
+  <img class="tier_logo" src="{{ logo }}" alt="{{ name }}" width="48" height="48" loading="lazy">
+</a>
+{{/inline}}
+
+<div class="tier_page">
+  <h1>Search index tier list</h1>
+<br>
+{{#if results}}
+  <p class="tier_lead">{{#if message}}{{ message }} {{/if}}{{ results.voters }} people have ranked so far.</p>
+
+  <h2>Everyone</h2>
+  <div class="tier_board">
+    {{#each results.global}}
+    <div class="tier_row">
+      <div class="tier_label tier_{{ label }}">{{ label }}</div>
+      <div class="tier_items">{{#each engines}}{{> card }}{{/each}}</div>
+    </div>
+    {{/each}}
+  </div>
+  {{#if results.unranked}}
+  <h2>No votes yet</h2>
+  <div class="tier_row tier_pool">
+    <div class="tier_items">{{#each results.unranked}}{{> card }}{{/each}}</div>
+  </div>
+  {{/if}}
+
+  {{#if results.mine}}
+  <h2>You</h2>
+  <div class="tier_board">
+    {{#each results.mine}}
+    <div class="tier_row">
+      <div class="tier_label tier_{{ label }}">{{ label }}</div>
+      <div class="tier_items">{{#each engines}}{{> card }}{{/each}}</div>
+    </div>
+    {{/each}}
+  </div>
+
+  <p class="tier_again"><a href="/tier/index">Rank again</a></p>
+  {{else}}
+  <p class="tier_again"><a href="/tier/index">Rank them yourself</a></p>
+  {{/if}}
+{{else}}
+  {{#if error}}<p class="tier_error">{{ error }}</p>{{/if}}
+
+  <form class="tier_form" action="/tier/index" method="POST">
+    <div class="tier_board">
+      {{#each tiers}}
+      <div class="tier_row" data-tier="{{ this }}">
+        <div class="tier_label tier_{{ this }}">{{ this }}</div>
+        <div class="tier_items"></div>
+      </div>
+      {{/each}}
+    </div>
+
+    <h2>Haven't tried</h2>
+    <div class="tier_row tier_pool" data-tier="">
+      <div class="tier_items">
+        {{#each engines}}
+        <div class="tier_card">
+          <a class="tier_link" href="{{ url }}" target="_blank" rel="noopener" draggable="false">
+            <img class="tier_logo" src="{{ logo }}" alt="{{ name }}" width="48" height="48" loading="lazy" draggable="false">
+          </a>
+          <select class="tier_select" name="t[{{ id }}]" aria-label="Tier of {{ name }}">
+            <option value="">Haven't tried</option>
+            {{#each ../tiers}}<option value="{{ this }}">{{ this }}</option>{{/each}}
+          </select>
+        </div>
+        {{/each}}
+      </div>
+    </div>
+
+    <button type="submit">Submit</button>
+  </form>
+{{/if}}
+</div>
+
+{{#unless no_js}}<script src="/static/js/tier.js"></script>{{/unless}}
+{{> shared/footer }}

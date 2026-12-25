@@ -12,10 +12,20 @@
     color: inherit;
 }
 
+.background {
+    width: 100vw;
+    height: 100vh;
+    background-image: url("../img/roadmap/bg.webp");
+    background-size: cover;
+    position: fixed;
+    z-index: -1;
+}
+
 .cse_edit {
     max-width: 760px;
     margin: 0 auto;
     padding: 32px 20px 64px;
+    color: #fff;
 }
 
 .cse_edit h1 {
@@ -30,8 +40,10 @@
 .cse_card {
     margin-top: 20px;
     padding: 20px;
-    border: 1px solid #8884;
-    border-radius: 16px;
+    border: solid 1px #ffffff24;
+    border-radius: 20px;
+    background-color: rgba(20, 30, 35, 0.4);
+    box-shadow: inset 0 1px 1px 0 #ffffff24;
 }
 
 .cse_card h2 {
@@ -69,9 +81,9 @@
 .cse_form select,
 .cse_code {
     padding: 8px 12px;
-    border: 1px solid #8888;
+    border: 1px solid #ffffff24;
     border-radius: 8px;
-    background: transparent;
+    background: rgba(0, 0, 0, 0.3);
     color: inherit;
     font: inherit;
 }
@@ -80,6 +92,14 @@
     width: 100%;
     font-family: monospace;
     resize: vertical;
+}
+
+.cse_edit button {
+    background: #ffffff1f;
+}
+
+.cse_edit button:hover {
+    background: #ffffff33;
 }
 
 .cse_edit button {

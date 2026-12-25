@@ -1,9 +1,9 @@
-{{> header }}
+{{> shared/header }}
 
 <link rel="stylesheet" href="{{ css_path }}settings.css">
 <link rel="stylesheet" href="{{ css_theme }}settings.css">
 {{#if no_js}}
-  {{> settings settings}}
+  {{> shared/settings settings}}
 {{else}}
   <div id="js_load_settings"></div>
 {{/if}}
@@ -259,4 +259,4 @@
   <script src="static/js/suggestions.js"></script>
 {{/unless}}
 
-{{> footer }}
+{{> shared/footer }}

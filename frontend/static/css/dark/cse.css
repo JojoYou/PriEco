@@ -1,20 +1,4 @@
-.cse_edit,
 .cse_empty,
 .cse_footer {
     color: #fff;
-}
-
-.cse_form input:not([type="radio"], [type="checkbox"], [type="color"]),
-.cse_form textarea,
-.cse_form select,
-.cse_code {
-    background: #202124;
-}
-
-.cse_edit button {
-    background: #303134;
-}
-
-.cse_edit button:hover {
-    background: #3c4043;
 }

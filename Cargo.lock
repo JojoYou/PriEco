@@ -4851,6 +4851,7 @@ dependencies = [
  "ahash",
  "aho-corasick",
  "data-encoding",
+ "fjall",
  "futures-lite",
  "iroh",
  "iroh-gossip",

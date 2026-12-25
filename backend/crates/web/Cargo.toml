@@ -19,6 +19,7 @@ prieco_benchmark = { workspace = true }
 prieco_cse = { workspace = true }
 
 rocket = { workspace = true }
+fjall = { workspace = true }
 rocket_dyn_templates = { workspace = true }
 pulldown-cmark = { workspace = true }
 num_cpus = { workspace = true }

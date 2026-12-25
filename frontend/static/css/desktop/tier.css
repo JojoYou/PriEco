@@ -1,0 +1,192 @@
+.background {
+    width: 100vw;
+    height: 100vh;
+    background-image: url("../../img/roadmap/bg.webp");
+    background-size: cover;
+    position: fixed;
+    z-index: -1;
+}
+
+.tier_page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 32px 20px 64px;
+    color: #fff;
+}
+
+.tier_page h1 {
+    margin-bottom: 16px;
+}
+
+.tier_page h2 {
+    margin: 28px 0 10px;
+    font-size: 1.2rem;
+    font-weight: 400;
+}
+
+.tier_lead {
+    margin-bottom: 24px;
+    opacity: 0.85;
+}
+
+.tier_error {
+    margin-bottom: 16px;
+    color: #ff8a80;
+}
+
+.tier_board {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tier_row {
+    display: flex;
+    min-height: 80px;
+    border: solid 1px #ffffff24;
+    border-radius: 14px;
+    overflow: hidden;
+    background-color: rgba(20, 30, 35, 0.4);
+    box-shadow: inset 0 1px 1px 0 #ffffff24;
+}
+
+.tier_label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 80px;
+    font-size: 2rem;
+    font-weight: 600;
+    color: #000;
+}
+
+.tier_S {
+    background: #ff7f7f;
+}
+
+.tier_A {
+    background: #ffbf7f;
+}
+
+.tier_B {
+    background: #ffdf7f;
+}
+
+.tier_C {
+    background: #ffff7f;
+}
+
+.tier_D {
+    background: #bfff7f;
+}
+
+.tier_items {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 8px;
+    flex: 1;
+    padding: 8px;
+}
+
+.tier_card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 10px;
+    user-select: none;
+    transform-origin: 50% 0;
+}
+
+.tier_link {
+    display: block;
+    line-height: 0;
+}
+
+.tier_js .tier_card {
+    cursor: grab;
+}
+
+.tier_js .tier_select {
+    display: none;
+}
+
+.tier_picked {
+    outline: 2px solid #8ab4f8;
+}
+
+.tier_has_pick .tier_row {
+    cursor: pointer;
+}
+
+.tier_has_pick .tier_row:hover {
+    border-color: #8ab4f8;
+}
+
+.tier_hidden {
+    display: none;
+}
+
+.tier_placeholder {
+    box-sizing: border-box;
+    border: 2px dashed #8ab4f8;
+    border-radius: 10px;
+    background: rgba(138, 180, 248, 0.3);
+}
+
+.tier_ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    transform-origin: 50% 0;
+    pointer-events: none;
+    z-index: 1000;
+    filter: drop-shadow(0 6px 10px #0008);
+    object-fit: contain;
+}
+
+.tier_grabbing,
+.tier_grabbing * {
+    cursor: grabbing !important;
+}
+
+.tier_logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    object-fit: contain;
+}
+
+.tier_select {
+    padding: 2px 6px;
+    border: none;
+    border-radius: 6px;
+    background: #202124;
+    color: #fff;
+}
+
+.tier_form button {
+    display: block;
+    margin: 28px auto 0;
+    padding: 12px 24px;
+    border: none;
+    border-radius: 20px;
+    background: rgb(3, 215, 129);
+    color: #1e1e20;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.tier_again {
+    margin-top: 28px;
+    text-align: center;
+}
+
+.tier_again a {
+    color: #8ab4f8;
+}

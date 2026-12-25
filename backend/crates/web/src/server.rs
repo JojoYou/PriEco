@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-21
+//! * Last Modified: 2026-12-25
 
 /*
   Import external libraries
@@ -35,6 +35,7 @@ use crate::{
         cse::{cse_index, cse_post, cse_search, cse_theme},
         mcp::{mcp, mcp_get},
         pages::*,
+        tier::{tier_global, tier_index, tier_index_post},
     },
 };
 use prieco_core::{
@@ -214,6 +215,10 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 // Roadmap
                 roadmap,
                 submit_roadmap_vote,
+                // Tier list
+                tier_index,
+                tier_index_post,
+                tier_global,
                 // Goggles
                 goggles,
                 load_goggle,

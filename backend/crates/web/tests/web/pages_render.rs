@@ -156,10 +156,10 @@ fn setup_sandbox_blog() -> (SandboxTemplatesGuard, PathBuf) {
     // Copy real layout & blog index templates from repo into sandbox
     let real_tpl = templates_dir();
     for rel in [
-        "header.html.hbs",
-        "footer.html.hbs",
-        "blog/index.html.hbs",
-        "blog/post.html.hbs",
+        "shared/header.html.hbs",
+        "shared/footer.html.hbs",
+        "web/blog/index.html.hbs",
+        "web/blog/post.html.hbs",
     ] {
         let dst = sandbox_tpl_root.join(rel);
         if let Some(parent) = dst.parent() {

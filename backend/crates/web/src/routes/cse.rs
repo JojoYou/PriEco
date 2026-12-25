@@ -109,7 +109,7 @@ pub fn cse_index(edit: Option<&str>, cookie_jar: &CookieJar<'_>, host: &Host<'_>
     context.insert(String::from("selected_loc"), json!(site.loc));
     context.insert(String::from("site"), json!(site));
 
-    Template::render("cse/edit", context)
+    Template::render("web/cse/edit", context)
 }
 
 /*
@@ -180,7 +180,7 @@ pub async fn cse_post(
     if site.is_none() && !owner.is_empty() {
         context.insert(String::from("error"), json!("Unknown edit link."));
 
-        return Template::render("cse/edit", context);
+        return Template::render("web/cse/edit", context);
     }
 
     // Run action
@@ -295,7 +295,7 @@ pub async fn cse_post(
     context.insert(String::from("selected_loc"), json!(site.loc));
     context.insert(String::from("site"), json!(site));
 
-    Template::render("cse/edit", context)
+    Template::render("web/cse/edit", context)
 }
 
 /// Results page of an engine.
@@ -415,7 +415,7 @@ pub async fn cse_search(
     ANALYTICS.record_cse_visitor(&ip, user_agent.0, &site.slug);
     prieco_cse::touch(&site.slug);
 
-    Some(Template::render("cse/search", context))
+    Some(Template::render("web/cse/search", context))
 }
 
 /// Custom colors of an engine.
