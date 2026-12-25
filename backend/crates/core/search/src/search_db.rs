@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-20
+//! * Last Modified: 2026-12-25
 //!
 //! ## Planned Improvements
 //!
@@ -938,7 +938,7 @@ pub async fn run_core_search(
     let ivf_meter = meter.clone();
     let vector_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
-        if q_clone3.contains('"')
+        if q_clone3.matches('"').count() >= 2
             || q_clone3.contains('|')
             || q_clone3.contains(" OR ")
             || q_clone3.split_whitespace().any(|word| {
@@ -1549,6 +1549,7 @@ static DATE_OPERATOR_RE: Lazy<Regex> =
 /// * `before:2026-01-02` → `date:{* TO 260102}`, `after:` the other way.
 /// * `intitle:` → `title:`.
 /// * ` | ` → ` OR `.
+/// * Apostrophes, curly quotes and an unpaired `"` → space, only paired `"` make a phrase.
 fn normalize_search_operators(query: &str) -> String {
     let mut normalized = query.to_string();
 
@@ -1581,6 +1582,10 @@ fn normalize_search_operators(query: &str) -> String {
 
     normalized = normalized.replace("intitle:", "title:");
     normalized = normalized.replace(" | ", " OR ");
+    normalized = normalized.replace(['\'', '‘', '’', '“', '”', '„'], " ");
+    if normalized.matches('"').count() % 2 == 1 {
+        normalized = normalized.replace('"', " ");
+    }
 
     normalized
 }

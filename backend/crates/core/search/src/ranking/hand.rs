@@ -11,7 +11,7 @@
 //! * **Intent:** Shops for shopping, Wikipedia, gov and edu for learning.
 //! * **Location:** Server country, country TLD.
 //! * **URL:** HTTPS, TLD, bad patterns, path depth.
-//! * **Page:** Load speed, query in title, crawler quality scores, 500+ words, mobile.
+//! * **Page:** Load speed, share of query words in title, crawler quality scores, 500+ words, mobile.
 //! * **Goggles:** Boost, downrank, important, paths.
 //!
 //! ## Training
@@ -24,7 +24,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-03-05
-//! * Last Modified: 2026-11-27
+//! * Last Modified: 2026-12-25
 //!
 //! ## Planned Improvements
 //!
@@ -87,7 +87,7 @@ pub struct RankingWeights {
     pub info_gov_edu_boost: f64,
     /// Shop for learning queries.
     pub info_shop_penalty: f64,
-    /// Query in title.
+    /// Whole query in title, a share of query words gets that share of the boost.
     pub title_match_boost: f64,
 }
 
@@ -359,9 +359,31 @@ pub fn quality(
     }
 
     // Query in title
-    if doc.title.to_lowercase().contains(&query.to_lowercase()) {
-        boost *= weights.title_match_boost;
-    }
+    let title = doc.title.to_lowercase();
+    let query_lower = query.to_lowercase();
+
+    let title_words: Vec<&str> = title
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let query_words: Vec<&str> = query_lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 2)
+        .collect();
+
+    let title_share = if title.contains(&query_lower) {
+        1.0
+    } else if query_words.is_empty() {
+        0.0
+    } else {
+        query_words
+            .iter()
+            .filter(|word| title_words.iter().any(|t| t.starts_with(**word)))
+            .count() as f64
+            / query_words.len() as f64
+    };
+
+    boost *= 1.0 + (weights.title_match_boost - 1.0) * title_share;
 
     // Quality score
     boost *= 1.0 + (doc.qna as f64 / 2400.0).clamp(-0.20, 0.25);
