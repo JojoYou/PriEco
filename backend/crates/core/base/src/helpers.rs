@@ -5,14 +5,15 @@
 //! * **Files:** [file_exists], [read_file], [write_file], [get_dir_size].
 //! * **Locks:** [acquire_file_lock], [release_file_lock] for writes from more threads.
 //! * **URLs:** [url_to_id], [url_to_domain_id], [normalize_url], [local_redirect], [get_domain],
-//!   [favicon_url].
+//!   [favicon_url], [public_url].
+//! * **Network:** [internal_ip].
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-27
 //!
 //! ## Planned Improvements
 //!
@@ -25,11 +26,12 @@ use std::{
     fs::{OpenOptions, create_dir_all, read_dir, read_to_string},
     hash::Hasher,
     io::{BufWriter, Write},
+    net::IpAddr,
     path::Path,
 };
 
 use twox_hash::XxHash3_64;
-use url::Url;
+use url::{Host, Url};
 
 use crate::{colors, globals::FILE_LOCKS};
 
@@ -292,4 +294,81 @@ pub fn favicon_url(url: &str) -> String {
         "/proxy?u={}",
         urlencoding::encode(&format!("https://icons.duckduckgo.com/ip3/{}.ico", domain))
     )
+}
+
+/// Checks if URL can be fetched without reaching the local network.
+///
+/// Domains aren't resolved, [CLIENT][crate::CLIENT] checks resolved addresses.
+///
+/// # Arguments
+///
+/// * `url` - URL.
+///
+/// # Returns
+///
+/// True for http or https URL with a host that isn't localhost or an [internal IP][internal_ip].
+///
+/// # Panics
+///
+/// Only if system runs out of memory.
+pub fn public_url(url: &Url) -> bool {
+    if url.scheme() != "https" && url.scheme() != "http" {
+        return false;
+    }
+
+    match url.host() {
+        Some(Host::Domain(domain)) => {
+            let domain = domain.trim_end_matches('.');
+            domain != "localhost" && !domain.ends_with(".localhost")
+        }
+        Some(Host::Ipv4(ip)) => !internal_ip(IpAddr::V4(ip)),
+        Some(Host::Ipv6(ip)) => !internal_ip(IpAddr::V6(ip)),
+        None => false,
+    }
+}
+
+/// Checks if IP address is on the local network or not reachable on the internet.
+///
+/// IPv4 inside IPv6 is checked as IPv4.
+///
+/// # Arguments
+///
+/// * `ip` - IP address.
+///
+/// # Returns
+///
+/// True for loopback, private, link local, carrier NAT, unspecified, broadcast and documentation addresses.
+///
+/// # Panics
+///
+/// Only if system runs out of memory.
+pub fn internal_ip(ip: IpAddr) -> bool {
+    // IPv4 mapped to IPv6
+    let ip = match ip {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(v6),
+        },
+        v4 => v4,
+    };
+
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || octets[0] == 0
+                || (octets[0] == 100 && octets[1] & 0b1100_0000 == 64) // Carrier NAT
+        }
+        IpAddr::V6(v6) => {
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_unique_local()
+                || v6.is_unicast_link_local()
+        }
+    }
 }

@@ -859,3 +859,67 @@ button.sx-nav-btn {
 .iw_convert select {
     border-radius: 0 0 20px 20px;
 }
+
+.web_types {
+    display: flex;
+    gap: 8px;
+    margin: 115px 0 0 var(--side-space);
+}
+
+.web_types button:hover {
+    color: #34a7aa;
+}
+
+body:has(.sx-kp) .web_types {
+    --side-space: clamp(
+        0px,
+        calc(
+            (100vw - var(--results-width) - var(--kp-gap) - var(--kp-width)) / 2
+        ),
+        170px
+    );
+}
+
+.web_types ~ .div_output {
+    margin-top: 20px;
+}
+
+.web_type {
+    position: relative;
+    isolation: isolate;
+    padding: 6px 14px;
+    border: none;
+    border-radius: 20px;
+    font: inherit;
+    font-size: 14px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.web_type.web_type_active {
+    background: none;
+    color: #fff;
+}
+
+.web_type_bg {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 20px;
+    background: #34a7aa;
+    view-transition-name: web_type_bg;
+}
+
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+}
+
+::view-transition-group(web_type_bg) {
+    animation-duration: 0.35s;
+    animation-timing-function: ease-in-out;
+}

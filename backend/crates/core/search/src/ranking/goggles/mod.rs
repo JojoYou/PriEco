@@ -22,6 +22,8 @@
 //! * `important` makes this goggle's rule the only one for the domain.
 //! * Line without `site=` boosts URLs matching the path pattern.
 //!
+//! Built-in goggles (Scholar, Small Web) are in 'data/goggles/', see [storage].
+//!
 //! ## Parts
 //!
 //! * [fetch] - Download, refresh.
@@ -35,7 +37,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-07-12
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-26
 //!
 //! ## Planned Improvements
 //!
@@ -50,5 +52,7 @@ mod types;
 pub use fetch::{fetch_and_store, refresh_stale_goggles};
 pub use parse::{domain_str_to_id, parse_goggle};
 pub use resolve::load_goggles;
-pub use storage::{delete, get, list_all, list_public, put, touch_fetched_at};
+pub use storage::{
+    BUILTIN_GOGGLE_FILES, delete, get, list_all, list_public, put, touch_fetched_at,
+};
 pub use types::{Goggle, GoggleRules};

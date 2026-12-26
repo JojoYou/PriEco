@@ -6,7 +6,7 @@
 //!
 //! * **Types:** [SearchResult], [ImgResult], [WebDocument], [PriEcoConfig].
 //! * **Config:** [PRIECO_CONFIG], loaded or asked for by [set_up].
-//! * **HTTP:** [CLIENT], [PROXY_CLIENT].
+//! * **HTTP:** [CLIENT], [PROXY_CLIENT], both never reach the local network.
 //! * **Terminal:** [colors], [icons].
 //!
 //! ## Metadata
@@ -14,7 +14,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-27
 //!
 //! ## Planned Improvements
 //!
@@ -23,6 +23,7 @@
 /*
   Import system libraries
 */
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration as stdDuration;
 
@@ -32,6 +33,7 @@ use std::time::Duration as stdDuration;
 use dashmap::DashSet;
 use once_cell::sync::Lazy;
 use parking_lot::{Condvar, Mutex};
+use primp::dns::{Addrs, Name, Resolve, Resolving, gai::GaiResolver};
 use primp::redirect::Policy;
 use primp::{Client as PIMP_CLIENT, Impersonate, ImpersonateOS};
 use serde::{Deserialize, Serialize};
@@ -39,7 +41,7 @@ use serde::{Deserialize, Serialize};
 /*
   Import own libraries
 */
-use crate::{FileLocks, set_up};
+use crate::{FileLocks, internal_ip, public_url, set_up};
 
 /// Process wide [FileLocks].
 pub static FILE_LOCKS: Lazy<Arc<FileLocks>> = Lazy::new(|| {
@@ -102,12 +104,26 @@ pub struct PriEcoConfig {
  Request Client
 */
 /// HTTP client that looks like Chrome on Windows. 15s timeout.
+///
+/// Never reaches the local network: redirects are checked with [public_url],
+/// resolved addresses by [PublicResolver]. Blocked request fails with 'Internal address' error.
+/// Local services (Signal) need their own client.
 pub static CLIENT: Lazy<PIMP_CLIENT> = Lazy::new(|| {
     println!("Created primp client!");
 
     PIMP_CLIENT::builder()
         .impersonate(Impersonate::ChromeV148)
         .impersonate_os(ImpersonateOS::Windows)
+        .dns_resolver(PublicResolver(GaiResolver::new()))
+        .redirect(Policy::custom(|attempt| {
+            if attempt.previous().len() > 10 {
+                attempt.error("Too many redirects")
+            } else if public_url(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.error("Internal address")
+            }
+        }))
         .timeout(stdDuration::from_secs(15))
         .connect_timeout(stdDuration::from_secs(5))
         .build()
@@ -121,9 +137,29 @@ pub static PROXY_CLIENT: Lazy<PIMP_CLIENT> = Lazy::new(|| {
     PIMP_CLIENT::builder()
         .impersonate(Impersonate::ChromeV148)
         .impersonate_os(ImpersonateOS::Windows)
+        .dns_resolver(PublicResolver(GaiResolver::new()))
         .redirect(Policy::none())
         .timeout(stdDuration::from_secs(15))
         .connect_timeout(stdDuration::from_secs(5))
         .build()
         .expect("Failed to create primp proxy client")
 });
+
+/// System DNS of [CLIENT] and [PROXY_CLIENT], drops [internal addresses][internal_ip].
+pub struct PublicResolver(GaiResolver);
+impl Resolve for PublicResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let lookup = self.0.resolve(name);
+        Box::pin(async move {
+            let public: Vec<SocketAddr> = lookup
+                .await?
+                .filter(|addr| !internal_ip(addr.ip()))
+                .collect();
+            if public.is_empty() {
+                return Err("Internal address".into());
+            }
+
+            Ok(Box::new(public.into_iter()) as Addrs)
+        })
+    }
+}

@@ -210,6 +210,13 @@ pub fn run(
         })
         .collect();
 
+    let hidden_ids: Vec<String> = active_ids
+        .iter()
+        .filter(|id| !goggles_list.iter().any(|g| g.id == **id))
+        .map(|id| id.to_string())
+        .collect();
+    context.insert(String::from("goggles_hidden_ids"), json!(hidden_ids));
+
     context.insert(String::from("goggles"), json!(goggles_list));
     context.insert(
         String::from("goggles_ids"),

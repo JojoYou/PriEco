@@ -1,4 +1,5 @@
 //! Dedicated binary testing goggles::refresh_stale_goggles() against a local 127.0.0.1 HTTP server.
+//! Goggles on the local network are removed without the server ever being reached.
 
 use std::{
     fs,
@@ -14,9 +15,7 @@ use std::{
 };
 
 use prieco_core_base::url_to_id;
-use prieco_core_search::ranking::goggles::{
-    Goggle, domain_str_to_id, get, put, refresh_stale_goggles,
-};
+use prieco_core_search::ranking::goggles::{Goggle, get, put, refresh_stale_goggles};
 use time::OffsetDateTime;
 
 struct Cleanup(PathBuf);
@@ -57,7 +56,7 @@ fn read_path(stream: &mut TcpStream) -> String {
         .to_string()
 }
 
-fn start_server(fresh_hits: Arc<AtomicUsize>) -> (u16, Arc<AtomicBool>, thread::JoinHandle<()>) {
+fn start_server(hits: Arc<AtomicUsize>) -> (u16, Arc<AtomicBool>, thread::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     listener.set_nonblocking(true).unwrap();
@@ -69,6 +68,7 @@ fn start_server(fresh_hits: Arc<AtomicUsize>) -> (u16, Arc<AtomicBool>, thread::
         while !stop_clone.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    hits.fetch_add(1, Ordering::SeqCst);
                     let _ = stream.set_nonblocking(false);
                     let path = read_path(&mut stream);
                     let resp = match path.as_str() {
@@ -77,10 +77,7 @@ fn start_server(fresh_hits: Arc<AtomicUsize>) -> (u16, Arc<AtomicBool>, thread::
                         "/unchanged" => http_response("200 OK", UNCHANGED_BODY),
                         "/modified" => http_response("200 OK", MODIFIED_BODY_NEW),
                         "/err500" => http_response("500 Internal Server Error", "boom"),
-                        "/fresh" => {
-                            fresh_hits.fetch_add(1, Ordering::SeqCst);
-                            http_response("200 OK", UNCHANGED_BODY)
-                        }
+                        "/fresh" => http_response("200 OK", UNCHANGED_BODY),
                         _ => http_response("404 Not Found", ""),
                     };
                     let _ = stream.write_all(&resp);
@@ -105,7 +102,7 @@ fn closed_port() -> u16 {
 }
 
 #[tokio::test]
-async fn refresh_stale_goggles_handles_all_http_outcomes_and_skips() {
+async fn refresh_stale_goggles_removes_local_network_goggles_and_skips() {
     let root = std::env::temp_dir().join(format!("prieco_goggles_refresh_{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(&root).unwrap();
@@ -124,8 +121,8 @@ async fn refresh_stale_goggles_handles_all_http_outcomes_and_skips() {
         std::env::set_var("PRIECO_ZSTD_DICT", root.join("idx/no_dictionary.dict"));
     }
 
-    let fresh_hits = Arc::new(AtomicUsize::new(0));
-    let (port, stop, server_handle) = start_server(Arc::clone(&fresh_hits));
+    let hits = Arc::new(AtomicUsize::new(0));
+    let (port, stop, server_handle) = start_server(Arc::clone(&hits));
     let dead_port = closed_port();
 
     let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -186,6 +183,12 @@ async fn refresh_stale_goggles_handles_all_http_outcomes_and_skips() {
         UNCHANGED_BODY,
         now,
     );
+    let g_localhost = make(
+        format!("http://localhost:{port}/unchanged"),
+        "GLocalhost",
+        UNCHANGED_BODY,
+        stale_ts,
+    );
     let g_empty_url = make(String::new(), "EmptyUrl", "", stale_ts);
 
     for g in [
@@ -196,49 +199,35 @@ async fn refresh_stale_goggles_handles_all_http_outcomes_and_skips() {
         &g_500,
         &g_closed,
         &g_fresh,
+        &g_localhost,
         &g_empty_url,
     ] {
         put(g);
     }
 
-    let before_refresh = OffsetDateTime::now_utc().unix_timestamp();
     refresh_stale_goggles().await;
 
     stop.store(true, Ordering::Relaxed);
     server_handle.join().unwrap();
 
-    // 404 and 410 removed
-    assert!(get(g_404.id).is_none(), "404 goggle must be deleted");
-    assert!(get(g_410.id).is_none(), "410 goggle must be deleted");
+    // Every stale goggle on the local network is removed, whatever the server would answer
+    for g in [
+        &g_404,
+        &g_410,
+        &g_unchanged,
+        &g_modified,
+        &g_500,
+        &g_closed,
+        &g_localhost,
+    ] {
+        assert!(get(g.id).is_none(), "{} must be deleted", g.name);
+    }
 
-    // 200 unchanged: kept, fetched_at updated, hash & name unchanged
-    let unchanged_after = get(g_unchanged.id).expect("unchanged goggle missing");
-    assert!(unchanged_after.fetched_at >= before_refresh);
-    assert_eq!(unchanged_after.content_hash, g_unchanged.content_hash);
-    assert_eq!(unchanged_after.name, "Unchanged");
+    // No request reached the local server
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
 
-    // 200 modified: kept, hash/name/rules/fetched_at updated
-    let modified_after = get(g_modified.id).expect("modified goggle missing");
-    assert!(modified_after.fetched_at >= before_refresh);
-    assert_eq!(modified_after.content_hash, url_to_id(MODIFIED_BODY_NEW));
-    assert_eq!(modified_after.name, "UpdatedName");
-    assert_eq!(
-        modified_after
-            .rules
-            .boost
-            .get(&domain_str_to_id("new.example")),
-        Some(&3.0)
-    );
-
-    // 500 and closed port: kept intact with original fetched_at
-    let g500_after = get(g_500.id).expect("500 goggle must remain");
-    assert_eq!(g500_after.fetched_at, stale_ts);
-    let gclosed_after = get(g_closed.id).expect("closed-port goggle must remain");
-    assert_eq!(gclosed_after.fetched_at, stale_ts);
-
-    // Fresh goggle skipped completely (never fetched)
+    // Fresh goggle skipped completely
     assert!(get(g_fresh.id).is_some());
-    assert_eq!(fresh_hits.load(Ordering::SeqCst), 0);
 
     // Empty-URL goggle skipped completely
     let empty_after = get(g_empty_url.id).expect("empty-URL goggle must remain");

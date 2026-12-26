@@ -19,7 +19,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-25
+//! * Last Modified: 2026-12-27
 //!
 //! ## Planned Improvements
 //!
@@ -81,8 +81,11 @@ use prieco_core::{
     SEARCH_WORK, Stage, TANTIVY_INDEX, get_domain, local_redirect,
     search::{
         decentralized::PROFILE_CACHE,
-        ranking::goggles::{fetch_and_store, load_goggles, refresh_stale_goggles},
+        ranking::goggles::{
+            BUILTIN_GOGGLE_FILES, fetch_and_store, load_goggles, refresh_stale_goggles,
+        },
     },
+    url_to_id,
     work::Work,
 };
 
@@ -414,12 +417,29 @@ pub async fn search(
             String::from("qt_prefs_enc"),
             json!(encode(raw_qt_cookie).into_owned()),
         ),
-        (
-            String::from("active_goggle_count"),
-            json!(active_goggle_ids.len()),
-        ),
         (String::from("dec"), json!(decentralize)),
     ]);
+
+    // Web search types, built-in goggles
+    let mut web_types: Vec<Value> = vec![json!({"name": "General", "id": 0, "active": true})];
+    let mut user_goggle_count = active_goggle_ids.len();
+    for (label, url, _) in BUILTIN_GOGGLE_FILES.iter() {
+        let id = url_to_id(url);
+
+        let active = active_goggle_ids.contains(&id);
+        if active {
+            web_types[0]["active"] = json!(false);
+            user_goggle_count -= 1;
+        }
+
+        web_types.push(json!({"name": label, "id": id, "active": active}));
+    }
+
+    context.insert(String::from("web_types"), json!(web_types));
+    context.insert(
+        String::from("active_goggle_count"),
+        json!(user_goggle_count),
+    );
 
     // Search type
     if let Some(key) = match params.t {
@@ -619,7 +639,8 @@ pub async fn results_htmls(
     ANALYTICS.record_query();
     ANALYTICS.record_searcher(&client_ip.0.to_string(), user_agent.0);
 
-    let active_goggles = load_goggles(&get_goggle_ids(None, Some(cookie_jar)));
+    let active_goggle_ids = get_goggle_ids(None, Some(cookie_jar));
+    let active_goggles = load_goggles(&active_goggle_ids);
     let user_qt_prefs = get_user_qt_prefs(cookie_jar);
 
     // Is user mobile
@@ -643,8 +664,19 @@ pub async fn results_htmls(
     })
     .await;
 
-    let goggle_count = get_goggle_ids(None, Some(cookie_jar)).len();
-    ctx.insert(String::from("active_goggle_count"), json!(goggle_count));
+    // Goggles without built-in goggles
+    let user_goggle_count = active_goggle_ids
+        .iter()
+        .filter(|id| {
+            !BUILTIN_GOGGLE_FILES
+                .iter()
+                .any(|(_, url, _)| url_to_id(url) == **id)
+        })
+        .count();
+    ctx.insert(
+        String::from("active_goggle_count"),
+        json!(user_goggle_count),
+    );
     ctx.insert(
         String::from("query_enc"),
         json!(urlencoding::encode(params.q).into_owned()),
@@ -1555,7 +1587,7 @@ pub async fn submit_roadmap_vote(vote: Json<RoadmapVote>) -> Status {
         "text_mode": "styled",
     });
 
-    match CLIENT
+    match reqwest::Client::new()
         .post("http://localhost:8071/v2/send")
         .json(&payload)
         .send()
@@ -1626,9 +1658,14 @@ pub async fn load_goggle(url: String, cookie_jar: &CookieJar<'_>) -> Redirect {
             .collect::<Vec<_>>()
             .join(",");
 
-        let mut cookie = Cookie::new("active_goggles", joined);
-        cookie.set_path("/");
-        cookie_jar.add(cookie);
+        set_cookie(
+            cookie_jar,
+            String::from("active_goggles"),
+            joined,
+            true,
+            true,
+            true,
+        );
     }
 
     Redirect::to("/goggles")
@@ -1654,12 +1691,76 @@ pub fn apply_goggles(ids: Option<Vec<u64>>, cookie_jar: &CookieJar<'_>) -> Redir
             .collect::<Vec<_>>()
             .join(",");
 
-        let mut cookie = Cookie::new("active_goggles", joined);
-        cookie.set_path("/");
-        cookie_jar.add(cookie);
+        set_cookie(
+            cookie_jar,
+            String::from("active_goggles"),
+            joined,
+            true,
+            true,
+            true,
+        );
     }
 
     Redirect::to("/goggles")
+}
+
+/// Switches web search type, `GET /goggles/type?id=&q=`.
+///
+/// Web search types are [built-in goggles][BUILTIN_GOGGLE_FILES], only one of them is on.
+/// Swaps the active built-in goggle for `id`, 0 is General (none).
+/// Goggles from the store aren't touched, they combine with every type.
+/// Saved for a year, so new searches keep the type.
+///
+/// # Returns
+///
+/// Redirect to web search of `q`.
+#[get("/goggles/type?<id>&<q>")]
+pub fn web_type(id: u64, q: &str, cookie_jar: &CookieJar<'_>) -> Redirect {
+    let builtin_ids: Vec<u64> = BUILTIN_GOGGLE_FILES
+        .iter()
+        .map(|(_, url, _)| url_to_id(url))
+        .collect();
+
+    // Active goggles without built-in
+    let mut ids: Vec<u64> = get_goggle_ids(None, Some(cookie_jar));
+    ids.retain(|i| !builtin_ids.contains(i));
+
+    if builtin_ids.contains(&id) {
+        ids.push(id);
+    }
+
+    // Save
+    if ids.is_empty() {
+        let mut cookie = Cookie::from("active_goggles");
+        cookie.set_path("/");
+        cookie_jar.remove(cookie);
+    } else {
+        let joined = ids
+            .iter()
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+            .join(",");
+
+        set_cookie(
+            cookie_jar,
+            String::from("active_goggles"),
+            joined,
+            true,
+            true,
+            true,
+        );
+    }
+
+    Redirect::to(format!("/search?t=all&q={}", encode(q)))
+}
+
+/// Text of a built-in goggle, `GET /goggles/<file>`. 404 for others.
+#[get("/goggles/<file>")]
+pub fn builtin_goggle(file: &str) -> Option<(ContentType, &'static str)> {
+    BUILTIN_GOGGLE_FILES
+        .iter()
+        .find(|(_, url, _)| url.ends_with(&format!("/goggles/{}", file)))
+        .map(|(_, _, text)| (ContentType::Plain, *text))
 }
 
 /// CSS that tints results of a goggle, `GET /static/css/goggles_tint.css.hbs`.

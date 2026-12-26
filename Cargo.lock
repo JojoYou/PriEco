@@ -4729,7 +4729,6 @@ dependencies = [
  "prieco_core_query",
  "rayon",
  "regex",
- "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tantivy",

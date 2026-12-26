@@ -4,18 +4,24 @@
 //!
 //! ## Architecture
 //!
-//! 1. [**Fetch**:][fetch_and_store] URL is [checked][is_safe_goggle_url], text is parsed and stored.
-//! 2. [**Refresh**:][refresh_stale_goggles] Goggles older than a day are downloaded again.
-//!     * 404 or 410 removes the goggle.
-//!     * Same text only updates download time.
+//! 1. [**Fetch**:][fetch_and_store] Text is [downloaded][download], [checked and stored][store_goggle].
+//!     * Built-in goggle URL returns the built-in goggle.
+//! 2. [**Refresh**:][refresh_stale_goggles] Goggles older than a day are downloaded and checked again.
+//!     * Unsafe URL, internal address, 404, 410, too big or failed check removes the goggle.
 //!     * Other errors keep it as it is.
+//!
+//! ## Check
+//!
+//! * At least one rule, `$discard` needs a boost or path rule to keep any result.
+//! * Name 1 - 60 chars, description up to 300, author up to 60, none of them has '<' or '>'.
+//! * Public goggle needs a name no other public or built-in goggle has.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-07-12
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-26
 //!
 //! ## Planned Improvements
 //!
@@ -23,61 +29,39 @@
 
 use crate::ranking::goggles::parse_goggle;
 
-use super::storage::{delete, list_all, put, touch_fetched_at};
+use super::storage::{
+    BUILTIN_GOGGLE_FILES, BUILTIN_GOGGLES, delete, get, list_all, list_public, put,
+};
 use super::types::Goggle;
-use prieco_core_base::{CLIENT, colors, url_to_id};
+use prieco_core_base::{CLIENT, colors, public_url, url_to_id};
 use time::OffsetDateTime;
+
+/*
+  Constants
+*/
+const MAX_GOGGLE_BYTES: usize = 4 * 1024 * 1024;
 
 /// Downloads goggle from `url` and stores it.
 ///
 /// # Returns
 ///
-/// Stored goggle. On error [Goggle::default], its id is 0.
+/// Stored goggle. On error or failed check [Goggle::default], its id is 0.
 pub async fn fetch_and_store(url: String) -> Goggle {
-    if !is_safe_goggle_url(&url) {
-        println!(
-            "{}We got passed unsafe goggle!{} {}",
-            colors::RED,
-            colors::RESET,
-            url
-        );
-        return Goggle::default();
+    // Built-in goggle
+    if BUILTIN_GOGGLE_FILES
+        .iter()
+        .any(|(_, builtin_url, _)| *builtin_url == url)
+    {
+        return get(url_to_id(&url)).unwrap_or_default();
     }
 
-    // Fetch
-    let Ok(response) = CLIENT.get(&url).send().await else {
-        println!(
-            "{}Network error fetching Goggle!{} {}",
-            colors::RED,
-            colors::RESET,
-            url
-        );
-        return Goggle::default();
-    };
-
-    let Ok(text) = response.text().await else {
-        println!(
-            "{}Failed to read Goggle response body!{} {}",
-            colors::RED,
-            colors::RESET,
-            url
-        );
-        return Goggle::default();
-    };
-    if text.trim().is_empty() {
-        println!(
-            "{}Goggle text is empty!{} {}",
-            colors::RED,
-            colors::RESET,
-            url
-        );
-        return Goggle::default();
+    match download(&url).await {
+        Ok(text) => store_goggle(text, url),
+        Err(_) => Goggle::default(),
     }
-
-    store_goggle(text, url)
 }
 
-/// Goggles are cached for 1 day and then rechecked if they're still online.
+/// Goggles are cached for 1 day, then downloaded and checked again.
 pub async fn refresh_stale_goggles() {
     /// 1 day.
     const STALE_AFTER_SECS: i64 = 86_400;
@@ -92,81 +76,157 @@ pub async fn refresh_stale_goggles() {
             continue;
         }
 
-        refresh_one(stored).await;
-    }
-}
-
-/// Downloads one goggle again.
-async fn refresh_one(stored: Goggle) {
-    match CLIENT.get(&stored.url).send().await {
-        Ok(resp)
-            if matches!(
-                resp.status(),
-                reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE
-            ) =>
-        {
-            println!("Goggle {} no longer exists at source, removing", stored.id);
-            delete(stored.id);
-        }
-        Ok(resp) if resp.status().is_success() => {
-            let Ok(text) = resp.text().await else { return };
-            if url_to_id(&text) != stored.content_hash {
-                store_goggle(text.to_string(), stored.url);
-            } else {
-                touch_fetched_at(stored.id);
+        match download(&stored.url).await {
+            Ok(text) => {
+                store_goggle(text, stored.url);
             }
-        }
-        _ => {
-            println!(
-                "Goggle {} refresh failed (transient), leaving as-is",
-                stored.id
-            );
+            Err(true) => {
+                println!("Goggle {} is gone or unsafe, removing", stored.id);
+                delete(stored.id);
+            }
+            Err(false) => {
+                println!(
+                    "Goggle {} refresh failed (transient), leaving as-is",
+                    stored.id
+                );
+            }
         }
     }
 }
 
 /* Helper functions */
-/// Checks if goggle URL is safe and not suspicious.
+/// Downloads goggle text with [CLIENT], at most [MAX_GOGGLE_BYTES].
 ///
-/// http or https, has host, isn't localhost or a local IP address. Hostnames aren't resolved.
-fn is_safe_goggle_url(url: &str) -> bool {
-    // Is url valid?
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-
-    // Is url HTTP protocol?
-    if parsed.scheme() != "https" && parsed.scheme() != "http" {
-        return false;
+/// # Arguments
+///
+/// * `url` - Goggle URL.
+///
+/// # Returns
+///
+/// Goggle text.
+///
+/// # Errors
+///
+/// * `true` - Goggle should be removed: URL isn't [public][public_url], leads to an internal address,
+///   404, 410, too big, not UTF-8 or empty.
+/// * `false` - Network or server error, can work later.
+async fn download(url: &str) -> Result<String, bool> {
+    // Check URL
+    if !url::Url::parse(url).is_ok_and(|parsed| public_url(&parsed)) {
+        println!(
+            "{}We got passed unsafe goggle!{} {}",
+            colors::RED,
+            colors::RESET,
+            url
+        );
+        return Err(true);
     }
 
-    // Has URL a host?
-    let Some(host) = parsed.host_str() else {
-        return false;
+    // Fetch
+    let mut response = match CLIENT.get(url).send().await {
+        Ok(response) => response,
+        Err(e) => {
+            // CLIENT error is deeper in the chain
+            let mut internal = false;
+            let mut source: Option<&dyn std::error::Error> = Some(&e);
+            while let Some(err) = source {
+                internal |= err.to_string().contains("Internal address");
+                source = err.source();
+            }
+
+            println!(
+                "{}Network error fetching Goggle!{} {} {}",
+                colors::RED,
+                colors::RESET,
+                url,
+                e
+            );
+            return Err(internal);
+        }
     };
 
-    // Is it trying to call something on local network?
-    let internal_ip = match parsed.host() {
-        Some(url::Host::Ipv4(ip)) => {
-            ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()
-        }
-        Some(url::Host::Ipv6(ip)) => {
-            ip.is_loopback()
-                || ip.is_unspecified()
-                || ip.is_unique_local()
-                || ip.is_unicast_link_local()
-        }
-        _ => false,
-    };
+    // Status
+    if matches!(response.status().as_u16(), 404 | 410) {
+        return Err(true);
+    }
+    if !response.status().is_success() {
+        return Err(false);
+    }
 
-    host != "localhost" && !internal_ip
+    // Read body up to limit
+    let mut body: Vec<u8> = Vec::new();
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                body.extend_from_slice(&chunk);
+                if body.len() > MAX_GOGGLE_BYTES {
+                    println!("{}Goggle is too big!{} {}", colors::RED, colors::RESET, url);
+                    return Err(true);
+                }
+            }
+            Ok(None) => break,
+            Err(_) => return Err(false),
+        }
+    }
+
+    let text = match String::from_utf8(body) {
+        Ok(text) => text,
+        Err(_) => return Err(true),
+    };
+    if text.trim().is_empty() {
+        println!(
+            "{}Goggle text is empty!{} {}",
+            colors::RED,
+            colors::RESET,
+            url
+        );
+        return Err(true);
+    }
+
+    Ok(text)
 }
 
-/// Parses and stores goggle, id is hash of `url`.
+/// Parses goggle, [checks][self] and stores it, id is hash of `url`.
+///
+/// # Returns
+///
+/// Stored goggle. When the check fails, it's removed and [Goggle::default] is returned.
 fn store_goggle(text: String, url: String) -> Goggle {
     let meta = parse_goggle(&text);
+    let id = url_to_id(&url);
+
+    // Check goggle
+    let rules = &meta.rules;
+    let non_empty_rules = !rules.boost.is_empty()
+        || !rules.path.is_empty()
+        || !rules.downrank.is_empty()
+        || !rules.discard.is_empty();
+    let keeps_results =
+        !rules.discard_by_default || !rules.boost.is_empty() || !rules.path.is_empty();
+    let bad_text =
+        |value: &str, max: usize| value.chars().count() > max || value.contains(['<', '>']);
+    let taken_name = meta.public
+        && (BUILTIN_GOGGLES
+            .iter()
+            .any(|g| g.name.eq_ignore_ascii_case(&meta.name))
+            || list_public()
+                .iter()
+                .any(|g| g.id != id && g.name.eq_ignore_ascii_case(&meta.name)));
+    if !non_empty_rules
+        || !keeps_results
+        || meta.name.is_empty()
+        || bad_text(&meta.name, 60)
+        || bad_text(&meta.description, 300)
+        || bad_text(&meta.author, 60)
+        || taken_name
+    {
+        println!("{}Goggle rejected!{} {}", colors::RED, colors::RESET, url);
+        delete(id);
+        return Goggle::default();
+    }
+
     let goggle = Goggle {
-        id: url_to_id(&url),
+        id,
         name: meta.name,
         description: meta.description,
         author: meta.author,
@@ -178,5 +238,6 @@ fn store_goggle(text: String, url: String) -> Goggle {
         rules: meta.rules,
     };
     put(&goggle);
+
     goggle
 }

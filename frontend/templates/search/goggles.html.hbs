@@ -27,6 +27,9 @@
     </div>
 
     <form action="/goggles/apply" method="get" id="goggles-form">
+        {{#each goggles_hidden_ids}}
+            <input type="hidden" name="ids" value="{{ this }}">
+        {{/each}}
      {{#if no_js}}
                 <button type="submit" class="submit">Apply Goggles</button>
         {{/if}}

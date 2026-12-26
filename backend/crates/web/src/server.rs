@@ -223,6 +223,8 @@ pub fn build(embedding_service: EmbeddingService) -> Rocket<Build> {
                 goggles,
                 load_goggle,
                 apply_goggles,
+                web_type,
+                builtin_goggle,
                 goggles_tint,
                 update_qt,
                 export_quick_tune,

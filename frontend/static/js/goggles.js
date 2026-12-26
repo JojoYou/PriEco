@@ -3,7 +3,9 @@ const form = document.getElementById("goggles-form");
 if (form) {
   function updateCookieLocally() {
     const ids = Array.from(
-      form.querySelectorAll('input[name="ids"]:checked'),
+      form.querySelectorAll(
+        'input[name="ids"]:checked, input[name="ids"][type="hidden"]',
+      ),
     ).map((cb) => cb.value);
 
     if (ids.length === 0) {

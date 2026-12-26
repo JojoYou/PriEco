@@ -3,12 +3,15 @@
 //! Goggles in [goggles keyspace][prieco_core_meta::PriecoMetaStorage::goggles_ks], key is goggle id.
 //! Public list is cached until a goggle changes.
 //!
+//! [Built-in goggles][BUILTIN_GOGGLE_FILES] are compiled in, they're web search types next to General.
+//! They're never in the keyspace, so refresh never touches them, and they aren't in the store.
+//!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-07-12
-//! * Last Modified: 2026-11-23
+//! * Last Modified: 2026-12-26
 //!
 //! ## Planned Improvements
 //!
@@ -21,9 +24,46 @@ use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
+use prieco_core_base::url_to_id;
 use time::OffsetDateTime;
 
+use super::parse::parse_goggle;
 use super::types::{Goggle, GoggleRules};
+
+/// Built-in goggles: web search type label, URL served by PriEco, goggle text.
+pub static BUILTIN_GOGGLE_FILES: [(&str, &str, &str); 2] = [
+    (
+        "Scholar",
+        "https://prieco.net/goggles/scholar.goggle",
+        include_str!("../../../../../../data/goggles/scholar.goggle"),
+    ),
+    (
+        "Small Web",
+        "https://prieco.net/goggles/smallweb.goggle",
+        include_str!("../../../../../../data/goggles/smallweb.goggle"),
+    ),
+];
+/// Parsed [BUILTIN_GOGGLE_FILES].
+pub(super) static BUILTIN_GOGGLES: Lazy<Vec<Goggle>> = Lazy::new(|| {
+    BUILTIN_GOGGLE_FILES
+        .iter()
+        .map(|(_, url, text)| {
+            let meta = parse_goggle(text);
+            Goggle {
+                id: url_to_id(url),
+                name: meta.name,
+                description: meta.description,
+                public: meta.public,
+                author: meta.author,
+                avatar: meta.avatar,
+                rules: meta.rules,
+                url: url.to_string(),
+                fetched_at: 0,
+                content_hash: url_to_id(text),
+            }
+        })
+        .collect()
+});
 
 /// Public goggles without rules.
 static PUBLIC_CACHE: Lazy<RwLock<Option<Arc<Vec<Goggle>>>>> = Lazy::new(|| RwLock::new(None));
@@ -45,8 +85,12 @@ pub fn put(goggle: &Goggle) {
     invalidate_public();
 }
 
-/// Goggle by id.
+/// Goggle by id, built-in goggles first.
 pub fn get(id: u64) -> Option<Goggle> {
+    if let Some(builtin) = BUILTIN_GOGGLES.iter().find(|g| g.id == id) {
+        return Some(builtin.clone());
+    }
+
     let raw = PRIECO_META.goggles_ks.get(id.to_be_bytes()).ok()??;
     serde_json::from_slice(&raw).ok()
 }
@@ -65,7 +109,7 @@ pub fn touch_fetched_at(id: u64) {
     }
 }
 
-/// All stored goggles.
+/// All stored goggles, without built-in goggles.
 pub fn list_all() -> Vec<Goggle> {
     PRIECO_META
         .goggles_ks
@@ -74,7 +118,7 @@ pub fn list_all() -> Vec<Goggle> {
         .collect()
 }
 
-/// Public goggles for store and settings, without rules.
+/// Public goggles for store and settings, without rules and built-in goggles.
 pub fn list_public() -> Vec<Goggle> {
     if let Some(cached) = PUBLIC_CACHE.read().as_ref() {
         return cached.as_ref().clone();

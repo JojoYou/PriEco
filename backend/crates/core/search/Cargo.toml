@@ -33,7 +33,6 @@ zstd = { workspace = true }
 tokio = { workspace = true }
 time = { workspace = true }
 regex = { workspace = true }
-reqwest = { workspace = true }
 iroh = { workspace = true }
 iroh-gossip = { workspace = true }
 data-encoding = { workspace = true }

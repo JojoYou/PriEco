@@ -16,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-21
+//! * Last Modified: 2026-12-27
 //!
 //! ## Planned Improvements
 //!
@@ -27,7 +27,6 @@
 */
 use std::{
     fs::read_to_string,
-    net::{IpAddr, ToSocketAddrs},
     path::Path,
     time::Instant,
 };
@@ -60,7 +59,7 @@ use crate::{
 };
 use prieco_core::{
     ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
-    STATIC_DIR, colors, local_redirect,
+    STATIC_DIR, colors, local_redirect, public_url,
     search::{
         ranking::goggles::{load_goggles, parse_goggle},
         search_db,
@@ -482,57 +481,17 @@ pub async fn proxy_post(u: &str, body: Vec<u8>) -> Result<(ContentType, Vec<u8>)
 /* Helper functions */
 /// Checks if URL is unsafe to proxy, for security reasons.
 ///
-/// Bad are: invalid URLs, URLs with user or password, hosts that don't resolve,
-/// loopback, private, link local and other local IPs.
+/// Bad are: invalid URLs, URLs with user or password and URLs that aren't [public][public_url].
+/// Resolved addresses are checked by [PROXY_CLIENT].
 ///
 /// # Returns
 ///
 /// True if URL must not be proxied.
 fn bad_url(url: &Url) -> bool {
-    if !is_valid_url(url.as_str()) {
-        return true;
-    }
-
-    if url.username() != "" || url.password().is_some() {
-        return true;
-    }
-
-    let host_str = match url.host_str() {
-        Some(h) => h,
-        None => return true,
-    };
-    let port = url.port_or_known_default().unwrap_or(80);
-
-    // DNS
-    let addrs = format!("{}:{}", host_str, port).to_socket_addrs();
-    let mut addrs_iter = match addrs {
-        Ok(a) => a,
-        Err(_) => return true,
-    };
-
-    // Get first IP
-    let ip = match addrs_iter.next() {
-        Some(socket) => socket.ip(),
-        None => return true,
-    };
-
-    match ip {
-        IpAddr::V4(ipv4) => {
-            ipv4.is_loopback()
-                || ipv4.is_private()
-                || ipv4.is_link_local()
-                || ipv4.is_broadcast()
-                || ipv4.is_documentation()
-                || ipv4.is_unspecified()
-        }
-        IpAddr::V6(ipv6) => {
-            ipv6.is_loopback()
-                || ipv6.is_unspecified()
-                || ipv6.to_ipv4_mapped().is_some()
-                || (ipv6.segments()[0] & 0xfe00) == 0xfc00
-                || (ipv6.segments()[0] & 0xffc0) == 0xfe80
-        }
-    }
+    !is_valid_url(url.as_str())
+        || url.username() != ""
+        || url.password().is_some()
+        || !public_url(url)
 }
 
 /// Checks proxied content type.
@@ -801,7 +760,7 @@ pub async fn send_signal(feedback: Form<RoadmapFeedback<'_>>) -> Redirect {
         "text_mode": "styled",
     });
 
-    match CLIENT
+    match reqwest::Client::new()
         .post("http://localhost:8071/v2/send")
         .json(&payload)
         .send()

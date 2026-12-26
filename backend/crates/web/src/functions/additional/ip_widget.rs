@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-25
-//! * Last Modified: 2026-11-25
+//! * Last Modified: 2026-12-27
 //!
 //! ## Planned Improvements
 //!
@@ -17,7 +17,7 @@ use std::net::IpAddr;
 
 use maxminddb::geoip2::Country;
 use prieco_core::COUNTRY_TO_LANG;
-use prieco_core::GEOIP_READER;
+use prieco_core::{GEOIP_READER, internal_ip};
 use serde_json::{Value, json};
 
 /// Queries that show the widget, lowercase.
@@ -48,18 +48,7 @@ pub fn get_ip_widget(q: &str, ip: IpAddr) -> Option<Value> {
         return None;
     }
 
-    let public = match ip {
-        IpAddr::V4(v4) => {
-            !(v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified())
-        }
-        IpAddr::V6(v6) => {
-            !(v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_unique_local()
-                || v6.is_unicast_link_local())
-        }
-    };
-    if !public {
+    if internal_ip(ip) {
         return None;
     }
 

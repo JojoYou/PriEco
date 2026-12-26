@@ -16,6 +16,17 @@
 <link rel="stylesheet" href="{{ css_path }}search/images.css">
 <link rel="stylesheet" href="{{ css_theme }}search/images.css">
 
+{{#if all_active}}
+  <form action="/goggles/type" method="get" class="web_types">
+    <input type="hidden" name="q" value="{{ query }}">
+    {{#each web_types}}
+      <button name="id" value="{{ id }}" class="web_type{{#if active}} web_type_active{{/if}}">
+        {{#if active}}<span class="web_type_bg"></span>{{/if}}{{ name }}
+      </button>
+    {{/each}}
+  </form>
+{{/if}}
+
 {{#if (or all_active new_active)}}
   {{#if no_js}}
 {{> search/results search_results}}
