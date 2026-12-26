@@ -45,12 +45,11 @@ Buckets are written to `.tmp` and renamed, so a crash never leaves a half writte
 
 Rules applied to pages already in index. Every hour
 
-Currently one rule: **Dead links**
+Currently one rule: **AI blocklist**
 
-- Page is pinged 3 times. 2xx, 401 and 403 count as alive
-- If it's dead, its domain is pinged 2 times
-- Dead domain is remembered, its other pages are removed without ping
-- Dead page is removed from meta storage, blob storage and Tantivy
+- Domains from [uBlockOrigin-AI-Blocklist](https://codeberg.org/just_a_husk/uBlockOrigin-AI-Blocklist) (`data/ai_domains.txt`)
+- Page is removed if its domain or any parent domain is on the list
+- Removed from meta storage, blob storage and Tantivy
 
 How it works
 

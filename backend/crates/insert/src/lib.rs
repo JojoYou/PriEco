@@ -12,6 +12,6 @@ pub use db_insert::run;
 pub mod update;
 /// Rules for [update::UpdateEngine].
 pub mod updates {
-    pub mod ping;
+    pub mod ai_blocklist;
 }
 pub mod reindex;

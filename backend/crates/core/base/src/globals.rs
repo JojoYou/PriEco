@@ -6,7 +6,7 @@
 //!
 //! * **Types:** [SearchResult], [ImgResult], [WebDocument], [PriEcoConfig].
 //! * **Config:** [PRIECO_CONFIG], loaded or asked for by [set_up].
-//! * **HTTP:** [CLIENT], [PROXY_CLIENT], [PING_CLIENT].
+//! * **HTTP:** [CLIENT], [PROXY_CLIENT].
 //! * **Terminal:** [colors], [icons].
 //!
 //! ## Metadata
@@ -126,14 +126,4 @@ pub static PROXY_CLIENT: Lazy<PIMP_CLIENT> = Lazy::new(|| {
         .connect_timeout(stdDuration::from_secs(5))
         .build()
         .expect("Failed to create primp proxy client")
-});
-
-/// Plain HTTP client with 5s timeout, for checking if pages are alive.
-pub static PING_CLIENT: Lazy<PIMP_CLIENT> = Lazy::new(|| {
-    println!("Created simple primp ping client!");
-
-    PIMP_CLIENT::builder()
-        .timeout(stdDuration::from_secs(5))
-        .build()
-        .expect("Failed to build ping client")
 });

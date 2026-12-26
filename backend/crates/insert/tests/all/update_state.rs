@@ -1,5 +1,5 @@
 //! Tests for crates/insert/src/update.rs (UpdateState, UpdateEngine) and
-//! crates/insert/src/updates/ping.rs (offline parts of PingDeadLinksUpdate)
+//! crates/insert/src/updates/ai_blocklist.rs (AiBlocklistUpdate)
 
 use std::{
     fs,
@@ -10,7 +10,7 @@ use std::{
 use prieco_core_base::WebDocument;
 use prieco_insert::{
     update::{Range, Update, UpdateAction, UpdateEngine, UpdateState},
-    updates::ping::PingDeadLinksUpdate,
+    updates::ai_blocklist::AiBlocklistUpdate,
 };
 
 struct Tmp(PathBuf);
@@ -468,179 +468,85 @@ fn engine_default_matches_new_and_returns_immediately() {
 fn engine_accepts_boxed_updates() {
     let mut engine = UpdateEngine::new();
     engine.add(Box::new(Noop));
-    engine.add(Box::new(PingDeadLinksUpdate::new()));
+    engine.add(Box::new(AiBlocklistUpdate::new()));
 }
 
 #[test]
 fn update_trait_object_dispatch() {
-    let updates: Vec<Box<dyn Update>> = vec![Box::new(Noop), Box::new(PingDeadLinksUpdate::new())];
+    let updates: Vec<Box<dyn Update>> = vec![Box::new(Noop), Box::new(AiBlocklistUpdate::new())];
     let ids: Vec<&str> = updates.iter().map(|u| u.id()).collect();
-    assert_eq!(ids, vec!["noop_v1", "ping_dead_links_v1"]);
+    assert_eq!(ids, vec!["noop_v1", "ai_blocklist_v1"]);
     let mut d = doc("https://example.com");
     assert!(matches!(updates[0].apply(&mut d), UpdateAction::Unchanged));
 }
 
-/* ───────────────────────────── PingDeadLinksUpdate (offline) ───────────────────────────── */
+/* ───────────────────────────── AiBlocklistUpdate ───────────────────────────── */
 
 #[test]
-fn ping_update_id_is_stable() {
+fn ai_blocklist_update_id_is_stable() {
     // The id is persisted in config/index_updates.json, changing it restarts the update
-    assert_eq!(PingDeadLinksUpdate::new().id(), "ping_dead_links_v1");
+    assert_eq!(AiBlocklistUpdate::new().id(), "ai_blocklist_v1");
 }
 
 #[test]
-fn ping_update_deletes_unparsable_urls_without_network() {
-    let u = PingDeadLinksUpdate::new();
-    for url in ["", "not a url", "example.com", "/relative"] {
-        let mut d = doc(url);
-        assert!(
-            matches!(u.apply(&mut d), UpdateAction::Deleted),
-            "{:?}",
-            url
-        );
-    }
-}
-
-#[test]
-fn ping_update_deletes_urls_without_host_without_network() {
-    let u = PingDeadLinksUpdate::new();
+fn ai_blocklist_deletes_listed_domain() {
+    let u = AiBlocklistUpdate::new();
     for url in [
-        "mailto:someone@example.com",
-        "data:text/plain,hi",
-        "file:///etc/hosts",
+        "https://100xgrowth.ai/",
+        "https://100xgrowth.ai/some/page?x=1",
+        "http://aiease.ai",
     ] {
         let mut d = doc(url);
+        assert!(matches!(u.apply(&mut d), UpdateAction::Deleted), "{url}");
+    }
+}
+
+#[test]
+fn ai_blocklist_deletes_subdomains_of_listed_domain() {
+    let u = AiBlocklistUpdate::new();
+    for url in ["https://www.aiease.ai/", "https://a.b.aiease.ai/page"] {
+        let mut d = doc(url);
+        assert!(matches!(u.apply(&mut d), UpdateAction::Deleted), "{url}");
+    }
+}
+
+#[test]
+fn ai_blocklist_matches_host_case_insensitively() {
+    let u = AiBlocklistUpdate::new();
+    let mut d = doc("https://WWW.AIEASE.AI/");
+    assert!(matches!(u.apply(&mut d), UpdateAction::Deleted));
+}
+
+#[test]
+fn ai_blocklist_keeps_unlisted_domains() {
+    let u = AiBlocklistUpdate::new();
+    for url in [
+        "https://example.com/",
+        "https://wikipedia.org/wiki/Artificial_intelligence",
+        "https://notaiease.ai/",
+        "https://aiease.ai.example.com/",
+    ] {
+        let mut d = doc(url);
+        assert!(matches!(u.apply(&mut d), UpdateAction::Unchanged), "{url}");
+    }
+}
+
+#[test]
+fn ai_blocklist_keeps_unparsable_and_hostless_urls() {
+    let u = AiBlocklistUpdate::new();
+    for url in ["", "not a url", "/relative", "mailto:someone@example.com"] {
+        let mut d = doc(url);
         assert!(
-            matches!(u.apply(&mut d), UpdateAction::Deleted),
-            "{:?}",
-            url
+            matches!(u.apply(&mut d), UpdateAction::Unchanged),
+            "{url:?}"
         );
     }
 }
 
 #[test]
-fn ping_update_does_not_modify_document() {
-    let u = PingDeadLinksUpdate::new();
-    let mut d = doc("not a url");
+fn ai_blocklist_does_not_modify_document() {
+    let u = AiBlocklistUpdate::default();
+    let mut d = doc("https://www.aiease.ai/page");
     let _ = u.apply(&mut d);
-    assert_eq!(d.url, "not a url");
-}
-
-/* ───────────────────────────── PingDeadLinksUpdate (local HTTP) ───────────────────────────── */
-
-fn join_within<T>(h: std::thread::JoinHandle<T>, limit: std::time::Duration) -> T {
-    let end = std::time::Instant::now() + limit;
-    while !h.is_finished() {
-        assert!(
-            std::time::Instant::now() < end,
-            "background thread did not finish within {limit:?}"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    h.join().unwrap()
-}
-
-fn spawn_status_server(
-    bind_ip: &str,
-    statuses: Vec<&'static str>,
-) -> (
-    u16,
-    std::sync::Arc<std::sync::atomic::AtomicUsize>,
-    std::thread::JoinHandle<()>,
-) {
-    use std::{
-        io::{Read, Write},
-        net::TcpListener,
-        sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        },
-        time::Duration,
-    };
-
-    let listener = TcpListener::bind(format!("{}:0", bind_ip)).unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let hits = Arc::new(AtomicUsize::new(0));
-    let hits_bg = hits.clone();
-
-    let handle = std::thread::spawn(move || {
-        for status in statuses {
-            let Ok((mut stream, _)) = listener.accept() else {
-                break;
-            };
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-            let mut buf = [0u8; 1024];
-            let mut req = Vec::new();
-            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
-                match stream.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => req.extend_from_slice(&buf[..n]),
-                }
-            }
-            hits_bg.fetch_add(1, Ordering::SeqCst);
-            let resp = format!(
-                "HTTP/1.1 {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                status
-            );
-            let _ = stream.write_all(resp.as_bytes());
-            let _ = stream.flush();
-        }
-    });
-
-    (port, hits, handle)
-}
-
-#[test]
-fn ping_update_200_401_403_return_unchanged_immediately() {
-    for status in ["200 OK", "401 Unauthorized", "403 Forbidden"] {
-        let (port, hits, handle) = spawn_status_server("127.0.0.1", vec![status]);
-        let u = PingDeadLinksUpdate::default();
-        let mut d = doc(&format!("http://127.0.0.1:{}/page", port));
-        let action = u.apply(&mut d);
-        join_within(handle, std::time::Duration::from_secs(15));
-        assert!(
-            matches!(action, UpdateAction::Unchanged),
-            "expected Unchanged for {}",
-            status
-        );
-        assert_eq!(hits.load(Ordering::SeqCst), 1, "status {}", status);
-    }
-}
-
-#[test]
-fn ping_update_retries_after_500_and_succeeds_on_200() {
-    let (port, hits, handle) =
-        spawn_status_server("127.0.0.1", vec!["500 Internal Server Error", "200 OK"]);
-    let u = PingDeadLinksUpdate::new();
-    let mut d = doc(&format!("http://127.0.0.1:{}/flaky", port));
-    let action = u.apply(&mut d);
-    join_within(handle, std::time::Duration::from_secs(15));
-    assert!(matches!(action, UpdateAction::Unchanged));
-    assert_eq!(hits.load(Ordering::SeqCst), 2);
-}
-
-#[test]
-fn ping_update_404_x3_deletes_and_caches_dead_domain() {
-    // 127.0.0.99 is loopback; https://127.0.0.99 (port 443) refuses connection so the domain
-    // check marks 127.0.0.99 as dead in the cache.
-    let (port, hits, handle) = spawn_status_server(
-        "127.0.0.99",
-        vec!["404 Not Found", "404 Not Found", "404 Not Found"],
-    );
-    let u = PingDeadLinksUpdate::new();
-
-    let mut d1 = doc(&format!("http://127.0.0.99:{}/dead1", port));
-    assert!(matches!(u.apply(&mut d1), UpdateAction::Deleted));
-    join_within(handle, std::time::Duration::from_secs(15));
-    assert_eq!(hits.load(Ordering::SeqCst), 3);
-
-    // Second call on the same dead domain must short-circuit via cache with 0 server requests.
-    let mut d2 = doc(&format!("http://127.0.0.99:{}/dead2", port));
-    let start = std::time::Instant::now();
-    assert!(matches!(u.apply(&mut d2), UpdateAction::Deleted));
-    assert!(
-        start.elapsed() < std::time::Duration::from_millis(200),
-        "cached dead domain should not retry or sleep"
-    );
-    assert_eq!(hits.load(Ordering::SeqCst), 3);
+    assert_eq!(d.url, "https://www.aiease.ai/page");
 }

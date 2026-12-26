@@ -92,7 +92,7 @@ use prieco_insert::{
     db_insert,
     reindex::{self, REINDEX_FILE},
     update::UpdateEngine,
-    updates::ping::PingDeadLinksUpdate,
+    updates::ai_blocklist::AiBlocklistUpdate,
 };
 use prieco_mini_crawler::mini_crawler;
 use prieco_pagerank as pagerank;
@@ -507,7 +507,7 @@ fn thread_manager() {
     let updater_thread = if PRIECO_CONFIG.enable_index_updater {
         Some(spawn(move || {
             let mut engine = UpdateEngine::new();
-            engine.add(Box::new(PingDeadLinksUpdate::new()));
+            engine.add(Box::new(AiBlocklistUpdate::new()));
 
             while !stop_requested() {
                 engine.run();

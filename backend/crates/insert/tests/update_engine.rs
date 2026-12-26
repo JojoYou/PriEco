@@ -479,3 +479,86 @@ fn over_1000_docs_triggers_mid_scan_batch_flush_and_remainder_flush() {
     assert_eq!(state.absolute_ceilings.get("batch_1005_u1"), Some(&1004));
     assert!(state.finished("batch_1005_u1"));
 }
+
+#[test]
+fn sparse_ids_not_starting_at_zero_finish_in_one_run_and_never_rescan() {
+    // Real ids are url hashes: first id > 0 and gaps between every id, also across batch boundaries
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    reset_stores();
+
+    let ids: Vec<u64> = (0..1_005u64).map(|i| 5 + i * 7).collect();
+    for &id in &ids {
+        let doc = make_doc(&format!("https://sparse.example/{}", id), "Sparse");
+        let raw = serde_json::to_vec(&doc).unwrap();
+        let compressed = zstd::encode_all(raw.as_slice(), 1).unwrap();
+        PRIECO_META
+            .meta_ks
+            .insert(id.to_be_bytes(), compressed)
+            .unwrap();
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_bg = calls.clone();
+    let mut engine = UpdateEngine::new();
+    engine.add(Box::new(FnUpdate {
+        id: "sparse_u1",
+        f: move |_| {
+            calls_bg.fetch_add(1, Ordering::SeqCst);
+            UpdateAction::Unchanged
+        },
+    }));
+
+    engine.run();
+    assert_eq!(calls.load(Ordering::SeqCst), ids.len());
+
+    let state = UpdateState::load(Path::new(INDEX_UPDATES_FILE));
+    let ceiling = *ids.last().unwrap();
+    assert_eq!(state.absolute_ceilings.get("sparse_u1"), Some(&ceiling));
+    assert!(state.finished("sparse_u1"));
+    let ranges = &state.finished_ranges["sparse_u1"];
+    assert_eq!(ranges.len(), 1, "batches must merge into one range");
+    assert_eq!((ranges[0].start, ranges[0].end), (0, ceiling));
+
+    engine.run();
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        ids.len(),
+        "finished update must not rescan"
+    );
+}
+
+#[test]
+fn resume_with_sparse_ids_and_pages_deleted_at_the_end_still_finishes() {
+    let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    reset_stores();
+
+    for id in [10u64, 20, 30] {
+        insert_page(
+            id,
+            &make_doc(&format!("https://end.example/{}", id), "End"),
+            false,
+        );
+    }
+    commit_tantivy();
+
+    // Ceiling 50 was max id when the update started, pages 40 and 50 were removed since
+    let mut pre = UpdateState::default();
+    pre.absolute_ceilings.insert("end_u1".into(), 50);
+    pre.add("end_u1", 0, 15);
+    pre.save(Path::new(INDEX_UPDATES_FILE));
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_bg = calls.clone();
+    let mut engine = UpdateEngine::new();
+    engine.add(Box::new(FnUpdate {
+        id: "end_u1",
+        f: move |_| {
+            calls_bg.fetch_add(1, Ordering::SeqCst);
+            UpdateAction::Unchanged
+        },
+    }));
+
+    engine.run();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert!(UpdateState::load(Path::new(INDEX_UPDATES_FILE)).finished("end_u1"));
+}

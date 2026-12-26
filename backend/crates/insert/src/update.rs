@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-09-16
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-26
 //!
 //! ## Planned Improvements
 //!
@@ -284,18 +284,21 @@ impl UpdateEngine {
         // Process from next item [current_item] to [absolute_ceiling_item]
         let mut batch_modified = Vec::with_capacity(1_000);
         let mut batch_deleted: Vec<(u64, String)> = Vec::with_capacity(1_000);
-        let mut batch_start_id = None;
+        let mut batch_start_id = current_item;
         let mut items_scanned = 0;
-        while current_item <= absolute_ceiling_item {
+        'scan: while current_item <= absolute_ceiling_item {
             // If current id is in already processed range, skip the range
             if let Some(range_end) = state.processed_range_end(driving_update.id(), current_item) {
-                current_item = range_end + 1;
+                current_item = range_end.saturating_add(1);
+                batch_start_id = current_item;
+                if range_end >= absolute_ceiling_item {
+                    break;
+                }
                 continue;
             }
 
             // Get items
             let iter = meta_ks.range(current_item.to_be_bytes()..);
-            let mut processed_in_iter = 0;
             for guard in iter {
                 let (key, value) = match guard.into_inner() {
                     Ok(kv) => kv,
@@ -311,27 +314,30 @@ impl UpdateEngine {
                 };
                 let doc_id = u64::from_be_bytes(key[0..8].try_into().unwrap());
 
-                processed_in_iter += 1;
+                if doc_id > absolute_ceiling_item {
+                    break 'scan;
+                }
 
-                // Check for processed range and end of ceiling
-                // Without this we would be reading every item
-                // In front of us may be ranges that were already processed by
-                // older (already finished) updater
+                // In front of us may be a range already processed by older updater
                 if state
                     .processed_range_end(driving_update.id(), doc_id)
                     .is_some()
-                    || doc_id > absolute_ceiling_item
                 {
+                    if !batch_modified.is_empty() || !batch_deleted.is_empty() {
+                        self.flush_batch(&batch_modified, &batch_deleted);
+                        batch_modified.clear();
+                        batch_deleted.clear();
+                    }
+
+                    if doc_id > batch_start_id {
+                        self.update_state(&mut state, batch_start_id, doc_id - 1);
+                    }
+
+                    items_scanned = 0;
                     current_item = doc_id;
-                    break;
+                    continue 'scan;
                 }
 
-                // Keep progress on disk
-                // This is "counter"
-                if batch_start_id.is_none() {
-                    batch_start_id = Some(doc_id);
-                }
-                current_item = doc_id;
                 items_scanned += 1;
 
                 // Decode item and serialize it to [WebDocument]
@@ -410,24 +416,20 @@ impl UpdateEngine {
                         batch_modified.clear();
                         batch_deleted.clear();
                     }
-                    self.update_state(&mut state, batch_start_id.unwrap(), doc_id);
-                    batch_start_id = None;
+                    self.update_state(&mut state, batch_start_id, doc_id);
+                    batch_start_id = doc_id.saturating_add(1);
                     items_scanned = 0;
                 }
             }
 
-            if processed_in_iter == 0 {
-                break;
-            }
-
-            current_item += 1;
+            break;
         }
 
-        if items_scanned > 0 {
-            if !batch_modified.is_empty() || !batch_deleted.is_empty() {
-                self.flush_batch(&batch_modified, &batch_deleted);
-            }
-            self.update_state(&mut state, batch_start_id.unwrap(), current_item - 1);
+        if !batch_modified.is_empty() || !batch_deleted.is_empty() {
+            self.flush_batch(&batch_modified, &batch_deleted);
+        }
+        if batch_start_id <= absolute_ceiling_item {
+            self.update_state(&mut state, batch_start_id, absolute_ceiling_item);
         }
     }
 
