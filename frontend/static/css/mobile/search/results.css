@@ -885,7 +885,7 @@ details summary.other_tuned {
 .web_types {
     display: flex;
     gap: 8px;
-    margin: 130px 0 0 17px;
+    margin: 140px 0 0 17px;
     padding-right: 17px;
     overflow: auto hidden;
     scrollbar-width: none;

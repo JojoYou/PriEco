@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-25
+//! * Last Modified: 2026-12-27
 //!
 //! ## Planned Improvements
 //!
@@ -1124,21 +1124,13 @@ fn search_tantivy(
         ));
     }
 
+    // Domains kept by $discard goggles, checked while collecting
+    // Query stays the same as without goggles, so Block-WAND works
     let discard_goggles: Vec<&GoggleRules> = goggles
         .iter()
         .map(|g| g.as_ref())
-        .filter(|g| g.discard_by_default)
+        .filter(|g| g.discard_by_default && !g.boost.is_empty())
         .collect();
-    if !discard_goggles.is_empty() {
-        let terms: Vec<Term> = discard_goggles
-            .iter()
-            .flat_map(|g| g.boost.keys())
-            .map(|id| Term::from_field_u64(domain_id_field, *id))
-            .collect();
-        if !terms.is_empty() {
-            clauses.push((Occur::Must, Box::new(TermSetQuery::new(terms))));
-        }
-    }
 
     let final_query: Box<dyn Query> = if clauses.len() == 1 {
         clauses.pop().unwrap().1
@@ -1165,6 +1157,13 @@ fn search_tantivy(
                 }
                 let _work = work::span(meter);
                 let alive = segment.alive_bitset();
+
+                let domain_column: Option<Column<u64>> = if discard_goggles.is_empty() {
+                    None
+                } else {
+                    segment.fast_fields().u64("domain_id").ok()
+                };
+
                 let mut top_n: TopNComputer<Score, DocId, _> =
                     TopNComputer::new_with_comparator(limit, NaturalComparator);
                 weight.for_each_pruning(Score::MIN, segment, &mut |doc, score| {
@@ -1172,7 +1171,13 @@ fn search_tantivy(
                         return Score::MAX;
                     }
 
-                    if !alive.is_some_and(|bitset| bitset.is_deleted(doc)) {
+                    if !alive.is_some_and(|bitset| bitset.is_deleted(doc))
+                        && domain_column.as_ref().is_none_or(|column| {
+                            column.first(doc).is_some_and(|id| {
+                                discard_goggles.iter().any(|g| g.boost.contains_key(&id))
+                            })
+                        })
+                    {
                         top_n.push(score, doc);
                     }
                     if let Some(local) = top_n.threshold {

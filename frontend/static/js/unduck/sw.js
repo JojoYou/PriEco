@@ -18,6 +18,8 @@ const NETWORK_ONLY = [
   "/benchmark",
 ];
 
+const GOGGLE_SWITCH = ["/goggles/type", "/goggles/apply", "/goggles/load"];
+
 function swLog(...args) {
   console.log("[SW]", ...args);
 }
@@ -181,6 +183,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  if (GOGGLE_SWITCH.includes(url.pathname)) {
+    event.respondWith(clearSearchData().then(() => fetch(event.request)));
+    return;
+  }
 
   const type = url.searchParams.get("t");
   if (url.pathname === "/search" && type && event.request.mode === "navigate") {
