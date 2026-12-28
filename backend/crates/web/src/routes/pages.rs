@@ -2415,7 +2415,36 @@ fn read_post(slug: &str) -> Option<BlogPost> {
         post.sections.push(BlogSection { id, title });
     }
 
-    html::push_html(&mut post.html, events.into_iter());
+    let mut rendered: Vec<Event> = Vec::with_capacity(events.len());
+    let mut in_video = false;
+    for event in events {
+        match event {
+            Event::Start(Tag::Image { ref dest_url, .. })
+                if [".mp4", ".webm"].iter().any(|ext| {
+                    dest_url
+                        .split(['?', '#'])
+                        .next()
+                        .unwrap_or_default()
+                        .to_lowercase()
+                        .ends_with(ext)
+                }) =>
+            {
+                let src = dest_url
+                    .replace('&', "&amp;")
+                    .replace('"', "&quot;")
+                    .replace('<', "&lt;");
+                rendered.push(Event::InlineHtml(
+                    format!(r#"<video controls preload="metadata" src="{src}"></video>"#).into(),
+                ));
+                in_video = true;
+            }
+            Event::End(TagEnd::Image) if in_video => in_video = false,
+            _ if in_video => {}
+            event => rendered.push(event),
+        }
+    }
+
+    html::push_html(&mut post.html, rendered.into_iter());
 
     Some(post)
 }

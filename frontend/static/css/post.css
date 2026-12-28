@@ -111,7 +111,8 @@ section.blog-content-card {
     filter: brightness(1.2);
 }
 
-.content-main img {
+.content-main img,
+.content-main video {
     width: 100%;
     max-width: 900px;
     border-radius: 32px;
@@ -127,7 +128,8 @@ section.blog-content-card {
     margin-top: 1.2em;
 }
 
-.content-main p:has(img) {
+.content-main p:has(img),
+.content-main p:has(video) {
     max-width: 900px;
 }
 

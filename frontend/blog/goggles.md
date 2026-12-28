@@ -2,7 +2,7 @@
 title: Customizing search results in PriEco
 date: 2026-08-15
 desc: Find out how you can customize PriEco results and Brave search and how it works.
-image: /static/img/blog/goggles/hero.avif
+image: /static/img/blog/goggles/hero.webp
 ---
 
 ## It was the most requested feature! And a pain to make it work {#feature}
@@ -13,7 +13,7 @@ Villainizing the other side and dividing people.
 
 At PriEco we also must create a general algorithm designed to rank results as well as possible. But! Even though we strive to find the best information for your questions, it is impossible to please everyone.
 
-The only solution is letting the community create filter lists you can apply and by giving you a really simple interface to adjust the ranking to your liking. Whether you use a filter or base PriEco ranking.
+The only solution is letting the community create filter lists you can apply and by giving you a really simple interface to adjust the ranking to your liking. Whether you use a filter or the base PriEco ranking.
 
 ## Side note {#side}
 
@@ -46,16 +46,16 @@ small websites or there are many more of these filters and anyone can create the
 Every time you make a search there is a "Quick Tune" (this is how it's called) icon at the right corner.
 If you wish to personalize results, either boost, reduce or block results from a domain, you click it and adjust results page.
 
-[![Search Quick Tune example](/static/img/blog/goggles/quick-tune.avif)](/search?t=all&q=Apple)
+[![Search Quick Tune example](/static/img/blog/goggles/quick-tune.webp)](/search?t=all&q=Apple)
 
-- ➖ icon means you don't want to tinker with the domain, and you want to fully let PriEco decide how it gets ranked. (It's default behavior)
-- 👍 icon means you like results from this domain, and you want to see them higher in the results page and more of them.
-- 👎 icon means you don't like results from this domain and want to see them lower in the results page and less of them.
+- ➖ icon means you don't want to tinker with the domain, and you want to fully let PriEco decide how it gets ranked. (It's the default behavior)
+- 👍 icon means you like results from this domain, and you want to see them higher on the results page and more of them.
+- 👎 icon means you don't like results from this domain and want to see them lower on the results page and less of them.
 - 🚫 icon means you hate results from this domain and don't want to see them at all.
 
 After you decide how you want the domains to perform, you need to perform the search again.
 
-![Quick Tuned](/static/img/blog/goggles/quick-tuned.avif)
+![Quick Tuned](/static/img/blog/goggles/quick-tuned.webp)
 
 A new menu will appear in Quick Tune with all modified domains. So that you can modify the changes.
 
@@ -68,8 +68,8 @@ and as I just said, you've exported your Quick Tune modifications as a Goggle.
 
 **So, what is it?**
 
-A Goggle is set of rules by which PriEco ranking has to behave.
-It's what you've already done in Quick Tune but on much larger scale.
+A Goggle is a set of rules by which PriEco ranking has to behave.
+It's what you've already done in Quick Tune but on a much larger scale.
 Or well, we have created a Goggle together already, so at this scale too.
 They work the same way as Quick Tune but are a bit more customizable and contain a bit more rules.
 
@@ -78,7 +78,7 @@ PriEco has a whole [store](/goggles) of Goggles you can choose from, and this is
 
 ## Standard {#standard}
 
-There are a few other web search engines that support similar feature.
+There are a few other web search engines that support a similar feature.
 I could have created my own too, and it would have been even easier to do.
 But, I was aware that there is already a potential standard.
 A filter potentially serving up to 100M monthly active users, with open source, sharable rules.
@@ -98,7 +98,7 @@ I just followed their rules' syntax.
 My main pain point with Brave search Goggles is that they have to created manually.
 Which means manually writing down to a file hundreds, potentially thousands of rules.
 This in my view dramatically slowed down their adoption as it's hard to create new ones.
-Even when Brave search is a popular search engine with billions months queries, there is only a handful of Goggles made.
+Even though Brave Search is a popular search engine with billions of monthly queries, there is only a handful of Goggles made.
 
 In PriEco you can just export your configuration as a Goggle and enable it even in Brave search!
 This could allow creation of so many Goggles.

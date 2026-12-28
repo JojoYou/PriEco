@@ -1172,11 +1172,12 @@ fn search_tantivy(
                     }
 
                     if !alive.is_some_and(|bitset| bitset.is_deleted(doc))
-                        && domain_column.as_ref().is_none_or(|column| {
-                            column.first(doc).is_some_and(|id| {
-                                discard_goggles.iter().any(|g| g.boost.contains_key(&id))
-                            })
-                        })
+                        && (discard_goggles.is_empty()
+                            || domain_column.as_ref().is_some_and(|column| {
+                                column.first(doc).is_some_and(|id| {
+                                    discard_goggles.iter().any(|g| g.boost.contains_key(&id))
+                                })
+                            }))
                     {
                         top_n.push(score, doc);
                     }
