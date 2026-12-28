@@ -45,6 +45,10 @@ section.blog-post-wrapper {
     justify-content: flex-end;
 }
 
+.hero-image picture {
+    display: contents;
+}
+
 .top-img {
     width: 100%;
     height: auto;

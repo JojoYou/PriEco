@@ -12,7 +12,10 @@
         </div>
         {{#if post.image}}
         <div class="hero-image">
-            <img src="{{post.image}}" alt="{{post.title}} main image" class="top-img">
+            <picture>
+                {{#unless (eq post.image post.image_jpg)}}<source srcset="{{post.image}}" type="image/webp">{{/unless}}
+                <img src="{{post.image_jpg}}" alt="{{post.title}} main image" class="top-img">
+            </picture>
         </div>
         {{/if}}
     </div>

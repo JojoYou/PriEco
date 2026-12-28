@@ -19,7 +19,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-27
+//! * Last Modified: 2026-12-28
 //!
 //! ## Planned Improvements
 //!
@@ -2157,6 +2157,8 @@ pub struct BlogPost {
     pub date: String,
     /// Hero image url, empty for none.
     pub image: String,
+    /// JPEG copy of a '.webp' hero image, else same as `image`.
+    pub image_jpg: String,
     /// Rendered Markdown.
     pub html: String,
     /// Sidebar sections.
@@ -2348,6 +2350,7 @@ fn read_post(slug: &str) -> Option<BlogPost> {
         slug: slug.to_string(),
         date: String::from("No date"),
         image: String::new(),
+        image_jpg: String::new(),
         html: String::new(),
         sections: Vec::new(),
     };
@@ -2371,6 +2374,11 @@ fn read_post(slug: &str) -> Option<BlogPost> {
             }
         }
     }
+
+    post.image_jpg = match post.image.strip_suffix(".webp") {
+        Some(path) => format!("{path}.jpg"),
+        None => post.image.clone(),
+    };
 
     let mut events: Vec<Event> = Parser::new_ext(
         markdown,
@@ -2417,6 +2425,7 @@ fn read_post(slug: &str) -> Option<BlogPost> {
 
     let mut rendered: Vec<Event> = Vec::with_capacity(events.len());
     let mut in_video = false;
+    let mut picture: Option<(String, String)> = None;
     for event in events {
         match event {
             Event::Start(Tag::Image { ref dest_url, .. })
@@ -2438,8 +2447,41 @@ fn read_post(slug: &str) -> Option<BlogPost> {
                 ));
                 in_video = true;
             }
+            Event::Start(Tag::Image { ref dest_url, .. })
+                if dest_url
+                    .split(['?', '#'])
+                    .next()
+                    .unwrap_or_default()
+                    .to_lowercase()
+                    .ends_with(".webp") =>
+            {
+                picture = Some((dest_url.to_string(), String::new()));
+            }
             Event::End(TagEnd::Image) if in_video => in_video = false,
-            _ if in_video => {}
+            Event::End(TagEnd::Image) if picture.is_some() => {
+                let (src, alt) = picture.take().unwrap_or_default();
+                let (path, suffix) = src.split_at(src.find(['?', '#']).unwrap_or(src.len()));
+                let jpg = format!("{}.jpg{}", &path[..path.len() - 5], suffix);
+                let [src, jpg, alt] = [src.as_str(), jpg.as_str(), alt.as_str()].map(|value| {
+                    value
+                        .replace('&', "&amp;")
+                        .replace('"', "&quot;")
+                        .replace('<', "&lt;")
+                        .replace('>', "&gt;")
+                });
+                rendered.push(Event::InlineHtml(
+                    format!(
+                        r#"<picture><source srcset="{src}" type="image/webp"><img src="{jpg}" alt="{alt}"></picture>"#
+                    )
+                    .into(),
+                ));
+            }
+            Event::Text(text) | Event::Code(text) if picture.is_some() => {
+                if let Some((_, alt)) = &mut picture {
+                    alt.push_str(&text);
+                }
+            }
+            _ if in_video || picture.is_some() => {}
             event => rendered.push(event),
         }
     }
