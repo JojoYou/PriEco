@@ -3,7 +3,7 @@
 //! Measures PriEco search quality on public datasets.
 //!
 //! * [dataset] - Pipeline shared by every dataset, download and index.
-//! * [quality] - MS MARCO and BEIR run files against qrels.
+//! * [quality] - MS MARCO, BEIR and BRIGHT run files against qrels.
 //! * [latency] - Time and work per query.
 //! * [runner] - Runs benchmarks through the search pipeline, started by `prieco_rs`.
 //! * [constants] - Paths.
@@ -17,7 +17,7 @@ pub mod runner;
 pub use runner::run;
 
 use dataset::Dataset;
-use quality::{beir, msmarco};
+use quality::{beir, bright, msmarco};
 
 /// Every benchmark, `make benchmark` runs them in this order.
 pub static DATASETS: &[&Dataset] = &[
@@ -35,4 +35,16 @@ pub static DATASETS: &[&Dataset] = &[
     &beir::HOTPOTQA,
     &beir::FEVER,
     &beir::CLIMATE_FEVER,
+    &bright::BIOLOGY,
+    &bright::EARTH_SCIENCE,
+    &bright::ECONOMICS,
+    &bright::PSYCHOLOGY,
+    &bright::ROBOTICS,
+    &bright::STACKOVERFLOW,
+    &bright::SUSTAINABLE_LIVING,
+    &bright::LEETCODE,
+    &bright::PONY,
+    &bright::AOPS,
+    &bright::THEOREMQA_QUESTIONS,
+    &bright::THEOREMQA_THEOREMS,
 ];

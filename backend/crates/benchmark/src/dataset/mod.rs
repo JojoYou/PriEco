@@ -13,13 +13,14 @@
 //! 2. [**Queries**:][read_queries] Judged queries of one [QuerySet].
 //! 3. [**Docids**:][load_docids] Result url → dataset docid.
 //! 4. [**Run file**:][crate::quality::write_run] Ranked docids in TREC format for scoring.
+//!     * Docids in [EXCLUDED_FILE] of the query are dropped when scoring.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-04
-//! * Last Modified: 2026-12-04
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -48,6 +49,12 @@ use flate2::read::GzDecoder;
   Import own libraries
 */
 use prieco_core::{colors, icons, url_to_id};
+
+/*
+  Constants
+*/
+/// Optional, docids that never count for a query, 'qid Q0 docid 0' per line in [Dataset::dir].
+pub const EXCLUDED_FILE: &str = "excluded.trec";
 
 /*
   Types

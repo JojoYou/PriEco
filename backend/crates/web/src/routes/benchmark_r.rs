@@ -53,7 +53,16 @@ pub async fn benchmark_r() -> RawHtml<String> {
             if !last_dataset.is_empty() {
                 out.push_str("</table>");
             }
-            out.push_str(&format!("<h1>{}</h1>", dataset));
+
+            let compare = if dataset.starts_with("bright_") {
+                "https://arxiv.org/abs/2407.12883"
+            } else if dataset.starts_with("beir_") {
+                "https://arxiv.org/abs/2104.08663"
+            } else {
+                "https://microsoft.github.io/MSMARCO-Document-Ranking-Submissions/leaderboard/"
+            };
+
+            out.push_str(&format!("<h1><a href=\"{}\">{}</a></h1>", compare, dataset));
             out.push_str("<table><tr><th>Set</th><th>nDCG@10</th><th>MRR@10</th><th>MAP@20</th><th>P@10</th><th>Recall@20</th><th>Success@1</th><th>Success@10</th><th>Judged@10</th><th>R-Prec</th><th>ERR@10</th><th>bpref</th><th>Queries</th></tr>");
             last_dataset = dataset;
         }

@@ -8,13 +8,14 @@
 //! 2. [**Fetch**:][fetch] Streams one file to '.part' and renames it when done.
 //!     * Skips files that already exist.
 //!     * Keeps '.gz' files compressed.
+//!     * File name is the last part of the url, or the '#name' fragment.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-22
-//! * Last Modified: 2026-11-22
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -50,7 +51,8 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_hours(12);
 /// # Arguments
 ///
 /// * `dir` - Directory to download into, created when missing.
-/// * `urls` - Urls to download. The file name is the last part of the url.
+/// * `urls` - Urls to download. The file name is the last part of the url,
+///   or the fragment after '#', it isn't sent.
 ///
 /// # Returns
 ///
@@ -77,7 +79,12 @@ pub async fn run(dir: &str, urls: &[&str]) -> bool {
 
     // Download files
     for url in urls {
-        let name = url.rsplit('/').next().unwrap_or_default();
+        // File name
+        // Fragment when two urls end the same
+        let (url, name) = match url.split_once('#') {
+            Some((u, n)) => (u, n),
+            None => (*url, url.rsplit('/').next().unwrap_or_default()),
+        };
         let path = Path::new(dir).join(name);
 
         if let Err(e) = fetch(url, &path).await {

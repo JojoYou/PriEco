@@ -4,9 +4,11 @@
 //!
 //! * [msmarco] - MS MARCO Document, TREC DL 2019 and 2020.
 //! * [beir] - BEIR, 13 datasets.
+//! * [bright] - BRIGHT, 12 reasoning-intensive domains.
 //! * [metrics] - nDCG, MRR and recall.
 
 pub mod beir;
+pub mod bright;
 pub mod metrics;
 pub mod msmarco;
 
@@ -17,11 +19,11 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use prieco_core::{colors, icons, url_to_id};
+use prieco_core::{colors, file_exists, icons, url_to_id};
 
 use crate::{
     DATASETS,
-    dataset::{Dataset, read_score_file},
+    dataset::{Dataset, EXCLUDED_FILE, read_score_file},
 };
 
 /// Run name in TREC run files.
@@ -29,7 +31,7 @@ const RUN_TAG: &str = "prieco";
 
 pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
     // Get files
-    let mut files: Vec<(&'static str, String, PathBuf, PathBuf)> = Vec::new();
+    let mut files: Vec<(&'static str, String, PathBuf, PathBuf, PathBuf)> = Vec::new();
     for dataset in DATASETS {
         let dir = dataset.quality_dir();
         if !Path::new(&dir).is_dir() {
@@ -58,6 +60,7 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
                     set.to_string(),
                     path.clone(),
                     dataset.path(qrels_file),
+                    dataset.path(EXCLUDED_FILE),
                 ));
             }
         }
@@ -65,7 +68,7 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
 
     // Read files
     let mut evaluated: Vec<(&'static str, String, Vec<Judged>)> = Vec::with_capacity(files.len());
-    for (dataset_name, set, run_path, qrels_path) in files {
+    for (dataset_name, set, run_path, qrels_path, excluded_path) in files {
         let mut qrels: HashMap<String, HashMap<String, u8>> = HashMap::new();
         read_score_file(&qrels_path, |f| {
             let [qid, _, docid, grade, ..] = f else {
@@ -82,6 +85,16 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
                 .insert(docid.to_string(), grade);
         });
 
+        // Excluded docids, 'qid docid'
+        let mut excluded: HashSet<String> = HashSet::new();
+        if file_exists(&excluded_path) {
+            read_score_file(&excluded_path, |f| {
+                if let [qid, _, docid, ..] = f {
+                    excluded.insert(format!("{} {}", qid, docid));
+                }
+            });
+        }
+
         let mut runs: HashMap<String, Vec<(String, f32)>> = HashMap::new();
         read_score_file(&run_path, |f| {
             let [qid, _, docid, _, score, ..] = f else {
@@ -92,7 +105,7 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
                 return;
             };
 
-            if qid == docid {
+            if qid == docid || excluded.contains(&format!("{} {}", qid, docid)) {
                 return;
             }
 
