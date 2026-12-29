@@ -1304,7 +1304,7 @@ const PHRASE_TOKENS: usize = 10;
 /// A word in at most [RARE_DOCS] pages is rare. With rare words, at least one of them is required
 /// and other words only add score. Without, most words are required: all of up to 3,
 /// one in 4 can miss on longer queries, long queries ([LONG_QUERY_WORDS]) require none.
-/// A word that becomes more tokens, like 'spawn_blocking', is a phrase of them.
+/// A word that becomes more tokens, like 'spawn_blocking', is a phrase of them and rare.
 /// The whole query as a phrase ([PHRASE_FIELDS]) adds score.
 /// When the index has [STEM_FIELDS], stems of a word ([stem_text]) match it too.
 ///
@@ -1374,6 +1374,10 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
                     .map(|(_, term)| searcher.doc_freq(term).unwrap_or(0))
                     .min()
                     .unwrap_or(0);
+
+                if terms.len() > 1 && docs > 0 {
+                    docs = docs.min(RARE_DOCS);
+                }
             }
             let query: Box<dyn Query> = if terms.len() == 1 {
                 Box::new(TermQuery::new(
