@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-27
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -77,6 +77,8 @@ use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 const MAX_FTS: usize = 160;
 const FTS_DEADLINE: Duration = Duration::from_secs(1);
 const RARE_DOCS: u64 = 100_000;
+/// Queries with more words are long, LLM questions and pasted text.
+const LONG_QUERY_WORDS: usize = 20;
 /// Max vector results.
 const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
@@ -296,6 +298,7 @@ pub type StageTrace = Vec<(&'static str, Vec<String>)>;
 ///     * PriEco uses Tantivy(https://github.com/quickwit-oss/tantivy).
 ///     * Tantivy checks for keywords in web page `title`, `description`, `content` (first 500 page characters), `keywords` (manually set keywords by page).
 ///     * Many rules are applied during this search, especially with query intent and preferred language.
+///     * Long queries (over [LONG_QUERY_WORDS] words) have no operators, all their words are searched as plain words.
 /// * Vector search
 ///     * IVF index made by me. I needed a simple vector search that embeds query, finds closest centropoids, mmap sequencially reads those buckets and gets the closest vectors to the query in cosine similarity.
 ///     * Vectors are normalized to size of 1 for faster math.
@@ -938,15 +941,16 @@ pub async fn run_core_search(
     let ivf_meter = meter.clone();
     let vector_task = tokio::task::spawn_blocking(move || {
         let start = std::time::Instant::now();
-        if q_clone3.matches('"').count() >= 2
-            || q_clone3.contains('|')
-            || q_clone3.contains(" OR ")
-            || q_clone3.split_whitespace().any(|word| {
-                (word.len() > 1 && word.starts_with('-'))
-                    || word.starts_with("intitle:")
-                    || SITE_EXTRACT_RE.is_match(word)
-                    || DATE_OPERATOR_RE.is_match(word)
-            })
+        if q_clone3.split_whitespace().count() <= LONG_QUERY_WORDS
+            && (q_clone3.matches('"').count() >= 2
+                || q_clone3.contains('|')
+                || q_clone3.contains(" OR ")
+                || q_clone3.split_whitespace().any(|word| {
+                    (word.len() > 1 && word.starts_with('-'))
+                        || word.starts_with("intitle:")
+                        || SITE_EXTRACT_RE.is_match(word)
+                        || DATE_OPERATOR_RE.is_match(word)
+                }))
         {
             return Vec::new();
         }
@@ -1099,6 +1103,33 @@ fn search_tantivy(
     clean_query_text = SITE_EXTRACT_RE
         .replace_all(&clean_query_text, "")
         .to_string();
+
+    // Long query
+    // Operators become plain words, duplicates and words of no page are dropped
+    if clean_query_text.split_whitespace().count() > LONG_QUERY_WORDS
+        && let Ok(content) = schema.get_field("content")
+        && let Ok(mut analyzer) = index.tantivy.tokenizer_for_field(content)
+    {
+        let searcher = index.reader.searcher();
+        let mut words: Vec<String> = Vec::new();
+
+        analyzer
+            .token_stream(&clean_query_text)
+            .process(&mut |token| {
+                if words.contains(&token.text) {
+                    return;
+                }
+
+                let docs = searcher
+                    .doc_freq(&Term::from_field_text(content, &token.text))
+                    .unwrap_or(0);
+                if docs > 0 {
+                    words.push(token.text.clone());
+                }
+            });
+
+        clean_query_text = words.join(" ");
+    }
 
     let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
     if !clean_query_text.trim().is_empty() || site_hashes.is_empty() {

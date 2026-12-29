@@ -13,6 +13,8 @@ th,td{border:1px solid #d0d7de;padding:.45rem .85rem;text-align:right}\
 th{background:#eef1f5;font-weight:600}\
 th:first-child,td:first-child{text-align:left}\
 tr:hover td{filter:brightness(.96)}\
+.link{color:#1a0dab;text-decoration:none}\
+.link:hover{text-decoration:underline}\
 </style>";
 
 /// Score cell tinted from red at 0 to green at 1.
@@ -62,7 +64,7 @@ pub async fn benchmark_r() -> RawHtml<String> {
                 "https://microsoft.github.io/MSMARCO-Document-Ranking-Submissions/leaderboard/"
             };
 
-            out.push_str(&format!("<h1><a href=\"{}\">{}</a></h1>", compare, dataset));
+            out.push_str(&format!("<h1><a class=\"link\" href=\"{}\">{}</a></h1>", compare, dataset));
             out.push_str("<table><tr><th>Set</th><th>nDCG@10</th><th>MRR@10</th><th>MAP@20</th><th>P@10</th><th>Recall@20</th><th>Success@1</th><th>Success@10</th><th>Judged@10</th><th>R-Prec</th><th>ERR@10</th><th>bpref</th><th>Queries</th></tr>");
             last_dataset = dataset;
         }
