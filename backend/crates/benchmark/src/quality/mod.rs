@@ -14,11 +14,14 @@ pub mod msmarco;
 
 use std::{
     collections::{HashMap, HashSet},
-    fs::{File, create_dir_all, read_dir, rename},
+    fs::{File, create_dir_all, metadata, read_dir, rename},
     io::{BufWriter, Result as IO_RESULT, Write},
     path::{Path, PathBuf},
+    sync::LazyLock,
+    time::SystemTime,
 };
 
+use parking_lot::Mutex;
 use prieco_core::{colors, file_exists, icons, url_to_id};
 
 use crate::{
@@ -28,11 +31,33 @@ use crate::{
 
 /// Run name in TREC run files.
 const RUN_TAG: &str = "prieco";
+/// Pipeline stages in the order they run, 'run_<set>.<stage>.trec' files.
+const STAGES: [&str; 6] = ["tantivy", "ivf", "rrf", "rerank", "hand", "pagerank"];
 
+/// Scored run files: run path → (newest change of run, qrels and excluded file, judged queries).
+/// Only new or changed files are read again.
+static SCORED: LazyLock<Mutex<HashMap<PathBuf, (SystemTime, Vec<Judged>)>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Scores every run file against its qrels.
+///
+/// Final ranking is 'run_<set>.trec', set name '<set>'.
+/// Ranking after a pipeline stage is 'run_<set>.<stage>.trec', set name '<set>.<stage>',
+/// right after its final ranking in [STAGES] order.
+/// Scores are kept in [SCORED], a file is read again only when it or its qrels changed.
+///
+/// # Returns
+///
+/// Vector of (dataset name, set name, judged queries), in [DATASETS] order.
+///
+/// # Errors
+///
+/// If a quality directory can't be read.
 pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
     // Get files
     let mut files: Vec<(&'static str, String, PathBuf, PathBuf, PathBuf)> = Vec::new();
     for dataset in DATASETS {
+        let mut dataset_files: Vec<(String, usize, PathBuf, PathBuf)> = Vec::new();
         let dir = dataset.quality_dir();
         if !Path::new(&dir).is_dir() {
             continue;
@@ -45,83 +70,196 @@ pub fn run() -> IO_RESULT<Vec<(&'static str, String, Vec<Judged>)>> {
                 continue;
             };
 
-            if path.is_file()
-                && name.starts_with("run_")
-                && name.ends_with(".trec")
-                && name.matches('.').count() == 1
-            {
-                let set = &name["run_".len()..name.len() - ".trec".len()];
-                let Some((_, _, qrels_file)) = dataset.sets.iter().find(|(n, _, _)| *n == set)
-                else {
-                    continue;
-                };
-                files.push((
-                    dataset.name,
-                    set.to_string(),
-                    path.clone(),
-                    dataset.path(qrels_file),
-                    dataset.path(EXCLUDED_FILE),
-                ));
+            if !path.is_file() || !name.starts_with("run_") || !name.ends_with(".trec") {
+                continue;
             }
+
+            // Set and stage, final ranking is 0
+            let label = &name["run_".len()..name.len() - ".trec".len()];
+            let (set, order) = match label.split_once('.') {
+                None => (label, 0),
+                Some((set, stage)) => match STAGES.iter().position(|s| *s == stage) {
+                    Some(position) => (set, position + 1),
+                    None => continue,
+                },
+            };
+
+            let Some((_, _, qrels_file)) = dataset.sets.iter().find(|(n, _, _)| *n == set) else {
+                continue;
+            };
+            dataset_files.push((
+                set.to_string(),
+                order,
+                path.clone(),
+                dataset.path(qrels_file),
+            ));
+        }
+
+        // Final ranking, then stages in pipeline order
+        dataset_files.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (set, order, run_path, qrels_path) in dataset_files {
+            let label = if order == 0 {
+                set
+            } else {
+                format!("{}.{}", set, STAGES[order - 1])
+            };
+            files.push((
+                dataset.name,
+                label,
+                run_path,
+                qrels_path,
+                dataset.path(EXCLUDED_FILE),
+            ));
         }
     }
 
-    // Read files
-    let mut evaluated: Vec<(&'static str, String, Vec<Judged>)> = Vec::with_capacity(files.len());
-    for (dataset_name, set, run_path, qrels_path, excluded_path) in files {
-        let mut qrels: HashMap<String, HashMap<String, u8>> = HashMap::new();
-        read_score_file(&qrels_path, |f| {
-            let [qid, _, docid, grade, ..] = f else {
-                return;
-            };
+    // Changed files
+    // Newest change of run, qrels and excluded file
+    let changed: Vec<SystemTime> = files
+        .iter()
+        .map(|(_, _, run_path, qrels_path, excluded_path)| {
+            [run_path, qrels_path, excluded_path]
+                .iter()
+                .filter_map(|path| metadata(path).and_then(|m| m.modified()).ok())
+                .max()
+                .unwrap_or(SystemTime::UNIX_EPOCH)
+        })
+        .collect();
+    let stale: Vec<usize> = {
+        let scored = SCORED.lock();
+        (0..files.len())
+            .filter(|&i| {
+                scored
+                    .get(&files[i].2)
+                    .is_none_or(|(modified, _)| *modified != changed[i])
+            })
+            .collect()
+    };
 
-            let Ok(grade) = grade.parse::<u8>() else {
-                return;
-            };
+    // Score changed files
+    // In parallel, every thread takes every n-th file
+    if !stale.is_empty() {
+        let threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .min(stale.len());
+        let fresh: Vec<(usize, Vec<Judged>)> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..threads)
+                .map(|thread| {
+                    let files = &files;
+                    let stale = &stale;
+                    scope.spawn(move || {
+                        let mut out: Vec<(usize, Vec<Judged>)> = Vec::new();
+                        for &i in stale.iter().skip(thread).step_by(threads) {
+                            let (_, _, run_path, qrels_path, excluded_path) = &files[i];
+                            out.push((i, score(run_path, qrels_path, excluded_path)));
+                        }
 
-            qrels
-                .entry(qid.to_string())
-                .or_default()
-                .insert(docid.to_string(), grade);
+                        out
+                    })
+                })
+                .collect();
+
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().unwrap_or_default())
+                .collect()
         });
 
-        // Excluded docids, 'qid docid'
-        let mut excluded: HashSet<String> = HashSet::new();
-        if file_exists(&excluded_path) {
-            read_score_file(&excluded_path, |f| {
-                if let [qid, _, docid, ..] = f {
-                    excluded.insert(format!("{} {}", qid, docid));
-                }
-            });
+        let mut scored = SCORED.lock();
+        for (i, judged) in fresh {
+            scored.insert(files[i].2.clone(), (changed[i], judged));
         }
-
-        let mut runs: HashMap<String, Vec<(String, f32)>> = HashMap::new();
-        read_score_file(&run_path, |f| {
-            let [qid, _, docid, _, score, ..] = f else {
-                return;
-            };
-
-            let Ok(score) = score.parse::<f32>() else {
-                return;
-            };
-
-            if qid == docid || excluded.contains(&format!("{} {}", qid, docid)) {
-                return;
-            }
-
-            runs.entry(qid.to_string())
-                .or_default()
-                .push((docid.to_string(), score));
-        });
-
-        for ranked in runs.values_mut() {
-            ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
-        }
-
-        evaluated.push((dataset_name, set, judged(&qrels, &runs)));
     }
+
+    // Results from [SCORED]
+    let scored = SCORED.lock();
+    let evaluated: Vec<(&'static str, String, Vec<Judged>)> = files
+        .into_iter()
+        .map(|(dataset_name, set, run_path, _, _)| {
+            let judged = scored
+                .get(&run_path)
+                .map(|(_, judged)| judged.clone())
+                .unwrap_or_default();
+            (dataset_name, set, judged)
+        })
+        .collect();
 
     Ok(evaluated)
+}
+
+/// Scores one run file against its qrels.
+///
+/// Docids equal to the qid and pairs in the excluded file never count.
+///
+/// # Arguments
+///
+/// * `run_path` - TREC run file.
+/// * `qrels_path` - Qrels of its query set.
+/// * `excluded_path` - Optional [EXCLUDED_FILE] of its dataset.
+///
+/// # Returns
+///
+/// Judged queries, empty when files can't be read, errors are printed.
+///
+/// # Panics
+///
+/// Only if system runs out of memory.
+fn score(run_path: &Path, qrels_path: &Path, excluded_path: &Path) -> Vec<Judged> {
+    // Qrels
+    let mut qrels: HashMap<String, HashMap<String, u8>> = HashMap::new();
+    read_score_file(qrels_path, |f| {
+        let [qid, _, docid, grade, ..] = f else {
+            return;
+        };
+
+        let Ok(grade) = grade.parse::<u8>() else {
+            return;
+        };
+
+        qrels
+            .entry(qid.to_string())
+            .or_default()
+            .insert(docid.to_string(), grade);
+    });
+
+    // Excluded docids, 'qid docid'
+    let mut excluded: HashSet<String> = HashSet::new();
+    if file_exists(excluded_path) {
+        read_score_file(excluded_path, |f| {
+            if let [qid, _, docid, ..] = f {
+                excluded.insert(format!("{} {}", qid, docid));
+            }
+        });
+    }
+
+    // Run
+    let mut runs: HashMap<String, Vec<(String, f32)>> = HashMap::new();
+    read_score_file(run_path, |f| {
+        let [qid, _, docid, _, score, ..] = f else {
+            return;
+        };
+
+        let Ok(score) = score.parse::<f32>() else {
+            return;
+        };
+
+        if qid == docid
+            || (!excluded.is_empty() && excluded.contains(&format!("{} {}", qid, docid)))
+        {
+            return;
+        }
+
+        runs.entry(qid.to_string())
+            .or_default()
+            .push((docid.to_string(), score));
+    });
+
+    for ranked in runs.values_mut() {
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.cmp(&a.0)));
+    }
+
+    judged(&qrels, &runs)
 }
 
 /// Writes ranked results as a TREC run file.
@@ -237,6 +375,7 @@ pub fn write_run(
     );
 }
 
+#[derive(Clone)]
 pub struct Judged {
     pub ranked: Vec<Option<u8>>,
     pub ideal: Vec<u8>,
