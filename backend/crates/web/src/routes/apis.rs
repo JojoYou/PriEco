@@ -6,6 +6,7 @@
 //!     * Free: 25 searches a day per IP.
 //!     * API key: 100 free searches a day, then credits bought on Polar, see [manage][crate::functions::api::manage].
 //!     * `format=google`: Google Custom Search JSON API response, `cx` searches a CSE site.
+//!     * `type=scholar` or `type=smallweb`: web search type, a [built-in goggle][BUILTIN_GOGGLE_FILES].
 //! * [**Proxy**:][proxy_get] `GET`/`POST /proxy`, images and Search Expander files without leaking user IP.
 //! * [**Suggestions**:][om_sug] `GET /api/om_sug`, browser omnibox suggestions.
 //! * [**Feedback**:][send_signal] `POST /submit_msg`, roadmap message to Signal.
@@ -16,7 +17,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-27
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -25,11 +26,7 @@
 /*
   Import system libraries
 */
-use std::{
-    fs::read_to_string,
-    path::Path,
-    time::Instant,
-};
+use std::{fs::read_to_string, path::Path, time::Instant};
 
 /*
   Import external libraries
@@ -61,9 +58,10 @@ use prieco_core::{
     ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
     STATIC_DIR, colors, local_redirect, public_url,
     search::{
-        ranking::goggles::{load_goggles, parse_goggle},
+        ranking::goggles::{BUILTIN_GOGGLE_FILES, load_goggles, parse_goggle},
         search_db,
     },
+    url_to_id,
 };
 
 /// Where API credits can be bought.
@@ -87,6 +85,9 @@ pub struct APIParams<'r> {
     pub q: &'r str,
     /// Goggle ids.
     pub goggles: Option<&'r str>,
+    /// Web search type: 'web' (default), 'scholar' or 'smallweb'.
+    #[field(name = "type")]
+    pub web_type: Option<&'r str>,
     /// Ask other nodes too, default true.
     pub dec: Option<bool>,
     /// Add page content (first 500 characters), default false.
@@ -132,6 +133,7 @@ const LIMIT: usize = 20;
 /// * 429 when free limit is reached.
 /// * 402 when API key is invalid, or its free requests are used and it has no credits.
 /// * 404 for unknown `cx`.
+/// * 400 for unknown `type`.
 ///
 /// All with `buy` link.
 #[get("/api?<params..>")]
@@ -187,6 +189,24 @@ pub async fn api(
         None => None,
     };
 
+    // Web search type
+    let type_goggle: Option<u64> = match params.web_type.filter(|t| !t.is_empty() && *t != "web") {
+        Some(t) => match BUILTIN_GOGGLE_FILES
+            .iter()
+            .find(|(label, _, _)| label.to_lowercase().replace(' ', "") == t.to_lowercase())
+        {
+            Some((_, url, _)) => Some(url_to_id(url)),
+            None => {
+                return Err(api_error(
+                    Status::BadRequest,
+                    "Unknown type, use web, scholar or smallweb",
+                    google,
+                ));
+            }
+        },
+        None => None,
+    };
+
     // Check legibility of the request
     let polar_id: Option<String> = match api_key {
         // Resulti is unlimited AND Uruky is old (upcomming update)
@@ -228,7 +248,12 @@ pub async fn api(
 
     let decentralized = params.dec.unwrap_or(true);
 
-    let mut active_goggles = load_goggles(&get_goggle_ids(params.goggles, None));
+    let mut goggle_ids = get_goggle_ids(params.goggles, None);
+    if let Some(id) = type_goggle.filter(|id| !goggle_ids.contains(id)) {
+        goggle_ids.push(id);
+    }
+
+    let mut active_goggles = load_goggles(&goggle_ids);
     if let Some(site) = site.as_ref().filter(|s| !s.rules.trim().is_empty()) {
         active_goggles.push(std::sync::Arc::new(parse_goggle(&site.rules).rules));
     }

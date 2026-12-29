@@ -16,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-12-20
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -82,6 +82,7 @@ pub async fn mcp(
                         "query": { "type": "string" },
                         "lang": { "type": "string" },
                         "loc": { "type": "string" },
+                        "type": { "type": "string", "enum": ["web", "scholar", "smallweb"], "default": "web", "description": "Search type. scholar: only scholarly sites (papers, journals, universities). smallweb: only personal blogs and independent sites." },
                         "goggles": { "type": "string", "description": "Comma separated ids of PriEco Goggles to apply, like \"123,456\"." },
                         "dec": { "type": "boolean", "default": true, "description": "Ask other PriEco nodes too." },
                         "content": { "type": "boolean", "default": true, "description": "Include page content (first 500 characters)." }
@@ -102,6 +103,7 @@ pub async fn mcp(
                     loc: Some(args["loc"].as_str().unwrap_or("us")),
                     q: args["query"].as_str().unwrap_or(""),
                     goggles: args["goggles"].as_str(),
+                    web_type: args["type"].as_str(),
                     dec: args["dec"].as_bool(),
                     content: Some(args["content"].as_bool().unwrap_or(true)),
                     ..Default::default()
