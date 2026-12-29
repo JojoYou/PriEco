@@ -5,11 +5,13 @@
 //! * [msmarco] - MS MARCO Document, TREC DL 2019 and 2020.
 //! * [beir] - BEIR, 13 datasets.
 //! * [bright] - BRIGHT, 12 reasoning-intensive domains.
+//! * [miracl] - MIRACL, 18 languages.
 //! * [metrics] - nDCG, MRR and recall.
 
 pub mod beir;
 pub mod bright;
 pub mod metrics;
+pub mod miracl;
 pub mod msmarco;
 
 use std::{
@@ -32,7 +34,7 @@ use crate::{
 /// Run name in TREC run files.
 const RUN_TAG: &str = "prieco";
 /// Pipeline stages in the order they run, 'run_<set>.<stage>.trec' files.
-const STAGES: [&str; 6] = ["tantivy", "ivf", "rrf", "rerank", "hand", "pagerank"];
+pub const STAGES: [&str; 6] = ["tantivy", "ivf", "rrf", "rerank", "hand", "pagerank"];
 
 /// Scored run files: run path → (newest change of run, qrels and excluded file, judged queries).
 /// Only new or changed files are read again.

@@ -33,6 +33,7 @@ use std::{
     fs::{read_dir, read_to_string},
     io::Cursor,
     net::IpAddr,
+    path::PathBuf,
     time::Duration as STD_DURATION,
 };
 
@@ -2151,7 +2152,7 @@ pub struct BlogPost {
     pub title: String,
     /// Description.
     pub desc: String,
-    /// File name without '.md'.
+    /// Path in [BLOG_POSTS_DIR] without '.md'.
     pub slug: String,
     /// 'YYYY-M-D'.
     pub date: String,
@@ -2168,12 +2169,22 @@ pub struct BlogPost {
 /// Blog, `GET /blog`. Newest posts first.
 #[get("/blog")]
 pub fn blog(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
-    let mut posts: Vec<BlogPost> = read_dir(BLOG_POSTS_DIR)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| read_post(entry.file_name().to_str()?.strip_suffix(".md")?))
-        .collect();
+    let mut posts: Vec<BlogPost> = Vec::new();
+    let mut dirs = vec![PathBuf::from(BLOG_POSTS_DIR)];
+    while let Some(dir) = dirs.pop() {
+        for path in read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+            if path.is_dir() {
+                dirs.push(path);
+            } else if let Some(post) = path
+                .strip_prefix(BLOG_POSTS_DIR)
+                .ok()
+                .and_then(|path| path.to_str()?.strip_suffix(".md"))
+                .and_then(read_post)
+            {
+                posts.push(post);
+            }
+        }
+    }
 
     posts.sort_by(|a, b| b.date.cmp(&a.date));
 
@@ -2186,18 +2197,21 @@ pub fn blog(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     Template::render("web/blog/index", context)
 }
 
-/// Blog post, `GET /blog/<slug>`.
+/// Blog post, `GET /blog/<subdirs>/<slug>`.
 ///
 /// # Errors
 ///
 /// 404 when post doesn't exist.
-#[get("/blog/<slug>")]
+#[get("/blog/<slug..>")]
 pub fn blog_post(
-    slug: &str,
+    slug: PathBuf,
     cookie_jar: &CookieJar<'_>,
     host: &Host,
 ) -> Result<Template, NotFound<String>> {
-    let post = read_post(slug).ok_or_else(|| NotFound("Blog post not found".to_string()))?;
+    let post = slug
+        .to_str()
+        .and_then(read_post)
+        .ok_or_else(|| NotFound("Blog post not found".to_string()))?;
 
     let mut context: HashMap<String, RocketValue> = HashMap::from([
         (
@@ -2215,12 +2229,22 @@ pub fn blog_post(
 /// Blog RSS with full posts, `GET /blog/rss.xml`.
 #[get("/blog/rss.xml")]
 pub fn rss_feed() -> (ContentType, String) {
-    let mut posts: Vec<BlogPost> = read_dir(BLOG_POSTS_DIR)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| read_post(entry.file_name().to_str()?.strip_suffix(".md")?))
-        .collect();
+    let mut posts: Vec<BlogPost> = Vec::new();
+    let mut dirs = vec![PathBuf::from(BLOG_POSTS_DIR)];
+    while let Some(dir) = dirs.pop() {
+        for path in read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+            if path.is_dir() {
+                dirs.push(path);
+            } else if let Some(post) = path
+                .strip_prefix(BLOG_POSTS_DIR)
+                .ok()
+                .and_then(|path| path.to_str()?.strip_suffix(".md"))
+                .and_then(read_post)
+            {
+                posts.push(post);
+            }
+        }
+    }
 
     posts.sort_by(|a, b| b.date.cmp(&a.date));
 
@@ -2293,12 +2317,24 @@ pub fn sitemap() -> (ContentType, String) {
         ));
     }
 
-    for post in read_dir(BLOG_POSTS_DIR)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| read_post(entry.file_name().to_str()?.strip_suffix(".md")?))
-    {
+    let mut posts: Vec<BlogPost> = Vec::new();
+    let mut dirs = vec![PathBuf::from(BLOG_POSTS_DIR)];
+    while let Some(dir) = dirs.pop() {
+        for path in read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+            if path.is_dir() {
+                dirs.push(path);
+            } else if let Some(post) = path
+                .strip_prefix(BLOG_POSTS_DIR)
+                .ok()
+                .and_then(|path| path.to_str()?.strip_suffix(".md"))
+                .and_then(read_post)
+            {
+                posts.push(post);
+            }
+        }
+    }
+
+    for post in posts {
         let lastmod = Date::parse(
             &post.date,
             format_description!("[year]-[month padding:none]-[day padding:none]"),
@@ -2325,18 +2361,19 @@ pub fn sitemap() -> (ContentType, String) {
     )
 }
 
-/// Reads `<slug>.md` from [BLOG_POSTS_DIR]: the `---` front matter (title, date, desc, image)
+/// Reads `<slug>.md` from [BLOG_POSTS_DIR] or its subdirectories: the `---` front matter (title, date, desc, image)
 /// and the Markdown, with an anchor and a sidebar section for every `##` heading.
 ///
 /// # Returns
 ///
-/// None for a missing post or a slug with other than ASCII letters, digits, '-' and '_'.
+/// None for a missing post or a slug with an empty '/'-separated part or other than ASCII letters, digits, '-', '_' and '/'.
 fn read_post(slug: &str) -> Option<BlogPost> {
-    if slug.is_empty()
-        || !slug
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
+    if !slug.split('/').all(|part| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    }) {
         return None;
     }
 

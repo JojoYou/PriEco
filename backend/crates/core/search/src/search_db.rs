@@ -25,6 +25,7 @@
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicU32, Ordering as AtomicOrdering},
@@ -46,7 +47,9 @@ use tantivy::{
     DocAddress, DocId, Score, SegmentReader, Term,
     collector::{TopNComputer, sort_key::NaturalComparator},
     columnar::Column,
-    query::{BooleanQuery, BoostQuery, EnableScoring, Occur, Query, TermQuery, TermSetQuery},
+    query::{
+        BooleanQuery, BoostQuery, EnableScoring, Occur, PhraseQuery, Query, TermQuery, TermSetQuery,
+    },
     schema::{IndexRecordOption, Value},
     tokenizer::TokenStream,
 };
@@ -66,7 +69,7 @@ use prieco_core_base::{
     work::{self, Work, WorkMeter},
 };
 use prieco_core_base::{favicon_url, get_domain};
-use prieco_core_index::{PAGERANK, PRIECO_INDEX, PriecoIndex, VECTOR_CENTROPOIDS};
+use prieco_core_index::{PAGERANK, PRIECO_INDEX, PriecoIndex, VECTOR_CENTROPOIDS, stem_text};
 use prieco_core_meta::META_DECODER;
 use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 
@@ -79,6 +82,8 @@ const FTS_DEADLINE: Duration = Duration::from_secs(1);
 const RARE_DOCS: u64 = 100_000;
 /// Queries with more words are long, LLM questions and pasted text.
 const LONG_QUERY_WORDS: usize = 20;
+/// Exists: stemmed fields aren't searched, to compare benchmarks with and without stems.
+const NO_STEM_FILE: &str = "runtime/no_stem.txt";
 /// Max vector results.
 const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
@@ -1073,7 +1078,7 @@ static SITE_EXTRACT_RE: Lazy<Regex> =
 fn search_tantivy(
     index: &PriecoIndex,
     query_text: &str,
-    _lang: &str,
+    lang: &str,
     loc: &str,
     intent: &QueryIntent,
     limit: usize,
@@ -1133,7 +1138,7 @@ fn search_tantivy(
 
     let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
     if !clean_query_text.trim().is_empty() || site_hashes.is_empty() {
-        let parsed_query = flat_query(index, &clean_query_text)
+        let parsed_query = flat_query(index, &clean_query_text, lang)
             .unwrap_or_else(|| index.query_parser.parse_query_lenient(&clean_query_text).0);
 
         clauses.push((Occur::Must, parsed_query));
@@ -1284,22 +1289,35 @@ const FTS_FIELDS: [(&str, f32); 4] = [
     ("keywords", 2.0),
 ];
 
+/// Stemmed fields with their boosts, half of the exact ones.
+const STEM_FIELDS: [(&str, f32); 2] = [("title_stem", 0.75), ("content_stem", 0.5)];
+
+/// Phrase boosts of the whole query, in order with at most [PHRASE_SLOP] words between.
+const PHRASE_FIELDS: [(&str, f32); 2] = [("title", 3.0), ("content", 1.5)];
+const PHRASE_SLOP: u32 = 2;
+/// Queries with more tokens get no phrase boost.
+const PHRASE_TOKENS: usize = 10;
+
 /// # Builds a flat term query
 ///
-/// Same scores as the query parser makes for plain words,
-/// but words in at most [RARE_DOCS] pages are required, at least one of them,
-/// and other words only add score. Without this mix every field term is a direct clause,
-/// so Tantivy can use Block-WAND.
+/// Same scores as the query parser makes for plain words, every word matches any field.
+/// A word in at most [RARE_DOCS] pages is rare. With rare words, at least one of them is required
+/// and other words only add score. Without, most words are required: all of up to 3,
+/// one in 4 can miss on longer queries, long queries ([LONG_QUERY_WORDS]) require none.
+/// A word that becomes more tokens, like 'spawn_blocking', is a phrase of them.
+/// The whole query as a phrase ([PHRASE_FIELDS]) adds score.
+/// When the index has [STEM_FIELDS], stems of a word ([stem_text]) match it too.
 ///
 /// # Arguments
 ///
 /// * `index` - Index to search.
 /// * `text` - Search query.
+/// * `lang` - Query language, picks the stemmer.
 ///
 /// # Returns
 ///
-/// `None` for operators, a word that becomes more tokens or no tokens, the parser handles those.
-fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
+/// `None` for operators or no tokens, the parser handles those.
+fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Query>> {
     if text.contains([
         '"', '\'', ':', '(', ')', '[', ']', '{', '}', '^', '*', '~', '\\',
     ]) || text
@@ -1312,47 +1330,184 @@ fn flat_query(index: &PriecoIndex, text: &str) -> Option<Box<dyn Query>> {
     let schema = index.tantivy.schema();
     let content = schema.get_field("content").ok()?;
     let searcher = index.reader.searcher();
-    let mut clauses: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-    let mut rare: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-    for (name, boost) in FTS_FIELDS {
-        let field = schema.get_field(name).ok()?;
-        let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
+    let words: Vec<&str> = text.split_whitespace().collect();
 
-        for word in text.split_whitespace() {
-            let mut terms = Vec::new();
-            analyzer
-                .token_stream(word)
-                .process(&mut |token| terms.push(Term::from_field_text(field, &token.text)));
+    // Stems
+    // Stems of the whole query, so its language is detected once, split per word by token count
+    let content_stem = schema
+        .get_field("content_stem")
+        .ok()
+        .filter(|_| !Path::new(NO_STEM_FILE).exists());
+    let stemmed = if content_stem.is_some() {
+        stem_text(text, lang)
+    } else {
+        String::new()
+    };
+    let stems: Vec<&str> = stemmed.split_whitespace().collect();
+    let stem_counts: Vec<usize> = words
+        .iter()
+        .map(|word| stem_text(word, "en").split_whitespace().count())
+        .collect();
+    let stems_aligned = stem_counts.iter().sum::<usize>() == stems.len();
 
-            if terms.len() > 1 {
-                return None;
+    // Words
+    // Every word is one group of its field and stem matches, with its pages count
+    let mut groups: Vec<(u64, Box<dyn Query>)> = Vec::new();
+    let mut stem_start = 0;
+    for (i, word) in words.iter().enumerate() {
+        let mut alternatives: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+        let mut docs: u64 = 0;
+        for (name, boost) in FTS_FIELDS {
+            let field = schema.get_field(name).ok()?;
+            let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
+            let mut terms: Vec<(usize, Term)> = Vec::new();
+            analyzer.token_stream(word).process(&mut |token| {
+                terms.push((token.position, Term::from_field_text(field, &token.text)))
+            });
+            if terms.is_empty() {
+                continue;
             }
 
-            for term in terms {
-                let content_term = Term::from_field_text(content, term.value().as_str()?);
-                let docs = searcher.doc_freq(&content_term).unwrap_or(0);
-                let list = if (1..=RARE_DOCS).contains(&docs) {
-                    &mut rare
-                } else {
-                    &mut clauses
-                };
-                let term_query: Box<dyn Query> =
-                    Box::new(TermQuery::new(term, IndexRecordOption::WithFreqs));
-                list.push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
+            if name == "content" {
+                docs = terms
+                    .iter()
+                    .map(|(_, term)| searcher.doc_freq(term).unwrap_or(0))
+                    .min()
+                    .unwrap_or(0);
+            }
+            let query: Box<dyn Query> = if terms.len() == 1 {
+                Box::new(TermQuery::new(
+                    terms.remove(0).1,
+                    IndexRecordOption::WithFreqs,
+                ))
+            } else {
+                Box::new(PhraseQuery::new_with_offset(terms))
+            };
+            alternatives.push((Occur::Should, Box::new(BoostQuery::new(query, boost))));
+        }
+
+        if let Some(content_stem) = content_stem {
+            let word_stems: Vec<String> = if stems_aligned {
+                stems[stem_start..stem_start + stem_counts[i]]
+                    .iter()
+                    .map(|stem| stem.to_string())
+                    .collect()
+            } else if stems.is_empty() {
+                Vec::new()
+            } else {
+                stem_text(word, lang)
+                    .split_whitespace()
+                    .map(String::from)
+                    .collect()
+            };
+            stem_start += stem_counts[i];
+
+            for (name, boost) in STEM_FIELDS {
+                let field = schema.get_field(name).ok()?;
+                let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
+                for stem in &word_stems {
+                    let mut terms = Vec::new();
+                    analyzer
+                        .token_stream(stem)
+                        .process(&mut |token| terms.push(token.text.clone()));
+
+                    for term_text in terms {
+                        if docs == 0 && name == "content_stem" {
+                            docs = searcher
+                                .doc_freq(&Term::from_field_text(content_stem, &term_text))
+                                .unwrap_or(0);
+                        }
+                        let term_query: Box<dyn Query> = Box::new(TermQuery::new(
+                            Term::from_field_text(field, &term_text),
+                            IndexRecordOption::WithFreqs,
+                        ));
+                        alternatives
+                            .push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
+                    }
+                }
             }
         }
+
+        if !alternatives.is_empty() {
+            groups.push((docs, Box::new(BooleanQuery::new(alternatives))));
+        }
+    }
+    if groups.is_empty() {
+        return None;
     }
 
-    if clauses.is_empty() {
-        clauses = rare;
-    } else if !rare.is_empty() {
-        let required: Box<dyn Query> = Box::new(BooleanQuery::new(rare));
-        return Some(clauses.into_iter().fold(required, |query, common| {
-            Box::new(BooleanQuery::new(vec![(Occur::Must, query), common]))
-        }));
+    // Phrase
+    // Whole query in order, only when every token is in some page
+    let mut phrases: Vec<(Occur, Box<dyn Query>)> = Vec::new();
+    for (name, boost) in PHRASE_FIELDS {
+        let field = schema.get_field(name).ok()?;
+        let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
+        let mut terms: Vec<(usize, Term)> = Vec::new();
+        analyzer.token_stream(text).process(&mut |token| {
+            terms.push((token.position, Term::from_field_text(field, &token.text)))
+        });
+        if !(2..=PHRASE_TOKENS).contains(&terms.len())
+            || terms.iter().any(|(_, term)| {
+                let content_term =
+                    Term::from_field_text(content, term.value().as_str().unwrap_or(""));
+                searcher.doc_freq(&content_term).unwrap_or(0) == 0
+            })
+        {
+            continue;
+        }
+
+        let query: Box<dyn Query> =
+            Box::new(PhraseQuery::new_with_offset_and_slop(terms, PHRASE_SLOP));
+        phrases.push((Occur::Should, Box::new(BoostQuery::new(query, boost))));
     }
 
-    (!clauses.is_empty()).then(|| Box::new(BooleanQuery::new(clauses)) as Box<dyn Query>)
+    // Required words
+    // At least one rare word, else most found words, the rest only adds score
+    let (rare, common): (Vec<_>, Vec<_>) = groups
+        .into_iter()
+        .partition(|(docs, _)| (1..=RARE_DOCS).contains(docs));
+    let found = common.iter().filter(|(docs, _)| *docs > 0).count();
+    let (required, scoring): (Box<dyn Query>, Vec<(Occur, Box<dyn Query>)>) = if !rare.is_empty() {
+        let required = Box::new(BooleanQuery::new(
+            rare.into_iter()
+                .map(|(_, query)| (Occur::Should, query))
+                .collect(),
+        ));
+        let scoring = common
+            .into_iter()
+            .map(|(_, query)| (Occur::Should, query))
+            .chain(phrases)
+            .collect();
+        (required, scoring)
+    } else if found >= 2 && words.len() <= LONG_QUERY_WORDS {
+        let minimum = if found <= 3 { found } else { found - found / 4 };
+        let (found_groups, missing): (Vec<_>, Vec<_>) =
+            common.into_iter().partition(|(docs, _)| *docs > 0);
+        let required = Box::new(BooleanQuery::with_minimum_required_clauses(
+            found_groups
+                .into_iter()
+                .map(|(_, query)| (Occur::Should, query))
+                .collect(),
+            minimum,
+        ));
+        let scoring = missing
+            .into_iter()
+            .map(|(_, query)| (Occur::Should, query))
+            .chain(phrases)
+            .collect();
+        (required, scoring)
+    } else {
+        return Some(Box::new(BooleanQuery::new(
+            common
+                .into_iter()
+                .map(|(_, query)| (Occur::Should, query))
+                .collect(),
+        )));
+    };
+
+    Some(scoring.into_iter().fold(required, |query, should| {
+        Box::new(BooleanQuery::new(vec![(Occur::Must, query), should]))
+    }))
 }
 
 /* Helper functions*/

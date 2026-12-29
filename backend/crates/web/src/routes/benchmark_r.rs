@@ -15,16 +15,73 @@ th:first-child,td:first-child{text-align:left}\
 tr:hover td{filter:brightness(.96)}\
 .link{color:#1a0dab;text-decoration:none}\
 .link:hover{text-decoration:underline}\
+p,dl{max-width:60rem;line-height:1.5;color:#424a53}\
+dt{font-weight:600;color:#1f2328}\
+dd{margin:0 0 .5rem 1rem}\
 </style>";
 
-/// Score cell tinted from red at 0 to green at 1.
-fn score_cell(value: f64) -> String {
-    let hue = (value.clamp(0.0, 1.0) * 120.0).round() as u32;
-    format!(
-        "<td style=\"background:hsl({},70%,88%)\">{:.4}</td>",
-        hue, value
-    )
-}
+/// Dataset groups: name prefix, title, what the group measures.
+const GROUPS: [(&str, &str, &str); 4] = [
+    (
+        "msmarco",
+        "MS MARCO",
+        "Real Bing queries, short and keyword-like. The closest to what people type into PriEco.",
+    ),
+    (
+        "beir_",
+        "BEIR",
+        "Search outside the web: science, medicine, finance, arguments and news. Shows whether ranking works in any domain.",
+    ),
+    (
+        "bright_",
+        "BRIGHT",
+        "Long questions like LLM and MCP agents send, where the answer needs reasoning, not word matching. Low scores are normal here.",
+    ),
+    (
+        "miracl_",
+        "MIRACL",
+        "Wikipedia questions in 18 languages, judged by native speakers. Shows search outside English, stemming included.",
+    ),
+];
+
+/// Metric groups: title, columns, what they measure.
+const METRIC_GROUPS: [(&str, usize, &str); 4] = [
+    (
+        "Top result",
+        2,
+        "Success@1 and MRR@10: is a relevant page first, and how high is the first one. What an agent reading one result gets.",
+    ),
+    (
+        "First page",
+        4,
+        "nDCG@10, P@10, ERR@10 and Success@10: how good the top 10 are, by order and grade. nDCG@10 is the score papers compare.",
+    ),
+    (
+        "Recall",
+        4,
+        "Recall@20, MAP@20, R-Prec and bpref: how many relevant pages are found at all, what the reranker can still lift. bpref counts the whole run, stage runs are longer, so it isn't colored.",
+    ),
+    (
+        "Data",
+        2,
+        "Judged@10: share of the top 10 that has a judgement, low means true scores may be higher. Queries: queries scored.",
+    ),
+];
+
+/// Metric columns in [METRIC_GROUPS] order, `true` when the cell is colored.
+const METRICS: [(&str, bool); 11] = [
+    ("Success@1", true),
+    ("MRR@10", true),
+    ("nDCG@10", true),
+    ("P@10", true),
+    ("ERR@10", true),
+    ("Success@10", true),
+    ("Recall@20", true),
+    ("MAP@20", true),
+    ("R-Prec", true),
+    ("bpref", false),
+    ("Judged@10", false),
+];
 
 #[get("/benchmark")]
 pub async fn benchmark_r() -> RawHtml<String> {
@@ -49,44 +106,135 @@ pub async fn benchmark_r() -> RawHtml<String> {
     out.push_str(STYLE);
     out.push_str("</head><body>");
 
-    let mut last_dataset = "";
-    for (dataset, set, judged) in &evaluated {
-        if *dataset != last_dataset {
-            if !last_dataset.is_empty() {
-                out.push_str("</table>");
+    // Legend
+    out.push_str("<p>Pages are cut to the crawler limits (title 60, description 160, content 500 characters), so scores are below published ones. Colors compare the rows of one table: green is the best value of a column, red the worst.</p><dl>");
+    for (title, _, about) in METRIC_GROUPS {
+        out.push_str(&format!("<dt>{}</dt><dd>{}</dd>", title, about));
+    }
+    out.push_str("</dl>");
+
+    // Scores
+    // Every metric of every run, cells are colored from min to max of their table column
+    let rows: Vec<(&str, &str, [f64; 11], usize)> = evaluated
+        .iter()
+        .map(|(dataset, set, judged)| {
+            (
+                *dataset,
+                set.as_str(),
+                [
+                    quality::metrics::success(judged, 1),
+                    quality::metrics::mrr(judged, 10),
+                    quality::metrics::ndcg(judged, 10),
+                    quality::metrics::precision(judged, 10),
+                    quality::metrics::err(judged, 10),
+                    quality::metrics::success(judged, 10),
+                    quality::metrics::recall(judged, 20),
+                    quality::metrics::map(judged, 20),
+                    quality::metrics::r_precision(judged),
+                    quality::metrics::bpref(judged),
+                    quality::metrics::judged_at(judged, 10),
+                ],
+                judged.len(),
+            )
+        })
+        .collect();
+    let cell = |value: f64, min: f64, max: f64| -> String {
+        if max - min < 1e-9 {
+            return format!("<td>{:.4}</td>", value);
+        }
+
+        let hue = ((value - min) / (max - min) * 120.0).round() as u32;
+        format!(
+            "<td style=\"background:hsl({},70%,88%)\">{:.4}</td>",
+            hue, value
+        )
+    };
+    let mut header = String::from("<tr><th rowspan=\"2\">Set</th>");
+    for (title, columns, _) in METRIC_GROUPS {
+        header.push_str(&format!("<th colspan=\"{}\">{}</th>", columns, title));
+    }
+    header.push_str("</tr><tr>");
+    for (name, _) in METRICS {
+        header.push_str(&format!("<th>{}</th>", name));
+    }
+    header.push_str("<th>Queries</th></tr>");
+
+    for (prefix, title, about) in GROUPS {
+        let group: Vec<&(&str, &str, [f64; 11], usize)> = rows
+            .iter()
+            .filter(|row| row.0.starts_with(prefix))
+            .collect();
+        if group.is_empty() {
+            continue;
+        }
+        out.push_str(&format!("<h1>{}</h1><p>{}</p>", title, about));
+
+        // Group summary
+        // Mean nDCG@10, Success@1 and Recall@20 of the group's datasets per stage
+        let mut summary: Vec<(&str, [f64; 3], usize)> = Vec::new();
+        for stage in std::iter::once("final").chain(quality::STAGES) {
+            let stage_rows: Vec<&&(&str, &str, [f64; 11], usize)> = group
+                .iter()
+                .filter(|row| row.1.split_once('.').map_or("final", |(_, s)| s) == stage)
+                .collect();
+            if stage_rows.is_empty() {
+                continue;
             }
 
+            let count = stage_rows.len() as f64;
+            let mut means = [0.0; 3];
+            for row in &stage_rows {
+                means[0] += row.2[2] / count;
+                means[1] += row.2[0] / count;
+                means[2] += row.2[6] / count;
+            }
+            summary.push((stage, means, stage_rows.len()));
+        }
+        out.push_str("<h3>Summary</h3><table><tr><th>Stage</th><th>nDCG@10</th><th>Success@1</th><th>Recall@20</th><th>Datasets</th></tr>");
+        for (stage, means, count) in &summary {
+            out.push_str(&format!("<tr><td>{}</td>", stage));
+            for (i, mean) in means.iter().enumerate() {
+                let min = summary.iter().map(|row| row.1[i]).fold(f64::MAX, f64::min);
+                let max = summary.iter().map(|row| row.1[i]).fold(f64::MIN, f64::max);
+                out.push_str(&cell(*mean, min, max));
+            }
+            out.push_str(&format!("<td>{}</td></tr>", count));
+        }
+        out.push_str("</table>");
+
+        // Datasets
+        for table in group.chunk_by(|a, b| a.0 == b.0) {
+            let dataset = table[0].0;
             let compare = if dataset.starts_with("bright_") {
                 "https://arxiv.org/abs/2407.12883"
             } else if dataset.starts_with("beir_") {
                 "https://arxiv.org/abs/2104.08663"
+            } else if dataset.starts_with("miracl_") {
+                "https://arxiv.org/abs/2210.09984"
             } else {
                 "https://microsoft.github.io/MSMARCO-Document-Ranking-Submissions/leaderboard/"
             };
+            out.push_str(&format!(
+                "<h3><a class=\"link\" href=\"{}\">{}</a></h3><table>",
+                compare, dataset
+            ));
+            out.push_str(&header);
 
-            out.push_str(&format!("<h1><a class=\"link\" href=\"{}\">{}</a></h1>", compare, dataset));
-            out.push_str("<table><tr><th>Set</th><th>nDCG@10</th><th>MRR@10</th><th>MAP@20</th><th>P@10</th><th>Recall@20</th><th>Success@1</th><th>Success@10</th><th>Judged@10</th><th>R-Prec</th><th>ERR@10</th><th>bpref</th><th>Queries</th></tr>");
-            last_dataset = dataset;
+            for (_, set, metrics, queries) in table {
+                out.push_str(&format!("<tr><td>{}</td>", set));
+                for (i, (_, colored)) in METRICS.iter().enumerate() {
+                    if *colored {
+                        let min = table.iter().map(|row| row.2[i]).fold(f64::MAX, f64::min);
+                        let max = table.iter().map(|row| row.2[i]).fold(f64::MIN, f64::max);
+                        out.push_str(&cell(metrics[i], min, max));
+                    } else {
+                        out.push_str(&format!("<td>{:.4}</td>", metrics[i]));
+                    }
+                }
+                out.push_str(&format!("<td>{}</td></tr>", queries));
+            }
+            out.push_str("</table>");
         }
-        out.push_str(&format!(
-            "<tr><td>{}</td>{}{}{}{}{}{}{}{}{}<td>{:.4}</td>{}<td>{}</td></tr>",
-            set,
-            score_cell(quality::metrics::ndcg(judged, 10)),
-            score_cell(quality::metrics::mrr(judged, 10)),
-            score_cell(quality::metrics::map(judged, 20)),
-            score_cell(quality::metrics::precision(judged, 10)),
-            score_cell(quality::metrics::recall(judged, 20)),
-            score_cell(quality::metrics::success(judged, 1)),
-            score_cell(quality::metrics::success(judged, 10)),
-            score_cell(quality::metrics::judged_at(judged, 10)),
-            score_cell(quality::metrics::r_precision(judged)),
-            quality::metrics::err(judged, 10),
-            score_cell(quality::metrics::bpref(judged)),
-            judged.len()
-        ));
-    }
-    if !last_dataset.is_empty() {
-        out.push_str("</table>");
     }
 
     out.push_str("<h1>Latency</h1>");

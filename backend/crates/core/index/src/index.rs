@@ -1,13 +1,14 @@
 //! # Index
 //!
 //! [PRIECO_INDEX] = Tantivy ([TANTIVY_INDEX]) + meta + IVF vectors.
+//! [next_tantivy_schema] adds stemmed fields, filled with [stem_text].
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-29
 
 /*
   Import system libraries
@@ -21,6 +22,7 @@ use std::sync::Arc;
 */
 use charabia::{Tokenizer as CHARABIA_TOKENIZER, TokenizerBuilder};
 use fjall::{Database as FJALL_DATABASE, Keyspace};
+use frostem::Stemmer;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use tantivy::directory::MmapDirectory;
@@ -80,6 +82,8 @@ fn tantivy_schema() -> Schema {
 /// Schema being tried, used by [PriecoIndex::open] (benchmark) and the reindex.
 ///
 /// Becomes [tantivy_schema] after the official index is reindexed with it.
+/// Adds fast `doc_id` and `title_stem`, `content_stem`,
+/// text of [stem_text] with frequencies only, no positions.
 pub fn next_tantivy_schema() -> Schema {
     let mut builder = Schema::builder();
 
@@ -95,6 +99,15 @@ pub fn next_tantivy_schema() -> Schema {
     builder.add_text_field("description", text_opts.clone());
     builder.add_text_field("content", text_opts.clone());
     builder.add_text_field("keywords", text_opts);
+
+    // Stemmed text
+    let stemmed = TextFieldIndexing::default()
+        .set_tokenizer("multilingual")
+        .set_index_option(IndexRecordOption::WithFreqs);
+    let stem_opts = TextOptions::default().set_indexing_options(stemmed);
+
+    builder.add_text_field("title_stem", stem_opts.clone());
+    builder.add_text_field("content_stem", stem_opts);
 
     builder.add_text_field("lang", STRING | FAST);
     builder.add_text_field("loc", STRING | FAST);
@@ -362,4 +375,60 @@ impl TANTIVY_TOKENIZER for Multilingual {
             .collect();
         MultiStream(tokens.into_iter(), None)
     }
+}
+
+/// Word splitter of [stem_text].
+static STEM_TOKENIZER: Lazy<Multilingual> = Lazy::new(Multilingual::new);
+
+/// Stems every word of a text with the Snowball stemmer of its language.
+///
+/// Words are split by [Multilingual], stemmed from their original lowercased form,
+/// so stemmers see diacritics, and joined with spaces.
+/// The stemmed fields fold the result with [Multilingual] again.
+/// Language without a stemmer ('all', empty) is detected from the first word.
+///
+/// # Arguments
+///
+/// * `text` - Page text or query.
+/// * `lang` - Language code like 'en', 'cs' or 'ces'.
+///
+/// # Returns
+///
+/// Stemmed words, empty when no stemmer fits the language.
+///
+/// # Panics
+///
+/// Only if system runs out of memory.
+pub fn stem_text(text: &str, lang: &str) -> String {
+    let mut tokens = STEM_TOKENIZER
+        .0
+        .tokenize(text)
+        .filter(|t| t.is_word())
+        .peekable();
+
+    // Stemmer of the language, else of the detected one
+    let stemmer = match Stemmer::try_from_name(lang) {
+        Ok(stemmer) => stemmer,
+        Err(_) => match tokens
+            .peek()
+            .and_then(|t| t.language)
+            .and_then(|l| Stemmer::try_from_name(l.code()).ok())
+        {
+            Some(stemmer) => stemmer,
+            None => return String::new(),
+        },
+    };
+
+    // Stem words
+    let mut stemmed = String::with_capacity(text.len());
+    for token in tokens {
+        let word = match text.get(token.byte_start..token.byte_end) {
+            Some(word) => word.to_lowercase(),
+            None => continue,
+        };
+        stemmed.push_str(&stemmer.stem(&word));
+        stemmed.push(' ');
+    }
+
+    stemmed
 }

@@ -29,7 +29,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-03-05
-//! * Last Modified: 2026-11-24
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -60,7 +60,7 @@ use zstd::stream::Encoder as ZstdEncoder;
 /*
   Import own libraries
 */
-use crate::{PriecoIndex, VECTOR_CENTROPOIDS};
+use crate::{PriecoIndex, VECTOR_CENTROPOIDS, stem_text};
 use prieco_core_base::{
     ID_SIZE, RECORD_SIZE, SKIP_MERGE_FILE, VECTOR_DIM, WebDocument, file_exists, get_dir_size,
     icons, url_to_domain_id, url_to_id,
@@ -225,6 +225,15 @@ pub fn run_in(
     let safe_s_field = schema.get_field("safe_s").unwrap();
     let intent_field = schema.get_field("intent").unwrap();
 
+    // Stemmed fields, only in [crate::next_tantivy_schema]
+    let stem_fields = match (
+        schema.get_field("title_stem"),
+        schema.get_field("content_stem"),
+    ) {
+        (Ok(title), Ok(content)) => Some((title, content)),
+        _ => None,
+    };
+
     let mut compressor = match &*META_DICTIONARY {
         Some(dict) => zstd::bulk::Compressor::with_dictionary(3, dict)?,
         None => zstd::bulk::Compressor::new(3)?,
@@ -315,7 +324,7 @@ pub fn run_in(
                 index.meta_ks.insert(id.to_be_bytes(), &compressed_doc)?;
 
                 /* Tantivy */
-                writer.lock().add_document(tantivy::doc!(
+                let mut tantivy_doc = tantivy::doc!(
                     doc_id_field => id,
                     domain_id_field => url_to_domain_id(&url),
                     title_field => doc.title.clone(),
@@ -327,7 +336,12 @@ pub fn run_in(
                     date_field => doc.date,
                     safe_s_field => doc.safe_s,
                     intent_field => doc.intent as u64
-                ))?;
+                );
+                if let Some((title, content)) = stem_fields {
+                    tantivy_doc.add_text(title, stem_text(&doc.title, &doc.lang));
+                    tantivy_doc.add_text(content, stem_text(&doc.content, &doc.lang));
+                }
+                writer.lock().add_document(tantivy_doc)?;
 
                 if !vector.iter().all(|&val| val == 0.0) {
                     vector_idx_buffer.insert(id, vector);

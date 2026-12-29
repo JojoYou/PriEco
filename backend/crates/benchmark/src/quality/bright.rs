@@ -234,10 +234,7 @@ fn corpus(
 ///
 /// * File is missing or isn't parquet.
 /// * `row_fn` failed.
-fn rows(
-    path: &Path,
-    row_fn: &mut dyn FnMut(&Row) -> Result<(), BoxError>,
-) -> Result<(), BoxError> {
+fn rows(path: &Path, row_fn: &mut dyn FnMut(&Row) -> Result<(), BoxError>) -> Result<(), BoxError> {
     for row in SerializedFileReader::try_from(File::open(path)?)? {
         row_fn(&row?)?;
     }

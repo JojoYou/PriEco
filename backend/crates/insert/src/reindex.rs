@@ -1,6 +1,7 @@
 //! # Reindex (temporary)
 //!
 //! Builds a new Tantivy index from meta storage, with [next_tantivy_schema].
+//! Stemmed fields are filled with [stem_text] in the page's language.
 //!
 //! ## Architecture
 //!
@@ -14,7 +15,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-04
-//! * Last Modified: 2026-12-04
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -43,7 +44,7 @@ use tantivy::{
   Import own libraries
 */
 use prieco_core_base::{WebDocument, icons, url_to_domain_id};
-use prieco_core_index::{Multilingual, next_tantivy_schema};
+use prieco_core_index::{Multilingual, next_tantivy_schema, stem_text};
 use prieco_core_meta::META_DECODER;
 
 /*
@@ -107,6 +108,8 @@ pub fn run(
     let date_field = schema.get_field("date")?;
     let safe_s_field = schema.get_field("safe_s")?;
     let intent_field = schema.get_field("intent")?;
+    let title_stem_field = schema.get_field("title_stem")?;
+    let content_stem_field = schema.get_field("content_stem")?;
 
     let mut writer: IndexWriter = index.writer_with_num_threads(WRITER_THREADS, WRITER_HEAP)?;
     writer.set_merge_policy(Box::new(NoMergePolicy));
@@ -152,6 +155,8 @@ pub fn run(
                 Some(tantivy::doc!(
                     doc_id_field => id,
                     domain_id_field => url_to_domain_id(&doc.url),
+                    title_stem_field => stem_text(&doc.title, &doc.lang),
+                    content_stem_field => stem_text(&doc.content, &doc.lang),
                     title_field => doc.title,
                     description_field => doc.description,
                     content_field => doc.content,

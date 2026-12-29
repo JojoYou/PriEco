@@ -1,6 +1,7 @@
 //! # Dataset Index
 //!
 //! Builds and opens the own index of a [Dataset], see [crate::dataset].
+//! Pages get the crawler limits: title 60, description 160 and content 500 characters.
 
 /*
   Import system libraries
@@ -40,8 +41,11 @@ use prieco_core::{
 */
 /// Documents per inserter '.zip'.
 const DOCS_PER_ZIP: usize = 100_000;
-/// Body characters used as description.
-const DESCRIPTION_CHARS: usize = 300;
+/// Crawler limits, so benchmark pages look like pages of the official index.
+/// Longer title and description end with '...' within the limit.
+const TITLE_CHARS: usize = 60;
+const DESCRIPTION_CHARS: usize = 160;
+const CONTENT_CHARS: usize = 500;
 
 /// Documents embedded in one model run.
 const EMBED_BATCH: usize = 128;
@@ -323,11 +327,26 @@ fn convert(dataset: &Dataset, service: &EmbeddingService) -> Result<usize, BoxEr
             return Ok(());
         }
 
-        batch.push(Doc {
-            title: clean(&doc.title),
-            body: clean(&doc.body),
-            ..doc
-        });
+        // Crawler limits
+        // Title like the crawler cuts it, body whitespace collapsed and cut
+        let title = clean(&doc.title);
+        let title = if title.chars().count() > TITLE_CHARS {
+            format!(
+                "{}...",
+                title.chars().take(TITLE_CHARS - 3).collect::<String>()
+            )
+        } else {
+            title
+        };
+        let body: String = clean(&doc.body)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(CONTENT_CHARS)
+            .collect();
+
+        batch.push(Doc { title, body, ..doc });
         if batch.len() == EMBED_BATCH {
             write_batch(
                 dataset,
@@ -447,7 +466,17 @@ fn write_batch(
             *zip = Some(new_zip);
         }
 
-        let description: String = doc.body.chars().take(DESCRIPTION_CHARS).collect();
+        let description: String = if doc.body.chars().count() > DESCRIPTION_CHARS {
+            format!(
+                "{}...",
+                doc.body
+                    .chars()
+                    .take(DESCRIPTION_CHARS - 3)
+                    .collect::<String>()
+            )
+        } else {
+            doc.body.clone()
+        };
         let has_500_words = doc.body.split_whitespace().count() >= 500;
         let record = format!(
             "{}<-->{}<-->{}<-->{}<--><--><--><-->false<--><-->{}<--><-->[0, 0, 0, 0]<-->0<-->0<-->5<-->false<-->{}<-->{}\n",

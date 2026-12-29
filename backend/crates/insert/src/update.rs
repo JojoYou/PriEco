@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-09-16
-//! * Last Modified: 2026-12-26
+//! * Last Modified: 2026-12-29
 //!
 //! ## Planned Improvements
 //!
@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use prieco_core_base::{
     INDEX_UPDATES_FILE, SEARCHED_K1, SEARCHED_K2, WebDocument, icons, url_to_domain_id,
 };
-use prieco_core_index::{TANTIVY_INDEX, TANTIVY_WRITER};
+use prieco_core_index::{TANTIVY_INDEX, TANTIVY_WRITER, stem_text};
 use prieco_core_meta::{META_DECODER, META_DICTIONARY, PRIECO_BLOBS, PRIECO_META};
 use tantivy::Term;
 
@@ -464,6 +464,15 @@ impl UpdateEngine {
         let safe_s_field = schema.get_field("safe_s").unwrap();
         let intent_field = schema.get_field("intent").unwrap();
 
+        // Stemmed fields
+        let stem_fields = match (
+            schema.get_field("title_stem"),
+            schema.get_field("content_stem"),
+        ) {
+            (Ok(title), Ok(content)) => Some((title, content)),
+            _ => None,
+        };
+
         let tantivy_writer = TANTIVY_WRITER.lock();
 
         // Update
@@ -483,7 +492,7 @@ impl UpdateEngine {
 
             // Tantivy
             tantivy_writer.delete_term(Term::from_field_u64(doc_id_field, *id));
-            let _ = tantivy_writer.add_document(tantivy::doc!(
+            let mut tantivy_doc = tantivy::doc!(
                 doc_id_field => *id,
                 domain_id_field => url_to_domain_id(&doc.url),
                 title_field => doc.title.clone(),
@@ -495,7 +504,14 @@ impl UpdateEngine {
                 date_field => doc.date,
                 safe_s_field => doc.safe_s,
                 intent_field => doc.intent as u64
-            ));
+            );
+
+            if let Some((title, content)) = stem_fields {
+                tantivy_doc.add_text(title, stem_text(&doc.title, &doc.lang));
+                tantivy_doc.add_text(content, stem_text(&doc.content, &doc.lang));
+            }
+
+            let _ = tantivy_writer.add_document(tantivy_doc);
         }
 
         for (id, url) in deleted {
