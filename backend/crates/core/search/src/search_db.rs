@@ -25,7 +25,6 @@
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
-    path::Path,
     sync::{
         Arc,
         atomic::{AtomicU32, Ordering as AtomicOrdering},
@@ -88,8 +87,6 @@ const FTS_PLACES: usize = 6;
 const RARE_DOCS: u64 = 100_000;
 /// Queries with more words are long, LLM questions and pasted text.
 const LONG_QUERY_WORDS: usize = 20;
-/// Exists: stemmed fields aren't searched, to compare benchmarks with and without stems.
-const NO_STEM_FILE: &str = "runtime/no_stem.txt";
 /// Max vector results.
 const MAX_IVF: usize = 100;
 /// IVF buckets searched per query.
@@ -1314,6 +1311,14 @@ const PHRASE_SLOP: u32 = 2;
 const PHRASE_TOKENS: usize = 10;
 /// Extra score of pages with most words of a query with rare words, times their word scores.
 const COVERAGE_BOOST: f32 = 1.0;
+/// Words of at least this many characters are tried as compounds, like 'bauernhof'.
+const COMPOUND_CHARS: usize = 7;
+/// Least characters of a compound part.
+const COMPOUND_PART: usize = 3;
+/// Least pages of a compound part, so parts are real words.
+const COMPOUND_DOCS: u64 = 1_000;
+/// Fields where both parts of a compound match the word, half of the exact boosts.
+const COMPOUND_FIELDS: [(&str, f32); 2] = [("title", 0.75), ("content", 0.5)];
 
 /// # Builds a flat term query
 ///
@@ -1325,6 +1330,8 @@ const COVERAGE_BOOST: f32 = 1.0;
 /// A word that becomes more tokens, like 'spawn_blocking', is a phrase of them and rare.
 /// The whole query as a phrase ([PHRASE_FIELDS]) adds score.
 /// When the index has [STEM_FIELDS], stems of a word ([stem_text]) match it too.
+/// A long word also matches its two parts ([COMPOUND_FIELDS]), so compounds of
+/// German, Dutch, Finnish and other languages find pages with the parts.
 ///
 /// # Arguments
 ///
@@ -1352,10 +1359,7 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
 
     // Stems
     // Stems of the whole query, so its language is detected once, split per word by token count
-    let content_stem = schema
-        .get_field("content_stem")
-        .ok()
-        .filter(|_| !Path::new(NO_STEM_FILE).exists());
+    let content_stem = schema.get_field("content_stem").ok();
     let stemmed = if content_stem.is_some() {
         stem_text(text, lang)
     } else {
@@ -1375,6 +1379,7 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
     for (i, word) in words.iter().enumerate() {
         let mut alternatives: Vec<(Occur, Box<dyn Query>)> = Vec::new();
         let mut docs: u64 = 0;
+        let mut content_token: Option<String> = None;
         for (name, boost) in FTS_FIELDS {
             let field = schema.get_field(name).ok()?;
             let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
@@ -1396,6 +1401,9 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
                 if terms.len() > 1 && docs > 0 {
                     docs = docs.min(RARE_DOCS);
                 }
+                if terms.len() == 1 {
+                    content_token = terms[0].1.value().as_str().map(String::from);
+                }
             }
             let query: Box<dyn Query> = if terms.len() == 1 {
                 Box::new(TermQuery::new(
@@ -1406,6 +1414,77 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
                 Box::new(PhraseQuery::new_with_offset(terms))
             };
             alternatives.push((Occur::Should, Box::new(BoostQuery::new(query, boost))));
+        }
+
+        // Compound
+        // Best split into two parts of at least COMPOUND_DOCS pages, a German linking 's' dropped,
+        // used when the parts' geometric mean of pages is above the word's own
+        if let Some(token) = content_token
+            .filter(|token| token.chars().count() >= COMPOUND_CHARS)
+            .filter(|_| words.len() <= LONG_QUERY_WORDS)
+        {
+            let bounds: Vec<usize> = token.char_indices().map(|(at, _)| at).collect();
+            let mut best: Option<(f64, String, String, u64)> = None;
+
+            for &at in &bounds[COMPOUND_PART..=bounds.len() - COMPOUND_PART] {
+                let (left, right) = token.split_at(at);
+                let right_docs = searcher
+                    .doc_freq(&Term::from_field_text(content, right))
+                    .unwrap_or(0);
+
+                if right_docs < COMPOUND_DOCS {
+                    continue;
+                }
+
+                for left in [left, left.strip_suffix('s').unwrap_or(left)] {
+                    if left.chars().count() < COMPOUND_PART {
+                        continue;
+                    }
+
+                    let left_docs = searcher
+                        .doc_freq(&Term::from_field_text(content, left))
+                        .unwrap_or(0);
+
+                    let score = (left_docs as f64 * right_docs as f64).sqrt();
+
+                    if left_docs >= COMPOUND_DOCS
+                        && score > docs as f64
+                        && best.as_ref().is_none_or(|(top, ..)| score > *top)
+                    {
+                        best = Some((
+                            score,
+                            left.to_string(),
+                            right.to_string(),
+                            left_docs.min(right_docs),
+                        ));
+                    }
+                }
+            }
+
+            if let Some((_, left, right, parts_docs)) = best {
+                for (name, boost) in COMPOUND_FIELDS {
+                    let field = schema.get_field(name).ok()?;
+
+                    let parts: Box<dyn Query> = Box::new(BooleanQuery::new(
+                        [&left, &right]
+                            .into_iter()
+                            .map(|part| {
+                                let part_query: Box<dyn Query> = Box::new(TermQuery::new(
+                                    Term::from_field_text(field, part),
+                                    IndexRecordOption::WithFreqs,
+                                ));
+                                (Occur::Must, part_query)
+                            })
+                            .collect(),
+                    ));
+
+                    alternatives.push((Occur::Should, Box::new(BoostQuery::new(parts, boost))));
+                }
+
+                if docs == 0 {
+                    docs = parts_docs;
+                }
+            }
         }
 
         if let Some(content_stem) = content_stem {

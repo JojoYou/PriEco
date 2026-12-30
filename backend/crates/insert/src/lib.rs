@@ -13,5 +13,6 @@ pub mod update;
 /// Rules for [update::UpdateEngine].
 pub mod updates {
     pub mod ai_blocklist;
+    pub mod no_domain;
 }
 pub mod reindex;

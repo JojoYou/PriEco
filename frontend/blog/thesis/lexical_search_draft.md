@@ -15,9 +15,30 @@ Does Czech word normalization improve passage retrieval in semANT? And which way
 
 The right combination of query expansion and separately indexed fields gives the best results.
 
-#### PriEco
+#### [PriEco](https://prieco.net/)
 
+I've tested techniques used in this compared in this [issue](https://github.com/DCGM/semant-demo/issues/426) and here is how it ended up:
+PriEco doesn't have Czech benchmark yet, but:
+| Language/nDCG@10 |  No stemming | Stemming | Change |
+|---|---|---|---|
+| Finnish (MIRACL) | 0.5808 | 0.6030 | +0.022 |
+| Indonesian (MIRACL) | 0.4777 | 0.4768 | −0.001 |
+| **Average** | 0.52925| 0.5399| **+0.01065** |
 
+| Set/nDCG@10 | Start | Now | Change |
+|---|---|---|---|
+| MIRACL Finnish | 0.5808 | 0.6248 | +0.044 |
+| MIRACL Indonesian | 0.4777 | 0.4949 | +0.017 |
+| BEIR SciFact | 0.5652 | 0.5779 | +0.013 |
+| BEIR NFCorpus | 0.2876 | 0.2955 | +0.008 |
+
+Live queries improved much more than these numbers show:
+
+| Query | Before | Now |
+|---|---|---|
+| `Attention Is All You Need` | Songs, a manga, a shop named "All You Need" | Pages about the paper first |
+| `capital of Kazakhstan` | Travel agencies, cheap calls | A page answering Astana first |
+| `tokio spawn_blocking vs block_in_place difference` | Gambling spam | The official `tokio::task::spawn_blocking` docs first |
 
 ### Techniques
 
@@ -38,17 +59,15 @@ Looks up a word's dictionary base form. The result is a real word, so it is prec
 - Example: `stodolách` → `stodola`, `byl` → `být`, but `sedlaka` stays `sedlaka`
 - semANT: `simplemma` (MIT, Python, no model download), run at ingestion for a field and on the query. Context-aware lemmatizers (MorphoDiTa, UDPipe) are not tested because their Czech models are non-commercial.
 
-##### Stopwords
-Drops frequent function words that carry no meaning for search.
-- Example: `a`, `se`, `je`, `na`
-- semANT: a setting of the `Chunks` collection. It now uses only Weaviate's English list, so Czech function words count in BM25 (#1029).
-
 #### Query expansion
 Adds extra terms to the query, so it also matches texts that use other forms or words. The index stays as it is, so expansion can be tuned or switched off at any time, but every added term can bring false matches.
 - Example: `stodola` → `stodola stodoly stodolách stodolu`
 - semANT: the backend would rewrite only the BM25 part of the query, and the embedding keeps the original query. #880 tests only expansion by word forms.
 
-
+##### Stopwords
+Drops frequent function words that carry no meaning for search.
+- Example: `a`, `se`, `je`, `na`
+- semANT: a setting of the `Chunks` collection. It now uses only Weaviate's English list, so Czech function words count in BM25 (#1029).
 
 ### How the techniques combine
 
