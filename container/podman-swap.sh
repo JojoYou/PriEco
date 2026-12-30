@@ -8,6 +8,7 @@ mounts() {
     for dir in $(grep -oE '"[a-z]+_path": *"/[^"]*"' "$RUNTIME/config/settings.conf" | cut -d'"' -f4) \
                /tmp/res_imp /mnt/hdd/imp_blob; do
         [ -d "$dir" ] && echo "-v $dir:$dir:z"
+        [ -d "${dir%/}2" ] && echo "-v ${dir%/}2:${dir%/}2:z"
     done
     [ -f backend/.env ] && echo "-v $PWD/backend/.env:/app/backend/.env:ro,z"
 }

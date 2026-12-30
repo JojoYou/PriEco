@@ -2226,7 +2226,7 @@ pub fn blog_post(
     Ok(Template::render("web/blog/post", context))
 }
 
-/// Blog RSS with full posts, `GET /blog/rss.xml`.
+/// Blog RSS with full posts, `GET /blog/rss.xml`. Skips drafts, posts with '_draft' in their path.
 #[get("/blog/rss.xml")]
 pub fn rss_feed() -> (ContentType, String) {
     let mut posts: Vec<BlogPost> = Vec::new();
@@ -2246,6 +2246,7 @@ pub fn rss_feed() -> (ContentType, String) {
         }
     }
 
+    posts.retain(|post| !post.slug.contains("_draft"));
     posts.sort_by(|a, b| b.date.cmp(&a.date));
 
     let mut items = String::new();
@@ -2293,7 +2294,7 @@ pub fn rss_feed() -> (ContentType, String) {
     (ContentType::XML, rss_xml)
 }
 
-/// Sitemap of public pages and blog posts, `GET /sitemap.xml`.
+/// Sitemap of public pages and blog posts without drafts, `GET /sitemap.xml`.
 #[get("/sitemap.xml")]
 pub fn sitemap() -> (ContentType, String) {
     let mut urls = String::new();
@@ -2333,6 +2334,8 @@ pub fn sitemap() -> (ContentType, String) {
             }
         }
     }
+
+    posts.retain(|post| !post.slug.contains("_draft"));
 
     for post in posts {
         let lastmod = Date::parse(
