@@ -54,6 +54,7 @@ use tantivy::{
     tokenizer::TokenStream,
 };
 use time::{Date, macros::format_description};
+use tokio::sync::Semaphore;
 use zstd::bulk::Decompressor;
 
 /*
@@ -76,9 +77,14 @@ use prieco_core_query::{EmbeddingService, QueryIntent, RERANKER};
 /*
   Constants
 */
+/// Places of full text searches, see [FTS_PLACES].
+static FTS_GATE: Semaphore = Semaphore::const_new(FTS_PLACES);
+
 /// Max full text results.
 const MAX_FTS: usize = 160;
 const FTS_DEADLINE: Duration = Duration::from_secs(1);
+/// Full text searches at once, the threads of the Tantivy executor.
+const FTS_PLACES: usize = 6;
 const RARE_DOCS: u64 = 100_000;
 /// Queries with more words are long, LLM questions and pasted text.
 const LONG_QUERY_WORDS: usize = 20;
@@ -904,43 +910,52 @@ pub async fn run_core_search(
     let goggles_clone = goggles.clone();
     let index_clone = index.clone();
     let fts_meter = meter.clone();
-    let tantivy_task = tokio::task::spawn_blocking(move || {
-        let start = std::time::Instant::now();
-        let _work = work::span(fts_meter.as_deref());
-        if (matches!(lang_clone.as_str(), "zh" | "ja" | "ko" | "th")
-            && fts_original_query.chars().count() >= 15)
-        //|| fts_original_query.split_whitespace().count() >= 8
-        {
+    let tantivy_task = async move {
+        // Gate
+        let Ok(_place) = FTS_GATE.acquire().await else {
             return Vec::new();
-        }
+        };
 
-        let res = search_tantivy(
-            &index_clone,
-            &fts_query,
-            &lang_clone,
-            &loc_clone,
-            &intent_clone,
-            MAX_FTS,
-            &goggles_clone,
-            fts_meter.as_deref(),
-        )
-        .unwrap_or_default();
+        tokio::task::spawn_blocking(move || {
+            let start = std::time::Instant::now();
+            let _work = work::span(fts_meter.as_deref());
+            if (matches!(lang_clone.as_str(), "zh" | "ja" | "ko" | "th")
+                && fts_original_query.chars().count() >= 15)
+            //|| fts_original_query.split_whitespace().count() >= 8
+            {
+                return Vec::new();
+            }
 
-        println!(
-            "Tantivy took {:.3}s with {} segments",
-            start.elapsed().as_secs_f32(),
-            index_clone.reader.searcher().segment_readers().len()
-        );
-        record_stage(
-            record,
-            fts_meter.as_deref(),
-            Stage::Fts,
-            Work::FtsNs,
-            start.elapsed(),
-        );
+            let res = search_tantivy(
+                &index_clone,
+                &fts_query,
+                &lang_clone,
+                &loc_clone,
+                &intent_clone,
+                MAX_FTS,
+                &goggles_clone,
+                fts_meter.as_deref(),
+            )
+            .unwrap_or_default();
 
-        res
-    });
+            println!(
+                "Tantivy took {:.3}s with {} segments",
+                start.elapsed().as_secs_f32(),
+                index_clone.reader.searcher().segment_readers().len()
+            );
+            record_stage(
+                record,
+                fts_meter.as_deref(),
+                Stage::Fts,
+                Work::FtsNs,
+                start.elapsed(),
+            );
+
+            res
+        })
+        .await
+        .unwrap_or_default()
+    };
 
     let vector_index = index.clone();
     let ivf_meter = meter.clone();
@@ -990,7 +1005,7 @@ pub async fn run_core_search(
     );
 
     let mut engines_map: HashMap<&'static str, Vec<(u64, f32)>> = HashMap::new();
-    engines_map.insert("FTS", tantivy_ids.unwrap_or_default());
+    engines_map.insert("FTS", tantivy_ids);
     engines_map.insert("IVF", vector_ids.unwrap_or_default());
     engines_map.insert("DIR", dir_ids.unwrap_or_default());
 
@@ -1297,13 +1312,16 @@ const PHRASE_FIELDS: [(&str, f32); 2] = [("title", 3.0), ("content", 1.5)];
 const PHRASE_SLOP: u32 = 2;
 /// Queries with more tokens get no phrase boost.
 const PHRASE_TOKENS: usize = 10;
+/// Extra score of pages with most words of a query with rare words, times their word scores.
+const COVERAGE_BOOST: f32 = 1.0;
 
 /// # Builds a flat term query
 ///
 /// Same scores as the query parser makes for plain words, every word matches any field.
-/// A word in at most [RARE_DOCS] pages is rare. With rare words, at least one of them is required
-/// and other words only add score. Without, most words are required: all of up to 3,
-/// one in 4 can miss on longer queries, long queries ([LONG_QUERY_WORDS]) require none.
+/// A word in at most [RARE_DOCS] pages is rare. With rare words, at least one is required
+/// and pages with most words ([COVERAGE_BOOST]) score more. Without, most words are required.
+/// Most is all of up to 3, one in 4 can miss on longer queries, long queries ([LONG_QUERY_WORDS])
+/// get neither. Words that aren't required only add score.
 /// A word that becomes more tokens, like 'spawn_blocking', is a phrase of them and rare.
 /// The whole query as a phrase ([PHRASE_FIELDS]) adds score.
 /// When the index has [STEM_FIELDS], stems of a word ([stem_text]) match it too.
@@ -1466,27 +1484,54 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
     }
 
     // Required words
-    // At least one rare word, else most found words, the rest only adds score
-    let (rare, common): (Vec<_>, Vec<_>) = groups
-        .into_iter()
-        .partition(|(docs, _)| (1..=RARE_DOCS).contains(docs));
-    let found = common.iter().filter(|(docs, _)| *docs > 0).count();
-    let (required, scoring): (Box<dyn Query>, Vec<(Occur, Box<dyn Query>)>) = if !rare.is_empty() {
+    let found = groups.iter().filter(|(docs, _)| *docs > 0).count();
+    let minimum = if found <= 3 { found } else { found - found / 4 };
+    let short = found >= 2 && words.len() <= LONG_QUERY_WORDS;
+    let (required, scoring): (Box<dyn Query>, Vec<(Occur, Box<dyn Query>)>) = if groups
+        .iter()
+        .any(|(docs, _)| (1..=RARE_DOCS).contains(docs))
+    {
+        let coverage: Vec<(Occur, Box<dyn Query>)> = if short {
+            vec![(
+                Occur::Should,
+                Box::new(BoostQuery::new(
+                    Box::new(BooleanQuery::with_minimum_required_clauses(
+                        groups
+                            .iter()
+                            .filter(|(docs, _)| *docs > 0)
+                            .map(|(_, query)| (Occur::Should, query.box_clone()))
+                            .collect(),
+                        minimum,
+                    )),
+                    COVERAGE_BOOST,
+                )),
+            )]
+        } else {
+            Vec::new()
+        };
+
+        let (rare, common): (Vec<_>, Vec<_>) = groups
+            .into_iter()
+            .partition(|(docs, _)| (1..=RARE_DOCS).contains(docs));
+
         let required = Box::new(BooleanQuery::new(
             rare.into_iter()
                 .map(|(_, query)| (Occur::Should, query))
                 .collect(),
         ));
+
         let scoring = common
             .into_iter()
             .map(|(_, query)| (Occur::Should, query))
             .chain(phrases)
+            .chain(coverage)
             .collect();
+
         (required, scoring)
-    } else if found >= 2 && words.len() <= LONG_QUERY_WORDS {
-        let minimum = if found <= 3 { found } else { found - found / 4 };
+    } else if short {
         let (found_groups, missing): (Vec<_>, Vec<_>) =
-            common.into_iter().partition(|(docs, _)| *docs > 0);
+            groups.into_iter().partition(|(docs, _)| *docs > 0);
+
         let required = Box::new(BooleanQuery::with_minimum_required_clauses(
             found_groups
                 .into_iter()
@@ -1494,15 +1539,17 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
                 .collect(),
             minimum,
         ));
+
         let scoring = missing
             .into_iter()
             .map(|(_, query)| (Occur::Should, query))
             .chain(phrases)
             .collect();
+
         (required, scoring)
     } else {
         return Some(Box::new(BooleanQuery::new(
-            common
+            groups
                 .into_iter()
                 .map(|(_, query)| (Occur::Should, query))
                 .collect(),
@@ -1515,7 +1562,6 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
 }
 
 /* Helper functions*/
-
 fn site_domains(query: &str) -> Vec<String> {
     SITE_EXTRACT_RE
         .captures_iter(query)
