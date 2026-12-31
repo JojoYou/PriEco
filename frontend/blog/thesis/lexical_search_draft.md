@@ -1,8 +1,8 @@
 ---
-title: 
-date: 2026-12-29
-desc: Improving lexical search
-image: 
+title: Improving lexical search for Czech in semANT
+date: 2026-12-30
+desc: Does folding, stemming or lemmatization help find Czech historical texts?
+image:
 ---
 
 ## Purpose
@@ -17,8 +17,7 @@ The right combination of query expansion and separately indexed fields gives the
 
 #### [PriEco](https://prieco.net/)
 
-I've tested techniques used in this compared in this [issue](https://github.com/DCGM/semant-demo/issues/426) and here is how it ended up:
-PriEco doesn't have Czech benchmark yet, but:
+I tested the techniques from this [issue](https://github.com/DCGM/semant-demo/issues/426) in PriEco first. PriEco doesn't have Czech benchmark yet, but:
 | Language/nDCG@10 |  No stemming | Stemming | Change |
 |---|---|---|---|
 | Finnish (MIRACL) | 0.5808 | 0.6030 | +0.022 |
@@ -67,128 +66,98 @@ Adds extra terms to the query, so it also matches texts that use other forms or 
 ##### Stopwords
 Drops frequent function words that carry no meaning for search.
 - Example: `a`, `se`, `je`, `na`
-- semANT: a setting of the `Chunks` collection. It now uses only Weaviate's English list, so Czech function words count in BM25 (#1029).
+- semANT: a setting of the `Chunks` collection. It now uses only Weaviate's English list, so Czech function words count in BM25. A follow-up issue is proposed (see Issues).
 
-### How the techniques combine
+### Metrics
 
-The groups are independent choices, so a variant is one choice per group:
-
-- **Morphology:** none / light stem / aggressive stem / lemma
-- **Folding:** keep diacritics / fold
-- **Stopwords:** none / Czech list
-
-**Order matters:** morphology first, then folding. The stemmer's rules and simplemma's dictionary both need the diacritics (`-ých`, `Praze`). Folding first would break them.
-
-The morphology × folding grid (8 cells):
-
-| | keep diacritics | fold |
-|---|---|---|
-| **no morphology** | `none` (baseline) | `fold` |
-| **light stem** | `stem` | `stem+fold` |
-| **aggressive stem** | `stem-aggressive` | `stem-aggressive+fold` |
-| **lemma** | `simplemma` | `simplemma+fold` |
-
-Each cell can be applied in three ways:
-- **Indexed field:** `text_<variant>` alone, or weighted together with `text`.
-- **Query expansion:** index unchanged. The query keeps its words and gets at most N corpus forms with the same key.
-- **Both.**
-
-A full grid (8 × 2 stopwords × 3 applications × 2 weightings, in BM25 and hybrid) would be hundreds of runs. So the runs go in stages, each building on the winner of the one before:
-
-| Stage | What varies | Runs |
-|---|---|---|
-| 1 | the 8 cells, as indexed fields, BM25 | 8 |
-| 2 | the best 2–3 × field / expansion / both, field alone vs weighted with `text` | about 12 |
-| 3 | stopwords on the winner | 2 |
-| 4 | the finalists in hybrid at α = 0.75 | 3–4 |
-
-**Evaluation slices:** all queries, Czech queries × Czech sources (primary), the other language pairs (regressions only), and **Czech queries with the diacritics removed**. The dataset has no such query style, and that is the case folding is for. The stripped queries keep their grades, so no new judging is needed.
-
-Further rules:
-- The canonical `text` is never changed. In hybrid search only the BM25 part is rewritten, and the query embedding uses the original query.
-- Czech only (#880's scope). The chunk's and the query's `language` decide. Other languages pass through unchanged.
+- **nDCG@10** is the main metric.
+- **Recall@50** shows whether new passages get into the candidates.
+- **unjudged@10** shows how many of the top 10 results have no relevance grade yet.
+- **Morphology** finds passages the old search missed, and these are ungraded, so standard nDCG@10 counts them as not relevant. The condensed nDCG@10 leaves them out, so the two together show whether a drop is real or only missing grades.
 
 ### Plan
 
-- [x] Pipeline check: BM25 baseline on the synthetic fixture
-- [x] Choose the normalizers: the seven variants above (word-level comparison below)
-- [ ] `morphology.py`: tokenizer, the normalizers, an expansion index from the corpus, query expansion, with unit tests
-- [ ] A query-rewrite option per run configuration; existing configuration ids unchanged
-- [ ] Experiment-only `text_<variant>` properties in the benchmark store; the `default` BM25 set must not silently include them
-- [ ] A small Czech fixture: inflection, ambiguity, exact names, quoted queries, OCR noise, missing diacritics, old spelling
-- [ ] Runs on the real dataset: BM25 and hybrid, latency, index size, preprocessing throughput
-- [ ] Method in `docs/SEARCH_BENCHMARK.md`; report and recommendation in `docs/archive/reports-2026/` and on #880 (the `fold` results also on #511)
+#### 1. Benchmark
+- [x] Dataset generator, isolated runner and reports (#726, #727, #728, merged in #883)
+- [x] Preview dataset `v1-preview3`: 630 queries in Czech, German and English
+- [ ] More metrics([#1067](https://github.com/DCGM/semant-demo/issues/1067)): Success@1, MRR@10, MAP@20, R-Prec, bpref and Success@10 (any relevant result)
+- [ ] Cost ([#1068](https://github.com/DCGM/semant-demo/issues/1068)): latency p50/p95, index size and preprocessing time for every variant
+- [ ] Query slice without diacritics ([#1069](https://github.com/DCGM/semant-demo/issues/1069))
+- [ ] Frozen dataset `v1` (#730), for the final comparison
 
-## Changes
+#### 2. Baseline
+- [ ] BM25 on `text` and on the application default
+- [ ] Hybrid with α = 0.75 (#1042)
+- [ ] All metrics, overall, Czech → Czech and per query style
 
-- `semant_demo/configs/search_benchmark/czech_morphology_880.fixture.yaml`: the baseline experiment on the synthetic fixture (BM25, the application's default properties and `text` only). The config is synthetic, so it is in Git; datasets, runs and reports stay outside it.
-- No application, API, schema or generated-client change. No documentation impact yet.
+#### 3. Techniques, each as a separately indexed field
+- [ ] Folding (Weaviate `asciiFold`)
+- [ ] Stemming (light Czech stemmer)
+- [ ] Stemming + folding
+- [ ] Lemmatization (`simplemma`)
+- [ ] Lemmatization + folding
+- [ ] Each field alone and weighted with `text`, to find the best weight
 
-### Reproduce the baseline
+#### 4. Query expansion
+- [ ] Expansion by word forms for the two best techniques from step 3
+- [ ] Expansion cap and the user's own word weighted above the added forms
+- [ ] Quoted and exact queries stay unexpanded
 
+#### 5. Combinations
+- [ ] Best field + best expansion together
+- [ ] Each winner also in hybrid search, because embeddings may already cover part of the gain
+- [ ] Stopwords: Czech list vs the current English list, on the best combination
+
+#### 6. Grade new passages
+- [ ] Judge the passages the new variants found that nobody graded yet (LLM judge, needs approval because it's a paid call)
+- [ ] Rerun the affected variants
+
+#### 7. Results
+- [ ] #880 answer: expansion, field, both or neither, with numbers and false-match examples
+- [ ] Confirm the winners on `v1` (#730)
+- [ ] Re-tune hybrid α with the new BM25
+
+#### 8. Follow-ups
+- [ ] Open each follow-up issue once its scope is clear (see Issues)
+- [ ] Deployment issue, only if something is worth adopting
+
+## Issues
+
+### Existing
+- [#426](https://github.com/DCGM/semant-demo/issues/426) Improved lexical search: this parent issue
+- [#880](https://github.com/DCGM/semant-demo/issues/880) Czech morphology: query expansion vs indexed lemmas. Steps 3–7 of the plan
+- [#712](https://github.com/DCGM/semant-demo/issues/712) Search relevance benchmark: dataset, runner and reports
+- [#730](https://github.com/DCGM/semant-demo/issues/730) Frozen benchmark dataset `v1` in Czech, English and German
+- [#511](https://github.com/DCGM/semant-demo/issues/511) Diacritic-insensitive title filter. Related to folding, but only for titles
+- [#1042](https://github.com/DCGM/semant-demo/pull/1042) Hybrid α = 0.75, the hybrid baseline (merged)
+- [#128](https://github.com/DCGM/semant-demo/issues/128), [#560](https://github.com/DCGM/semant-demo/issues/560), [#87](https://github.com/DCGM/semant-demo/issues/87) Schema, ingestion and backfill, needed only for deployment
+
+### Proposed
+- Czech stopwords in BM25: Czech function words now count as terms
+- Folding in passage search: queries typed without diacritics
+- OCR errors and historical spelling: character n-grams, spelling variants
+- German morphology: stemming, lemmas and compounds for German
+- Synonyms: blocked until a Czech synonym source with a usable license exists
+
+### Will be proposed
+- More benchmark metrics (under #712): Success@1, MRR@10, MAP@20, R-Prec, bpref
+- Deployment of the chosen normalization: only if #880 recommends one
+
+## Reproduce the baseline
 ```sh
 cd semant_demo_backend
-python -m tests.search_benchmark_fixture ~/semant-search-benchmark/datasets/fixture
-CONFIG=semant_demo/configs/search_benchmark/czech_morphology_880.fixture.yaml
-python -m semant_demo.benchmarks.search_relevance.runner run --config $CONFIG --run-id 880-fixture-baseline
+CONFIG=semant_demo/configs/search_benchmark/czech_morphology_880.v1-preview3.yaml
+python -m semant_demo.benchmarks.search_relevance.runner run --config $CONFIG --run-id 426-v1-preview3-baseline
 python -m semant_demo.benchmarks.search_relevance.report report \
-  --dataset ~/semant-search-benchmark/datasets/fixture/dataset \
-  --run ~/semant-search-benchmark/runs/880-fixture-baseline \
-  --out ~/semant-search-benchmark/reports/880-fixture-baseline
+  --dataset ~/semant-search-benchmark/datasets/v1-preview3 \
+  --run ~/semant-search-benchmark/runs/426-v1-preview3-baseline \
+  --out ~/semant-search-benchmark/reports/426-v1-preview3-baseline
 ```
 
-Result with this config (commit `c629e5b4`; 18 searches, 0 failed). This checks the pipeline only: nine synthetic chunks say nothing about quality. Both rows are equal because the fixture has text only in `text`.
+`v1-preview3` has 630 queries in Czech, German and English. The dataset, runs and reports stay outside Git.
 
-| Configuration | nDCG@10 | Recall@50 | Hit@10 (source) |
-|---|---|---|---|
-| BM25, application default | 0.514 | 0.481 | 0.556 |
-| BM25, `text` only | 0.514 | 0.481 | 0.556 |
-
-
-### Word-level comparison of the normalizers
-
-A quick look at single words, not a search measurement (script outside the repository). Selected rows:
-
-| Word | fold | stem | simplemma | hunspell |
-|---|---|---|---|---|
-| stodoly / stodolách | stodoly / stodolach | stodol / stodol | stodola / stodola | stodola / stodola |
-| obce / obcí | obce / obci | obk / obk | obec / obec | obec / obec |
-| vyhořela / vyhořelo | vyhorela / vyhorelo | vyhořl / vyhořl | vyhořet / **vyhořelo** | vyhořet / vyhořet |
-| byl / je / jsou | unchanged | byl / je / jso | být / být / být | unchanged |
-| Brně / Praze / Prahy | brne / praze / prahy | brn / prah / prah | Brno / Praha / Praha | Brno / Praha / **Prah** |
-| Nováka / Nováková | novaka / novakova | novák / novák | Novák / Nováková | Novák / Nováková |
-| ženu (žena or hnát) | zenu | žn | žena | ženu |
-| sedlaka / Novakovi (no diacritics) | sedlaka / novakovi | sedlak / novak | **unchanged** | **sedlaka** / Novak |
-| st0dola / sedlák8 (OCR errors) | unchanged | st0dol / sedlák8 | unchanged | unchanged |
-| Wídeň / giménasium (old spelling) | widen / gimenasium | wídň / giménasium | unchanged | unchanged |
-
-Observations:
-- **`stem`** maps the forms of a word to one key most consistently, including some input without diacritics, but over-merges: `Praha` and `práh` (threshold) both become `prah`, and female surnames merge with male ones.
-- **`simplemma`** gives correct lemmas for standard Czech, but leaves words written without diacritics unchanged (the dictionary has no such forms) and misses some forms (`vyhořelo`).
-- **`+fold` after lemmatization** makes the result insensitive to diacritics, but cannot help a lemmatizer that does not recognize the undiacritized input word.
-- **`hunspell`** is close to simplemma, leaves irregular verbs unchanged, makes some errors (`Prahy` → `Prah`), and is very slow in pure Python: about 370 words/s, against more than 700,000 words/s for the others. A 10k-chunk corpus would take over an hour; a native Hunspell binding would be needed for a larger one.
-- **No variant handles OCR errors or historical spelling.** These remain for other techniques (#426).
-
-## Checks run
-
-- The runner's dry run and a full run of the committed config against a benchmark-owned Weaviate 1.40.1 (Podman): 18/18 searches, the numbers above.
-- `report report` on that run.
-- `make check-docs`: 0 broken links.
-
-## Checks not run
-
-- `make check` and the benchmark's tests: no code has changed yet.
-- Hybrid configurations: no embedding endpoint yet (see open decisions).
-
-## Risks and open decisions
-
-- **Dataset (needed for results):** where are `v1-preview3` (PR #883) and its runs, and may this pilot use them? Its Czech part is about 10k chunks, the size #880 asks for. Its existing hybrid runs could serve as the hybrid baseline.
-- **Embedding endpoint** for hybrid runs, if they cannot be reused.
-- **Licenses for a possible deployment:** the tested variants are MIT, Apache-2.0 or a GPL dictionary (`hunspell`). The GPL dictionary would need a check before any production use; experiment use is not production approval.
-- **Czech stopwords (draft proposal from #1029 / PR #1033):** `Chunks` uses only Weaviate's `en` stopword preset, so Czech function words count as BM25 terms. Measuring a Czech stopword list here as one more variant would be cheap, and the draft asks for it to be measured in #712 first. Should it be in this pilot's scope?
-- A lemma field must not change the `default` BM25 property set silently: the comparisons use explicit property sets.
-
-## Development friction
-
-- **Podman:** the benchmark store's automatic container start checks `docker info --format {{.ServerVersion}}`. Podman has no such field, so it fails even behind a `docker` → `podman` wrapper. Workaround: start the container by hand with the arguments of `container.py:run_arguments` and set `store.host` and the ports. Possible fix: accept Podman's `{{.Version.Version}}`, or treat a failed version template as "daemon reachable" when `docker info` itself succeeds.
-- **Branch upstream:** `git switch -c BRANCH origin/main` sets `origin/main` as the upstream, so the first `git push` offers `HEAD:main`. Using `git push -u origin HEAD` avoids it.
+| Configuration | Slice | nDCG@10 | nDCG@10 condensed | Recall@50 | unjudged@10 |
+|---|---|---|---|---|---|
+| BM25, application default | all | | | | |
+| BM25, `text` only | all | | | | |
+| BM25, `text` only | Czech → Czech | | | | |

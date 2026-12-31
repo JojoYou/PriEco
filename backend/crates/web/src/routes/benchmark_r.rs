@@ -1,6 +1,9 @@
 use rocket::{get, response::content::RawHtml};
 
-use prieco_benchmark::{latency, quality};
+use prieco_benchmark::{
+    latency,
+    quality::{self, Judged},
+};
 use prieco_core::colors;
 
 /// Page style: bordered tables, padded cells, shaded header.
@@ -45,7 +48,7 @@ const GROUPS: [(&str, &str, &str); 4] = [
 ];
 
 /// Metric groups: title, columns, what they measure.
-const METRIC_GROUPS: [(&str, usize, &str); 4] = [
+const METRIC_GROUPS: [(&str, usize, &str); 5] = [
     (
         "Top result",
         2,
@@ -53,34 +56,47 @@ const METRIC_GROUPS: [(&str, usize, &str); 4] = [
     ),
     (
         "First page",
-        4,
-        "nDCG@10, P@10, ERR@10 and Success@10: how good the top 10 are, by order and grade. nDCG@10 is the score papers compare.",
+        5,
+        "nDCG@10, P@10, P2@10, ERR@10 and Success@10 (Hit@10): how good the top 10 are, by order and grade. P2@10 counts only highly relevant results, grade 2 or more. nDCG@10 is the score papers compare.",
     ),
     (
         "Recall",
-        4,
-        "Recall@20, MAP@20, R-Prec and bpref: how many relevant pages are found at all, what the reranker can still lift. bpref counts the whole run, stage runs are longer, so it isn't colored.",
+        5,
+        "Recall@20, Recall@50, MAP@20, R-Prec and bpref: how many relevant pages are found at all, what the reranker can still lift. The final ranking has 20 results, so its Recall@50 is its Recall@20. bpref counts the whole run and stage runs are longer, so compare it only between final rows.",
+    ),
+    (
+        "Condensed",
+        6,
+        "nDCG@10, P@10, P2@10, Success@10, Recall@20 and Recall@50 with unjudged results removed first, so an unjudged page doesn't count as wrong. Closer to the true score when Judged@10 is low.",
     ),
     (
         "Data",
         2,
-        "Judged@10: share of the top 10 that has a judgement, low means true scores may be higher. Queries: queries scored.",
+        "Judged@10: share of the top 10 that has a judgement, 1 minus Unjudged@10, low means true scores may be higher. Queries: queries scored.",
     ),
 ];
 
-/// Metric columns in [METRIC_GROUPS] order, `true` when the cell is colored.
-const METRICS: [(&str, bool); 11] = [
-    ("Success@1", true),
-    ("MRR@10", true),
-    ("nDCG@10", true),
-    ("P@10", true),
-    ("ERR@10", true),
-    ("Success@10", true),
-    ("Recall@20", true),
-    ("MAP@20", true),
-    ("R-Prec", true),
-    ("bpref", false),
-    ("Judged@10", false),
+/// Metric columns in [METRIC_GROUPS] order.
+const METRICS: [&str; 19] = [
+    "Success@1",
+    "MRR@10",
+    "nDCG@10",
+    "P@10",
+    "P2@10",
+    "ERR@10",
+    "Success@10",
+    "Recall@20",
+    "Recall@50",
+    "MAP@20",
+    "R-Prec",
+    "bpref",
+    "nDCG@10",
+    "P@10",
+    "P2@10",
+    "Success@10",
+    "Recall@20",
+    "Recall@50",
+    "Judged@10",
 ];
 
 #[get("/benchmark")]
@@ -107,17 +123,30 @@ pub async fn benchmark_r() -> RawHtml<String> {
     out.push_str("</head><body>");
 
     // Legend
-    out.push_str("<p>Pages are cut to the crawler limits (title 60, description 160, content 500 characters), so scores are below published ones. Colors compare the rows of one table: green is the best value of a column, red the worst.</p><dl>");
+    out.push_str("<p>Pages are cut to the crawler limits (title 60, description 160, content 500 characters), so scores are below published ones.</p><dl>");
     for (title, _, about) in METRIC_GROUPS {
         out.push_str(&format!("<dt>{}</dt><dd>{}</dd>", title, about));
     }
     out.push_str("</dl>");
 
     // Scores
-    // Every metric of every run, cells are colored from min to max of their table column
-    let rows: Vec<(&str, &str, [f64; 11], usize)> = evaluated
+    // Every metric of every run
+    let rows: Vec<(&str, &str, [f64; 19], usize)> = evaluated
         .iter()
         .map(|(dataset, set, judged)| {
+            let condensed: Vec<Judged> = judged
+                .iter()
+                .map(|query| Judged {
+                    ranked: query
+                        .ranked
+                        .iter()
+                        .filter(|g| g.is_some())
+                        .copied()
+                        .collect(),
+                    ..query.clone()
+                })
+                .collect();
+
             (
                 *dataset,
                 set.as_str(),
@@ -125,42 +154,39 @@ pub async fn benchmark_r() -> RawHtml<String> {
                     quality::metrics::success(judged, 1),
                     quality::metrics::mrr(judged, 10),
                     quality::metrics::ndcg(judged, 10),
-                    quality::metrics::precision(judged, 10),
+                    quality::metrics::precision(judged, 10, 1),
+                    quality::metrics::precision(judged, 10, 2),
                     quality::metrics::err(judged, 10),
                     quality::metrics::success(judged, 10),
                     quality::metrics::recall(judged, 20),
+                    quality::metrics::recall(judged, 50),
                     quality::metrics::map(judged, 20),
                     quality::metrics::r_precision(judged),
                     quality::metrics::bpref(judged),
+                    quality::metrics::ndcg(&condensed, 10),
+                    quality::metrics::precision(&condensed, 10, 1),
+                    quality::metrics::precision(&condensed, 10, 2),
+                    quality::metrics::success(&condensed, 10),
+                    quality::metrics::recall(&condensed, 20),
+                    quality::metrics::recall(&condensed, 50),
                     quality::metrics::judged_at(judged, 10),
                 ],
                 judged.len(),
             )
         })
         .collect();
-    let cell = |value: f64, min: f64, max: f64| -> String {
-        if max - min < 1e-9 {
-            return format!("<td>{:.4}</td>", value);
-        }
-
-        let hue = ((value - min) / (max - min) * 120.0).round() as u32;
-        format!(
-            "<td style=\"background:hsl({},70%,88%)\">{:.4}</td>",
-            hue, value
-        )
-    };
     let mut header = String::from("<tr><th rowspan=\"2\">Set</th>");
     for (title, columns, _) in METRIC_GROUPS {
         header.push_str(&format!("<th colspan=\"{}\">{}</th>", columns, title));
     }
     header.push_str("</tr><tr>");
-    for (name, _) in METRICS {
+    for name in METRICS {
         header.push_str(&format!("<th>{}</th>", name));
     }
     header.push_str("<th>Queries</th></tr>");
 
     for (prefix, title, about) in GROUPS {
-        let group: Vec<&(&str, &str, [f64; 11], usize)> = rows
+        let group: Vec<&(&str, &str, [f64; 19], usize)> = rows
             .iter()
             .filter(|row| row.0.starts_with(prefix))
             .collect();
@@ -173,7 +199,7 @@ pub async fn benchmark_r() -> RawHtml<String> {
         // Mean nDCG@10, Success@1 and Recall@20 of the group's datasets per stage
         let mut summary: Vec<(&str, [f64; 3], usize)> = Vec::new();
         for stage in std::iter::once("final").chain(quality::STAGES) {
-            let stage_rows: Vec<&&(&str, &str, [f64; 11], usize)> = group
+            let stage_rows: Vec<&&(&str, &str, [f64; 19], usize)> = group
                 .iter()
                 .filter(|row| row.1.split_once('.').map_or("final", |(_, s)| s) == stage)
                 .collect();
@@ -186,17 +212,15 @@ pub async fn benchmark_r() -> RawHtml<String> {
             for row in &stage_rows {
                 means[0] += row.2[2] / count;
                 means[1] += row.2[0] / count;
-                means[2] += row.2[6] / count;
+                means[2] += row.2[7] / count;
             }
             summary.push((stage, means, stage_rows.len()));
         }
         out.push_str("<h3>Summary</h3><table><tr><th>Stage</th><th>nDCG@10</th><th>Success@1</th><th>Recall@20</th><th>Datasets</th></tr>");
         for (stage, means, count) in &summary {
             out.push_str(&format!("<tr><td>{}</td>", stage));
-            for (i, mean) in means.iter().enumerate() {
-                let min = summary.iter().map(|row| row.1[i]).fold(f64::MAX, f64::min);
-                let max = summary.iter().map(|row| row.1[i]).fold(f64::MIN, f64::max);
-                out.push_str(&cell(*mean, min, max));
+            for mean in means {
+                out.push_str(&format!("<td>{:.4}</td>", mean));
             }
             out.push_str(&format!("<td>{}</td></tr>", count));
         }
@@ -222,14 +246,8 @@ pub async fn benchmark_r() -> RawHtml<String> {
 
             for (_, set, metrics, queries) in table {
                 out.push_str(&format!("<tr><td>{}</td>", set));
-                for (i, (_, colored)) in METRICS.iter().enumerate() {
-                    if *colored {
-                        let min = table.iter().map(|row| row.2[i]).fold(f64::MAX, f64::min);
-                        let max = table.iter().map(|row| row.2[i]).fold(f64::MIN, f64::max);
-                        out.push_str(&cell(metrics[i], min, max));
-                    } else {
-                        out.push_str(&format!("<td>{:.4}</td>", metrics[i]));
-                    }
+                for metric in metrics {
+                    out.push_str(&format!("<td>{:.4}</td>", metric));
                 }
                 out.push_str(&format!("<td>{}</td></tr>", queries));
             }

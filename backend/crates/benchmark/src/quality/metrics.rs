@@ -102,10 +102,10 @@ pub fn recall(judged: &[Judged], k: usize) -> f64 {
     sum / judged.len() as f64
 }
 
-/// Mean precision@k: share of the top k that is relevant, divided by k even when fewer results came back.
+/// Mean precision@k: share of the top k with at least `grade`, divided by k even when fewer results came back.
 ///
-/// Junk in the results.
-pub fn precision(judged: &[Judged], k: usize) -> f64 {
+/// Junk in the results. Grade 1 is P@k, grade 2 is P2@k, only highly relevant results.
+pub fn precision(judged: &[Judged], k: usize, grade: u8) -> f64 {
     if judged.is_empty() || k == 0 {
         return 0.0;
     }
@@ -114,8 +114,8 @@ pub fn precision(judged: &[Judged], k: usize) -> f64 {
     for Judged { ranked, .. } in judged {
         // Relevant results in top K
         let mut found: usize = 0;
-        for grade in ranked.iter().take(k) {
-            if grade.is_some_and(|g| g >= 1) {
+        for result in ranked.iter().take(k) {
+            if result.is_some_and(|g| g >= grade) {
                 found += 1;
             }
         }

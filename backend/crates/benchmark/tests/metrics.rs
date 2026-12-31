@@ -40,10 +40,10 @@ fn late() -> Judged {
 #[test]
 fn precision_divides_by_k_even_past_the_last_result() {
     let j = [graded()];
-    assert_approx(precision(&j, 1), 1.0);
-    assert_approx(precision(&j, 3), 1.0 / 3.0);
-    assert_approx(precision(&j, 5), 3.0 / 5.0);
-    assert_approx(precision(&j, 10), 3.0 / 10.0);
+    assert_approx(precision(&j, 1, 1), 1.0);
+    assert_approx(precision(&j, 3, 1), 1.0 / 3.0);
+    assert_approx(precision(&j, 5, 1), 3.0 / 5.0);
+    assert_approx(precision(&j, 10, 1), 3.0 / 10.0);
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn judged_at_counts_grade_zero_but_not_unjudged_and_divides_by_k() {
 fn empty_run_scores_zero_everywhere() {
     let j = [query(&[], &[2, 1])];
     for k in [1, 10] {
-        assert_approx(precision(&j, k), 0.0);
+        assert_approx(precision(&j, k, 1), 0.0);
         assert_approx(recall(&j, k), 0.0);
         assert_approx(mrr(&j, k), 0.0);
         assert_approx(map(&j, k), 0.0);
@@ -126,7 +126,7 @@ fn no_relevant_in_qrels_gives_zero_not_nan() {
 #[test]
 fn no_queries_gives_zero_not_nan() {
     let j: [Judged; 0] = [];
-    assert_approx(precision(&j, 10), 0.0);
+    assert_approx(precision(&j, 10, 1), 0.0);
     assert_approx(recall(&j, 10), 0.0);
     assert_approx(mrr(&j, 10), 0.0);
     assert_approx(map(&j, 10), 0.0);
@@ -141,7 +141,7 @@ fn metrics_average_over_queries() {
     assert_approx(mrr(&j, 10), (1.0 + 1.0 / 3.0) / 2.0);
     assert_approx(success(&j, 2), (1.0 + 0.0) / 2.0);
     assert_approx(recall(&j, 10), (1.0 + 1.0 / 2.0) / 2.0);
-    assert_approx(precision(&j, 10), (3.0 / 10.0 + 1.0 / 10.0) / 2.0);
+    assert_approx(precision(&j, 10, 1), (3.0 / 10.0 + 1.0 / 10.0) / 2.0);
     assert_approx(
         map(&j, 10),
         ((1.0 + 2.0 / 4.0 + 3.0 / 5.0) / 3.0 + (1.0 / 3.0) / 2.0) / 2.0,
