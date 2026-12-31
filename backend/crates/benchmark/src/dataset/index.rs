@@ -33,7 +33,7 @@ use super::{BoxError, Dataset, Doc, download};
 use prieco_core::ingest;
 use prieco_core::{
     EmbeddingService, PriecoIndex, TANTIVY_HEAP_SIZE, TANTIVY_WRITER_THREADS, VECTOR_DIM, colors,
-    file_exists, icons, url_to_id,
+    file_exists, get_datetime, icons, url_to_id,
 };
 
 /*
@@ -100,7 +100,8 @@ pub async fn prepare(
         Ok(Ok(index)) => Some(Arc::new(index)),
         Ok(Err(e)) => {
             eprintln!(
-                "{}{}: Failed to build {} index: {}{}",
+                "{} {}{}: Failed to build {} index: {}{}",
+                get_datetime(),
                 icons::BENCHMARK,
                 colors::RED,
                 dataset.name,
@@ -111,7 +112,8 @@ pub async fn prepare(
         }
         Err(e) => {
             eprintln!(
-                "{}{}: {} index task crashed: {}{}",
+                "{} {}{}: {} index task crashed: {}{}",
+                get_datetime(),
                 icons::BENCHMARK,
                 colors::RED,
                 dataset.name,
@@ -380,7 +382,8 @@ fn convert(dataset: &Dataset, service: &EmbeddingService) -> Result<usize, BoxEr
 
     if duplicates > 0 {
         println!(
-            "{}{}: Skipped {} duplicate urls{}",
+            "{} {}{}: Skipped {} duplicate urls{}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::YELLOW,
             duplicates,

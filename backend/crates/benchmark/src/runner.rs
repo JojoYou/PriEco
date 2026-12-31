@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-23
-//! * Last Modified: 2026-12-12
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -42,7 +42,7 @@ use crate::{
 };
 use prieco_core::search::search_db::{self, StageTrace};
 use prieco_core::{
-    EmbeddingService, colors, icons,
+    EmbeddingService, colors, get_datetime, icons,
     work::{self, WORK_KINDS, Work},
 };
 
@@ -85,7 +85,8 @@ pub async fn run(embedding_service: &EmbeddingService) {
             .any(|dataset| dataset.sets.iter().any(|(name, _, _)| name == *set))
     }) {
         println!(
-            "{}{}: Unknown query set {}{}",
+            "{} {}{}: Unknown query set {}{}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::YELLOW,
             unknown,
@@ -120,7 +121,8 @@ pub async fn run(embedding_service: &EmbeddingService) {
                 Ok(queries) => queries,
                 Err(e) => {
                     eprintln!(
-                        "{}{}: Failed to load {}: {}{}",
+                        "{} {}{}: Failed to load {}: {}{}",
+                        get_datetime(),
                         icons::BENCHMARK,
                         colors::RED,
                         queries_file,

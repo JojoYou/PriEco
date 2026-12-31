@@ -24,7 +24,7 @@ use std::{
 };
 
 use parking_lot::Mutex;
-use prieco_core::{colors, file_exists, icons, url_to_id};
+use prieco_core::{colors, file_exists, get_datetime, icons, url_to_id};
 
 use crate::{
     DATASETS,
@@ -295,7 +295,8 @@ pub fn write_run(
     let dir = dataset.quality_dir();
     if let Err(e) = create_dir_all(&dir) {
         eprintln!(
-            "{}{}: Failed to create {}: {}{}",
+            "{} {}{}: Failed to create {}: {}{}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::RED,
             dir,
@@ -312,7 +313,8 @@ pub fn write_run(
         Ok(f) => f,
         Err(e) => {
             eprintln!(
-                "{}{}: atomic swap:{} {}",
+                "{} {}{}: atomic swap:{} {}",
+                get_datetime(),
                 icons::BENCHMARK,
                 colors::RED,
                 colors::RESET,
@@ -338,7 +340,8 @@ pub fn write_run(
             rank += 1;
             if let Err(e) = writeln!(out, "{} Q0 {} {} {} {}", qid, docid, rank, score, RUN_TAG) {
                 eprintln!(
-                    "{}{}: weteln:{} {}",
+                    "{} {}{}: weteln:{} {}",
+                    get_datetime(),
                     icons::BENCHMARK,
                     colors::RED,
                     colors::RESET,
@@ -349,7 +352,8 @@ pub fn write_run(
     }
     if let Err(e) = out.flush() {
         eprintln!(
-            "{}{}: flush:{} {}",
+            "{} {}{}: flush:{} {}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::RED,
             colors::RESET,
@@ -360,7 +364,8 @@ pub fn write_run(
     // Swap
     if let Err(e) = rename(&tmp_path, &path) {
         eprintln!(
-            "{}{}: rename:{} {}",
+            "{} {}{}: rename:{} {}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::RED,
             colors::RESET,

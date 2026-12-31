@@ -11,7 +11,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-04-14
-//! * Last Modified: 2026-11-24
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -37,7 +37,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
   Import own libraries
 */
 use prieco_core::CLIENT;
-use prieco_core::{favicon_url, get_domain};
+use prieco_core::{favicon_url, get_datetime, get_domain};
 
 /*
   Constants
@@ -111,7 +111,7 @@ pub async fn run(query: &str, lang: &str, count: usize) -> Vec<Article> {
     }
 
     let Ok(api_key) = std::env::var("NEWS_API_KEY") else {
-        eprintln!("Warning: NEWS_API_KEY is missing!");
+        eprintln!("{} Warning: NEWS_API_KEY is missing!", get_datetime());
         return Vec::new();
     };
 

@@ -16,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-02-07
-//! * Last Modified: 2026-08-11
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -41,7 +41,7 @@ use tar::Archive;
 /*
   Import own libraries
 */
-use prieco_core_base::{colors, file_exists, icons};
+use prieco_core_base::{colors, file_exists, get_datetime, icons};
 use prieco_core_meta::{BLOB_IMPORT_DIR, PRIECO_BLOBS, PRIECO_META};
 
 /// Calls and coordinates functions to insert blobs.
@@ -106,7 +106,8 @@ pub fn run() {
 
             if let Err(e) = process_file(&tar_path, &mut single_blob_buffer) {
                 eprintln!(
-                    "{}{}: Processing {:?} failed!{} {}",
+                    "{} {}{}: Processing {:?} failed!{} {}",
+                    get_datetime(),
                     icons::BLOB,
                     colors::RED,
                     tar_path,
@@ -120,7 +121,8 @@ pub fn run() {
 
         if let Err(e) = remove_dir_all(&dir_path) {
             eprintln!(
-                "{}{}: Removing directory: {:?} Error: {}{}",
+                "{} {}{}: Removing directory: {:?} Error: {}{}",
+                get_datetime(),
                 icons::BLOB,
                 colors::RED,
                 dir_path,

@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-20
+//! * Last Modified: 2026-12-31
 
 /*
   Import system libraries
@@ -33,7 +33,7 @@ use tokenizers::{PaddingParams, PaddingStrategy, Tokenizer, TruncationParams};
   Import own libraries
 */
 use prieco_core_base::work::{self, Work, WorkMeter};
-use prieco_core_base::{BGE_MODEL, colors};
+use prieco_core_base::{BGE_MODEL, colors, get_datetime};
 
 /*
   Reranker
@@ -102,7 +102,8 @@ impl Reranker {
             ..Default::default()
         })) {
             println!(
-                "{}Failed to set tokenizer truncation!{} {}",
+                "{} {}Failed to set tokenizer truncation!{} {}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET,
                 e

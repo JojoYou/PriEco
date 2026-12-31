@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-06-16
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -29,7 +29,7 @@
 use ahash::AHashMap;
 use once_cell::sync::Lazy;
 use prieco_core_analytics::ANALYTICS;
-use prieco_core_base::{CLIENT, PRIECO_CONFIG, icons};
+use prieco_core_base::{CLIENT, PRIECO_CONFIG, get_datetime, icons};
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -162,7 +162,8 @@ pub async fn run() {
                             .await
                             .unwrap_or_else(|_| "Could not read error body".to_string());
                         println!(
-                            "{}: Failed to upload batch {}. Status: {} - {}. Retrying in 5s...",
+                            "{} {}: Failed to upload batch {}. Status: {} - {}. Retrying in 5s...",
+                            get_datetime(),
                             icons::MINI_CRAWLER_ICON,
                             task.batch_id,
                             status,
@@ -171,7 +172,8 @@ pub async fn run() {
                     }
                     Err(e) => {
                         println!(
-                            "{}: Network error uploading batch {}: {}. Retrying in 5s...",
+                            "{} {}: Network error uploading batch {}: {}. Retrying in 5s...",
+                            get_datetime(),
                             icons::MINI_CRAWLER_ICON,
                             task.batch_id,
                             e
@@ -206,7 +208,8 @@ pub async fn run() {
             }
             _ => {
                 println!(
-                    "{}: Failed to fetch URLs, retrying in 5s...",
+                    "{} {}: Failed to fetch URLs, retrying in 5s...",
+                    get_datetime(),
                     icons::MINI_CRAWLER_ICON
                 );
                 tokio::time::sleep(Duration::from_secs(5)).await;
@@ -288,7 +291,8 @@ pub async fn run() {
         let successful = results_batch.len();
         if successful == 0 {
             println!(
-                "{}: All URLs in batch failed, moving to next...",
+                "{} {}: All URLs in batch failed, moving to next...",
+                get_datetime(),
                 icons::MINI_CRAWLER_ICON
             );
             continue;
@@ -309,7 +313,8 @@ pub async fn run() {
                 Ok(enc) => enc,
                 Err(e) => {
                     println!(
-                        "{}: Failed to create zstd encoder: {}",
+                        "{} {}: Failed to create zstd encoder: {}",
+                        get_datetime(),
                         icons::MINI_CRAWLER_ICON,
                         e
                     );
@@ -319,7 +324,8 @@ pub async fn run() {
 
             if let Err(e) = encoder.write_all(&serialized_bytes) {
                 println!(
-                    "{}: Failed to compress batch: {}",
+                    "{} {}: Failed to compress batch: {}",
+                    get_datetime(),
                     icons::MINI_CRAWLER_ICON,
                     e
                 );
@@ -328,7 +334,8 @@ pub async fn run() {
 
             if let Err(e) = encoder.finish() {
                 println!(
-                    "{}: Failed to finish compression: {}",
+                    "{} {}: Failed to finish compression: {}",
+                    get_datetime(),
                     icons::MINI_CRAWLER_ICON,
                     e
                 );
@@ -346,7 +353,8 @@ pub async fn run() {
                 .is_err()
             {
                 println!(
-                    "{}: Uploader channel closed unexpectedly.",
+                    "{} {}: Uploader channel closed unexpectedly.",
+                    get_datetime(),
                     icons::MINI_CRAWLER_ICON
                 );
                 break;

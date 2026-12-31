@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -18,7 +18,7 @@ use serde_json::Value;
 use std::time::Duration;
 
 use crate::functions::general::call_api_future_json;
-use prieco_core::{WebScrollResult, colors};
+use prieco_core::{WebScrollResult, colors, get_datetime};
 
 /// Product offers for query, max 20.
 ///
@@ -41,7 +41,7 @@ pub async fn run(
     let api_key = match std::env::var("YADORE_API_KEY") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: YADORE_API_KEY is missing!");
+            eprintln!("{} Warning: YADORE_API_KEY is missing!", get_datetime());
 
             return Err("YADORE_API_KEY is missing".into());
         }
@@ -58,7 +58,8 @@ pub async fn run(
         Ok(c) => c,
         Err(err) => {
             println!(
-                "{}Call Yadore: Failed to build HTTP client: {}{}",
+                "{} {}Call Yadore: Failed to build HTTP client: {}{}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET,
                 err

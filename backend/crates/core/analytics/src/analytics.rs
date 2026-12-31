@@ -8,7 +8,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-21
+//! * Last Modified: 2026-12-31
 
 /*
   Import system libraries
@@ -35,7 +35,7 @@ use twox_hash::XxHash3_64;
   Import own libraries
 */
 use prieco_core_base::{
-    DAILY_SALT_FILE, read_file,
+    DAILY_SALT_FILE, get_datetime, read_file,
     work::{WORK_KINDS, Work},
 };
 use prieco_core_meta::PRIECO_META;
@@ -887,7 +887,7 @@ impl AnalyticsDb {
         }
 
         if let Err(e) = batch.commit() {
-            eprintln!("Analytics flush failed: {}", e);
+            eprintln!("{} Analytics flush failed: {}", get_datetime(), e);
         }
     }
 

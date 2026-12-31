@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-21
-//! * Last Modified: 2026-12-23
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -43,7 +43,7 @@ use url::Url;
 /*
   Import own libraries
 */
-use prieco_core::{PRIECO_META, colors};
+use prieco_core::{PRIECO_META, colors, get_datetime};
 
 /*
   Constants
@@ -442,7 +442,13 @@ fn save(site: &Site) -> Result<(), String> {
     match SITES.insert(site.slug.as_bytes(), value) {
         Ok(_) => Ok(()),
         Err(e) => {
-            eprintln!("{}CSE save failed:{} {}", colors::RED, colors::RESET, e);
+            eprintln!(
+                "{} {}CSE save failed:{} {}",
+                get_datetime(),
+                colors::RED,
+                colors::RESET,
+                e
+            );
 
             Err(String::from("Saving failed, try again."))
         }

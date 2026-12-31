@@ -7,13 +7,14 @@
 //! * **URLs:** [url_to_id], [url_to_domain_id], [normalize_url], [local_redirect], [get_domain],
 //!   [favicon_url], [public_url].
 //! * **Network:** [internal_ip].
+//! * **Logs:** [get_datetime] in front of every error and warning print.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-27
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -28,6 +29,7 @@ use std::{
     io::{BufWriter, Write},
     net::IpAddr,
     path::Path,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use twox_hash::XxHash3_64;
@@ -87,7 +89,7 @@ pub fn write_file<C: AsRef<[u8]>>(file_path: &str, content: C, append: bool) {
             .map(|p| p.to_str().unwrap_or(""))
             .unwrap_or(""),
     ) {
-        println!("{}{}{}", colors::RED, e, colors::RESET);
+        println!("{} {}{}{}", get_datetime(), colors::RED, e, colors::RESET);
     }
 
     /*
@@ -105,7 +107,8 @@ pub fn write_file<C: AsRef<[u8]>>(file_path: &str, content: C, append: bool) {
         Ok(f) => f,
         Err(e) => {
             println!(
-                "{}Bulk write function{}: Failed to open file {} Because of: {}",
+                "{} {}Bulk write function{}: Failed to open file {} Because of: {}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET,
                 file_path,
@@ -162,7 +165,8 @@ pub fn url_to_domain_id(url: &str) -> u64 {
         Ok(u) => u,
         Err(e) => {
             println!(
-                "{}Failed to generate domain from URL{}: {} Error: {}",
+                "{} {}Failed to generate domain from URL{}: {} Error: {}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET,
                 url,
@@ -275,10 +279,10 @@ pub fn get_domain(url: &str, remove_www: bool) -> String {
                 }
                 return domain.to_string();
             }
-            println!("URL has no domain part: {}", url);
+            println!("{} URL has no domain part: {}", get_datetime(), url);
         }
         Err(err) => {
-            println!("Failed to parse URL {}: {}", url, err);
+            println!("{} Failed to parse URL {}: {}", get_datetime(), url, err);
         }
     }
     String::new()
@@ -371,4 +375,77 @@ pub fn internal_ip(ip: IpAddr) -> bool {
                 || v6.is_unicast_link_local()
         }
     }
+}
+
+/// Current UTC datetime for logs, as `2026-12-31 23:59:59`.
+///
+/// Converts unix seconds to a civil date with Howard Hinnant's `civil_from_days`,
+/// so there is no time zone lookup, no lock and only one small allocation.
+///
+/// # Arguments
+///
+/// None
+///
+/// # Returns
+///
+/// Datetime string, `1970-01-01 00:00:00` if the system clock is before 1970.
+///
+/// # Panics
+///
+/// Only if system runs out of memory.
+pub fn get_datetime() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    // Time of day
+    let day_secs = secs % 86_400;
+    let hour = day_secs / 3_600;
+    let minute = day_secs % 3_600 / 60;
+    let second = day_secs % 60;
+
+    // Date from days since 1970-01-01
+    let z = secs / 86_400 + 719_468;
+    let era = z / 146_097;
+    let day_of_era = z % 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + u64::from(month <= 2);
+
+    // Write digits
+    let mut out = [0u8; 19];
+    for (i, (value, width)) in [
+        (year, 4),
+        (month, 2),
+        (day, 2),
+        (hour, 2),
+        (minute, 2),
+        (second, 2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let start = if i == 0 { 0 } else { 2 + 3 * i };
+        let mut v = value;
+        for pos in (start..start + width).rev() {
+            out[pos] = b'0' + (v % 10) as u8;
+            v /= 10;
+        }
+    }
+    out[4] = b'-';
+    out[7] = b'-';
+    out[10] = b' ';
+    out[13] = b':';
+    out[16] = b':';
+
+    String::from_utf8_lossy(&out).into_owned()
 }

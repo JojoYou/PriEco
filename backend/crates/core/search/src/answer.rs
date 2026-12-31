@@ -21,7 +21,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-20
-//! * Last Modified: 2026-12-22
+//! * Last Modified: 2026-12-31
 
 /*
   Import external libraries
@@ -35,7 +35,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 /*
   Import own libraries
 */
-use prieco_core_base::{SearchResult, colors};
+use prieco_core_base::{SearchResult, colors, get_datetime};
 use prieco_core_query::RERANKER;
 
 /*
@@ -308,7 +308,15 @@ async fn score(query: &str, passages: &[String]) -> Option<Vec<f32>> {
     RERANKER
         .score_batch(query, passages, None)
         .await
-        .inspect_err(|e| println!("{}Answer failed: {}{}", colors::RED, e, colors::RESET))
+        .inspect_err(|e| {
+            println!(
+                "{} {}Answer failed: {}{}",
+                get_datetime(),
+                colors::RED,
+                e,
+                colors::RESET
+            )
+        })
         .ok()
 }
 

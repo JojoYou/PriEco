@@ -17,7 +17,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -56,7 +56,7 @@ use crate::{
 };
 use prieco_core::{
     ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
-    STATIC_DIR, colors, local_redirect, public_url,
+    STATIC_DIR, colors, get_datetime, local_redirect, public_url,
     search::{
         ranking::goggles::{BUILTIN_GOGGLE_FILES, load_goggles, parse_goggle},
         search_db,
@@ -149,28 +149,28 @@ pub async fn api(
     let polar_api_key = match std::env::var("POLAR_API_KEY") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: POLAR_API_KEY is missing!");
+            eprintln!("{} Warning: POLAR_API_KEY is missing!", get_datetime());
             return Ok(Json(json!([])));
         }
     };
     let resulti_api_key = match std::env::var("RESULTI_API_KEY") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: RESULTI_API_KEY is missing!");
+            eprintln!("{} Warning: RESULTI_API_KEY is missing!", get_datetime());
             return Ok(Json(json!([])));
         }
     };
     let uruky_api_key = match std::env::var("URUKY_API_KEY") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: URUKY_API_KEY is missing!");
+            eprintln!("{} Warning: URUKY_API_KEY is missing!", get_datetime());
             return Ok(Json(json!([])));
         }
     };
     let uruky_id = match std::env::var("URUKY_ID") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: URUKY_ID is missing!");
+            eprintln!("{} Warning: URUKY_ID is missing!", get_datetime());
             return Ok(Json(json!([])));
         }
     };
@@ -426,7 +426,13 @@ pub async fn api(
             .send()
             .await
     {
-        println!("{}API charging failed!{} {}", colors::RED, colors::RESET, e);
+        println!(
+            "{} {}API charging failed!{} {}",
+            get_datetime(),
+            colors::RED,
+            colors::RESET,
+            e
+        );
     }
 
     // Bill customer
@@ -763,7 +769,7 @@ pub async fn send_signal(feedback: Form<RoadmapFeedback<'_>>) -> Redirect {
     let signal_bot_number = match std::env::var("SIGNAL_BOT_NUMBER") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: SIGNAL_BOT_NUMBER is missing!");
+            eprintln!("{} Warning: SIGNAL_BOT_NUMBER is missing!", get_datetime());
 
             return Redirect::to(local_redirect(feedback.return_path));
         }
@@ -772,7 +778,10 @@ pub async fn send_signal(feedback: Form<RoadmapFeedback<'_>>) -> Redirect {
     let signal_recipient_number = match std::env::var("SIGNAL_RECIPIENT_NUMBER") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: SIGNAL_RECIPIENT_NUMBER is missing!");
+            eprintln!(
+                "{} Warning: SIGNAL_RECIPIENT_NUMBER is missing!",
+                get_datetime()
+            );
 
             return Redirect::to(local_redirect(feedback.return_path));
         }
@@ -797,10 +806,19 @@ pub async fn send_signal(feedback: Form<RoadmapFeedback<'_>>) -> Redirect {
         Ok(response) => {
             let status_code = response.status();
             let error_text = response.text().await.unwrap_or_default();
-            println!("Signal API Error ({}): {}", status_code, error_text);
+            println!(
+                "{} Signal API Error ({}): {}",
+                get_datetime(),
+                status_code,
+                error_text
+            );
         }
         Err(e) => {
-            println!("Failed to send message to Signal (Timeout/Network): {}", e);
+            println!(
+                "{} Failed to send message to Signal (Timeout/Network): {}",
+                get_datetime(),
+                e
+            );
         }
     }
 

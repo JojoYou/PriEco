@@ -43,7 +43,7 @@ use tantivy::{
 /*
   Import own libraries
 */
-use prieco_core_base::{WebDocument, icons, url_to_domain_id};
+use prieco_core_base::{WebDocument, get_datetime, icons, url_to_domain_id};
 use prieco_core_index::{Multilingual, stem_text, tantivy_schema};
 use prieco_core_meta::META_DECODER;
 
@@ -136,7 +136,12 @@ pub fn run(
                 }
                 Ok(_) => failed += 1,
                 Err(e) => {
-                    println!("{}: Reindex meta read error: {}", icons::DB_INSERT, e);
+                    println!(
+                        "{} {}: Reindex meta read error: {}",
+                        get_datetime(),
+                        icons::DB_INSERT,
+                        e
+                    );
                     failed += 1;
                 }
             }

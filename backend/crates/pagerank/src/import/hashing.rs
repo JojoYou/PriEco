@@ -14,7 +14,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-02-26
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -32,7 +32,7 @@ use std::{
   Import own libraries
 */
 use crate::compute::{BUFFER_SIZE, CONNECTIONS_DIR, EDGES_DIR};
-use prieco_core_base::{colors, icons, normalize_url, url_to_id};
+use prieco_core_base::{colors, get_datetime, icons, normalize_url, url_to_id};
 
 /// Hashes [CONNECTIONS_DIR] into [EDGES_DIR].
 ///
@@ -79,7 +79,8 @@ pub fn run_in(conn_dir: &str, edges_dir: &str) -> Result<Vec<String>, Box<dyn st
         .collect();
     if files.is_empty() {
         println!(
-            "{}: {}No files in {}{}",
+            "{} {}: {}No files in {}{}",
+            get_datetime(),
             icons::PAGERANK_ICON,
             colors::RED,
             conn_dir,
@@ -94,7 +95,8 @@ pub fn run_in(conn_dir: &str, edges_dir: &str) -> Result<Vec<String>, Box<dyn st
             Ok(f) => f,
             Err(e) => {
                 println!(
-                    "{}: {}Skip {}:{} {}",
+                    "{} {}: {}Skip {}:{} {}",
+                    get_datetime(),
                     icons::PAGERANK_ICON,
                     colors::YELLOW,
                     path,

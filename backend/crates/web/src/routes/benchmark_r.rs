@@ -4,7 +4,7 @@ use prieco_benchmark::{
     latency,
     quality::{self, Judged},
 };
-use prieco_core::colors;
+use prieco_core::{colors, get_datetime};
 
 /// Page style: bordered tables, padded cells, shaded header.
 const STYLE: &str = "<style>\
@@ -104,11 +104,23 @@ pub async fn benchmark_r() -> RawHtml<String> {
     let evaluated = match tokio::task::spawn_blocking(quality::run).await {
         Ok(Ok(evaluated)) => evaluated,
         Ok(Err(e)) => {
-            eprintln!("{}Failed /benchmark!{} {}", colors::RED, colors::RESET, e);
+            eprintln!(
+                "{} {}Failed /benchmark!{} {}",
+                get_datetime(),
+                colors::RED,
+                colors::RESET,
+                e
+            );
             return RawHtml("Failed to load: Server error!".to_string());
         }
         Err(e) => {
-            eprintln!("{}Failed /benchmark!{} {}", colors::RED, colors::RESET, e);
+            eprintln!(
+                "{} {}Failed /benchmark!{} {}",
+                get_datetime(),
+                colors::RED,
+                colors::RESET,
+                e
+            );
             return RawHtml("Failed to load: Server error!".to_string());
         }
     };

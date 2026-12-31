@@ -9,7 +9,7 @@ use std::{
 
 use crate::{DATASETS, dataset::read_score_file};
 use prieco_core::{
-    colors, icons,
+    colors, get_datetime, icons,
     work::{WORK_KINDS, Work},
 };
 
@@ -69,7 +69,8 @@ pub fn work() -> Vec<(String, Vec<(String, Vec<f64>)>)> {
 pub fn write_work(dir: &str, name: &str, works: &[(String, [u64; WORK_KINDS])]) {
     if let Err(e) = create_dir_all(dir) {
         eprintln!(
-            "{}{}: Failed to create {}: {}{}",
+            "{} {}{}: Failed to create {}: {}{}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::RED,
             dir,
@@ -87,7 +88,8 @@ pub fn write_work(dir: &str, name: &str, works: &[(String, [u64; WORK_KINDS])]) 
     }
     if let Err(e) = write(&path, text) {
         eprintln!(
-            "{}{}: Failed to write {}: {}{}",
+            "{} {}{}: Failed to write {}: {}{}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::RED,
             path,

@@ -21,7 +21,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-07-12
-//! * Last Modified: 2026-12-26
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -33,7 +33,7 @@ use super::storage::{
     BUILTIN_GOGGLE_FILES, BUILTIN_GOGGLES, delete, get, list_all, list_public, put,
 };
 use super::types::Goggle;
-use prieco_core_base::{CLIENT, colors, public_url, url_to_id};
+use prieco_core_base::{CLIENT, colors, get_datetime, public_url, url_to_id};
 use time::OffsetDateTime;
 
 /*
@@ -81,12 +81,17 @@ pub async fn refresh_stale_goggles() {
                 store_goggle(text, stored.url);
             }
             Err(true) => {
-                println!("Goggle {} is gone or unsafe, removing", stored.id);
+                println!(
+                    "{} Goggle {} is gone or unsafe, removing",
+                    get_datetime(),
+                    stored.id
+                );
                 delete(stored.id);
             }
             Err(false) => {
                 println!(
-                    "Goggle {} refresh failed (transient), leaving as-is",
+                    "{} Goggle {} refresh failed (transient), leaving as-is",
+                    get_datetime(),
                     stored.id
                 );
             }
@@ -114,7 +119,8 @@ async fn download(url: &str) -> Result<String, bool> {
     // Check URL
     if !url::Url::parse(url).is_ok_and(|parsed| public_url(&parsed)) {
         println!(
-            "{}We got passed unsafe goggle!{} {}",
+            "{} {}We got passed unsafe goggle!{} {}",
+            get_datetime(),
             colors::RED,
             colors::RESET,
             url
@@ -135,7 +141,8 @@ async fn download(url: &str) -> Result<String, bool> {
             }
 
             println!(
-                "{}Network error fetching Goggle!{} {} {}",
+                "{} {}Network error fetching Goggle!{} {} {}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET,
                 url,
@@ -160,7 +167,13 @@ async fn download(url: &str) -> Result<String, bool> {
             Ok(Some(chunk)) => {
                 body.extend_from_slice(&chunk);
                 if body.len() > MAX_GOGGLE_BYTES {
-                    println!("{}Goggle is too big!{} {}", colors::RED, colors::RESET, url);
+                    println!(
+                        "{} {}Goggle is too big!{} {}",
+                        get_datetime(),
+                        colors::RED,
+                        colors::RESET,
+                        url
+                    );
                     return Err(true);
                 }
             }
@@ -175,7 +188,8 @@ async fn download(url: &str) -> Result<String, bool> {
     };
     if text.trim().is_empty() {
         println!(
-            "{}Goggle text is empty!{} {}",
+            "{} {}Goggle text is empty!{} {}",
+            get_datetime(),
             colors::RED,
             colors::RESET,
             url
@@ -220,7 +234,13 @@ fn store_goggle(text: String, url: String) -> Goggle {
         || bad_text(&meta.author, 60)
         || taken_name
     {
-        println!("{}Goggle rejected!{} {}", colors::RED, colors::RESET, url);
+        println!(
+            "{} {}Goggle rejected!{} {}",
+            get_datetime(),
+            colors::RED,
+            colors::RESET,
+            url
+        );
         delete(id);
         return Goggle::default();
     }

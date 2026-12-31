@@ -15,7 +15,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-22
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -35,7 +35,7 @@ use std::{
 /*
   Import own libraries
 */
-use prieco_core::{CLIENT, colors, file_exists, icons};
+use prieco_core::{CLIENT, colors, file_exists, get_datetime, icons};
 
 /*
   Constants
@@ -67,7 +67,8 @@ pub async fn run(dir: &str, urls: &[&str]) -> bool {
     // Create dir
     if let Err(e) = create_dir_all(dir) {
         eprintln!(
-            "{}{}: Failed to create {}: {}{}",
+            "{} {}{}: Failed to create {}: {}{}",
+            get_datetime(),
             icons::BENCHMARK,
             colors::RED,
             dir,
@@ -89,7 +90,8 @@ pub async fn run(dir: &str, urls: &[&str]) -> bool {
 
         if let Err(e) = fetch(url, &path).await {
             eprintln!(
-                "{}{}: Failed to download {}: {}{}",
+                "{} {}{}: Failed to download {}: {}{}",
+                get_datetime(),
                 icons::BENCHMARK,
                 colors::RED,
                 url,

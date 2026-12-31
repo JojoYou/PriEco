@@ -24,7 +24,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-03-05
-//! * Last Modified: 2026-12-25
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -36,7 +36,7 @@ use std::path::Path;
 use std::sync::RwLock;
 use std::{fs, sync::Arc};
 
-use prieco_core_base::{WEIGHTS_JSON, WEIGHTS_READY, WebDocument, url_to_domain_id};
+use prieco_core_base::{WEIGHTS_JSON, WEIGHTS_READY, WebDocument, get_datetime, url_to_domain_id};
 use prieco_core_query::QueryIntent;
 
 use crate::ranking::goggles::GoggleRules;
@@ -515,7 +515,7 @@ fn check_for_updated_weights() {
                     println!("⚡ PriEco swapped ranking weights.");
                 }
             } else {
-                eprintln!("❌ Failed to parse weights.json format.");
+                eprintln!("{} ❌ Failed to parse weights.json format.", get_datetime());
             }
         }
         let _ = fs::remove_file(ready_path); // Remove the trigger file to signal PHP to proceed

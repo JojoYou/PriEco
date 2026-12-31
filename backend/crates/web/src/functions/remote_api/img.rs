@@ -15,7 +15,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-11-24
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -33,7 +33,7 @@ use std::{
 };
 use twox_hash::XxHash64;
 
-use prieco_core::{CLIENT, IMG_CACHE_DIR, ImgResult, colors, url_to_id};
+use prieco_core::{CLIENT, IMG_CACHE_DIR, ImgResult, colors, get_datetime, url_to_id};
 use prieco_core::{favicon_url, get_domain};
 
 /// Image results for query, from cache or API.
@@ -55,7 +55,12 @@ pub async fn run(query: &str) -> Vec<ImgResult> {
                 let bing_json: Value = match serde_json::from_str(&decrypted_str) {
                     Ok(json) => json,
                     Err(e) => {
-                        println!("Failed to parse decrypted Bing cache {}: {}", bing_file, e);
+                        println!(
+                            "{} Failed to parse decrypted Bing cache {}: {}",
+                            get_datetime(),
+                            bing_file,
+                            e
+                        );
                         Value::Null
                     }
                 };
@@ -64,7 +69,11 @@ pub async fn run(query: &str) -> Vec<ImgResult> {
                     return format_bing(bing_json);
                 }
             } else {
-                println!("Failed to decrypt cache file: {}", bing_file);
+                println!(
+                    "{} Failed to decrypt cache file: {}",
+                    get_datetime(),
+                    bing_file
+                );
             }
         }
     }
@@ -89,7 +98,8 @@ pub async fn run(query: &str) -> Vec<ImgResult> {
 
             if !status.is_success() {
                 println!(
-                    "{}Bing request failed with status {}{}: {}",
+                    "{} {}Bing request failed with status {}{}: {}",
+                    get_datetime(),
                     colors::RED,
                     status,
                     colors::RESET,
@@ -101,7 +111,8 @@ pub async fn run(query: &str) -> Vec<ImgResult> {
                     Ok(json) => json,
                     Err(e) => {
                         println!(
-                            "{}Failed to parse Bing JSON: {}{} — body was: {}",
+                            "{} {}Failed to parse Bing JSON: {}{} — body was: {}",
+                            get_datetime(),
                             colors::RED,
                             e,
                             colors::RESET,
@@ -123,13 +134,22 @@ pub async fn run(query: &str) -> Vec<ImgResult> {
             Ok(json_str) => match encrypt_cache(query, &json_str) {
                 Ok(encrypted_data) => {
                     if let Err(e) = write(&bing_file, encrypted_data) {
-                        println!("Failed to write encrypted Bing cache {}: {}", bing_file, e);
+                        println!(
+                            "{} Failed to write encrypted Bing cache {}: {}",
+                            get_datetime(),
+                            bing_file,
+                            e
+                        );
                     }
                 }
-                Err(e) => println!("Failed to encrypt Bing cache: {}", e),
+                Err(e) => println!("{} Failed to encrypt Bing cache: {}", get_datetime(), e),
             },
             Err(e) => {
-                println!("Failed to serialize Bing JSON for caching: {}", e);
+                println!(
+                    "{} Failed to serialize Bing JSON for caching: {}",
+                    get_datetime(),
+                    e
+                );
             }
         }
     }

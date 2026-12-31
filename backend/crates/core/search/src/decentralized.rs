@@ -19,7 +19,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-09-08
-//! * Last Modified: 2026-11-24
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -52,7 +52,7 @@ use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 use prieco_core_analytics::{ANALYTICS, Stage};
 use prieco_core_base::{
-    IROH_SECRET_FILE, PRIECO_CONFIG, WebDocument, file_exists, url_to_id, write_file,
+    IROH_SECRET_FILE, PRIECO_CONFIG, WebDocument, file_exists, get_datetime, url_to_id, write_file,
 };
 use prieco_core_index::{PRIECO_INDEX, TANTIVY_INDEX, TANTIVY_READER};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -360,7 +360,7 @@ pub async fn gossip_sync(
     };
 
     if let Err(e) = sender.broadcast(make_msg().into()).await {
-        println!("Initial broadcast failed: {}", e);
+        println!("{} Initial broadcast failed: {}", get_datetime(), e);
     }
 
     let mut heartbeat = interval(Duration::from_hours(2));
@@ -370,7 +370,7 @@ pub async fn gossip_sync(
         tokio::select! {
             _ = heartbeat.tick() => {
                 if let Err(e) = sender.broadcast(make_msg().into()).await {
-                    println!("Broadcast failed: {}", e);
+                    println!("{} Broadcast failed: {}", get_datetime(), e);
                 }               }
             event = receiver.next() => {
                 let Some(event) = event else { break };

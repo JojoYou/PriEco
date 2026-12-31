@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-31
 
 /*
   Import system libraries
@@ -29,7 +29,7 @@ use zstd::dict::DecoderDictionary;
 /*
   Import own libraries
 */
-use prieco_core_base::{PRIECO_CONFIG, ZSTD_DICT};
+use prieco_core_base::{PRIECO_CONFIG, ZSTD_DICT, get_datetime};
 
 /*
   Meta and blob storage
@@ -46,7 +46,10 @@ pub static META_DICTIONARY: Lazy<Option<Vec<u8>>> = Lazy::new(|| {
             Some(bytes)
         }
         Err(_) => {
-            eprintln!("Warning: ZSTD dictionary not found. Proceeding with standard compression.");
+            eprintln!(
+                "{} Warning: ZSTD dictionary not found. Proceeding with standard compression.",
+                get_datetime()
+            );
             None
         }
     }

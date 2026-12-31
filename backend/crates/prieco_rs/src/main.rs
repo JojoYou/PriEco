@@ -22,7 +22,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-09
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -82,7 +82,7 @@ use prieco_benchmark as benchmark;
 use prieco_blob as blob;
 use prieco_core::{
     ANALYTICS, EMBED_MODEL, EmbeddingService, PRIECO_BLOBS, PRIECO_CONFIG, PRIECO_META, STOP_FILE,
-    TANTIVY_WRITER, VECTOR_EMBEDDING_TOKENIZER, colors, icons,
+    TANTIVY_WRITER, VECTOR_EMBEDDING_TOKENIZER, colors, get_datetime, icons,
     search::decentralized::{
         IROH_ENDPOINT, PROFILE_CACHE, SearchProtocol, Ticket, build_node_profile, get_iroh_secret,
         gossip_sync,
@@ -130,14 +130,16 @@ async fn main() -> Result<(), rocket::Error> {
         Ok(_) => {}
         Err(e) if e.not_found() => {
             println!(
-                "{}No backend/.env, using environment only{}",
+                "{} {}No backend/.env, using environment only{}",
+                get_datetime(),
                 colors::YELLOW,
                 colors::RESET
             );
         }
         Err(e) => {
             eprintln!(
-                "{}Failed loading .env file!{} {}",
+                "{} {}Failed loading .env file!{} {}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET,
                 e
@@ -223,7 +225,7 @@ async fn main() -> Result<(), rocket::Error> {
         {
             Ok(endpoint) => endpoint,
             Err(e) => {
-                eprintln!("Failed to start iroh! {}", e);
+                eprintln!("{} Failed to start iroh! {}", get_datetime(), e);
                 return;
             }
         };
@@ -234,7 +236,7 @@ async fn main() -> Result<(), rocket::Error> {
         let Ok(my_profile) =
             tokio::task::spawn_blocking(move || build_node_profile(pub_key_bytes)).await
         else {
-            eprintln!("Failed to build node profile!");
+            eprintln!("{} Failed to build node profile!", get_datetime());
             return;
         };
         let search_protocol = SearchProtocol {
@@ -260,7 +262,10 @@ async fn main() -> Result<(), rocket::Error> {
                 }
                 println!("Loaded peer ticket! Joining topic: {:?}", iroh_topic_id);
             } else {
-                println!("Failed to parse the provided peer ticket.");
+                println!(
+                    "{} Failed to parse the provided peer ticket.",
+                    get_datetime()
+                );
             }
         }
 
@@ -282,7 +287,7 @@ async fn main() -> Result<(), rocket::Error> {
         )
         .await
         {
-            println!("Gossip sync failed: {}", e);
+            println!("{} Gossip sync failed: {}", get_datetime(), e);
         }
     });
 
@@ -308,7 +313,8 @@ async fn main() -> Result<(), rocket::Error> {
                 Ok(s) => s,
                 Err(e) => {
                     println!(
-                        "{}Benchmark: Failed to listen for SIGUSR1: {}{}",
+                        "{} {}Benchmark: Failed to listen for SIGUSR1: {}{}",
+                        get_datetime(),
                         colors::RED,
                         e,
                         colors::RESET
@@ -341,7 +347,7 @@ async fn main() -> Result<(), rocket::Error> {
                         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
 
                         if let Err(e) = router.shutdown().await {
-                            eprintln!("Failed to shut down iroh router! {}", e);
+                            eprintln!("{} Failed to shut down iroh router! {}", get_datetime(), e);
                         };
                     }
 
@@ -404,7 +410,7 @@ async fn main() -> Result<(), rocket::Error> {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
 
             if let Err(e) = router.shutdown().await {
-                eprintln!("Failed to shut down iroh router! {}", e);
+                eprintln!("{} Failed to shut down iroh router! {}", get_datetime(), e);
             };
         }
 
@@ -460,7 +466,8 @@ fn thread_manager() {
             while !stop_requested() {
                 if let Err(e) = db_insert::run() {
                     println!(
-                        "{}Error inserting results: {}{}",
+                        "{} {}Error inserting results: {}{}",
+                        get_datetime(),
                         colors::RED,
                         e,
                         colors::RESET
@@ -533,7 +540,13 @@ fn thread_manager() {
                 Ok(()) => {
                     let _ = std::fs::remove_file(REINDEX_FILE);
                 }
-                Err(e) => println!("{}Reindex failed: {}{}", colors::RED, e, colors::RESET),
+                Err(e) => println!(
+                    "{} {}Reindex failed: {}{}",
+                    get_datetime(),
+                    colors::RED,
+                    e,
+                    colors::RESET
+                ),
             }
         })
     });
@@ -569,7 +582,8 @@ fn create_tokenizer() -> Tokenizer {
         Ok(tokenizer) => tokenizer,
         Err(e) => {
             println!(
-                "{}Main: Failed to create tokenizer: {}{}",
+                "{} {}Main: Failed to create tokenizer: {}{}",
+                get_datetime(),
                 colors::RED,
                 e,
                 colors::RESET
@@ -601,7 +615,8 @@ fn create_embeder() -> Session {
         Ok(env) => Arc::new(env),
         Err(e) => {
             println!(
-                "{}Main: Failed to create env: {}{}",
+                "{} {}Main: Failed to create env: {}{}",
+                get_datetime(),
                 colors::RED,
                 e,
                 colors::RESET
@@ -633,7 +648,8 @@ fn create_embeder() -> Session {
             }
             Err(e) => {
                 println!(
-                    "{}Main: Failed to register CUDA for embeddings: {}{}\nFalling back to CPU.",
+                    "{} {}Main: Failed to register CUDA for embeddings: {}{}\nFalling back to CPU.",
+                    get_datetime(),
                     colors::RED,
                     e,
                     colors::RESET
@@ -647,7 +663,8 @@ fn create_embeder() -> Session {
         Ok(emb) => emb,
         Err(e) => {
             println!(
-                "{}Main: Failed to create embeder: {}{}",
+                "{} {}Main: Failed to create embeder: {}{}",
+                get_datetime(),
                 colors::RED,
                 e,
                 colors::RESET
@@ -683,7 +700,8 @@ pub fn stop_requested() -> bool {
         Ok(duration) => duration.as_secs(),
         Err(e) => {
             println!(
-                "{}Error getting system time: {}{}",
+                "{} {}Error getting system time: {}{}",
+                get_datetime(),
                 colors::YELLOW,
                 e,
                 colors::RESET

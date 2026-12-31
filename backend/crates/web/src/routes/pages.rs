@@ -19,7 +19,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-28
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -79,7 +79,7 @@ use crate::{
 };
 use prieco_core::{
     ANALYTICS, BANGS, BLOG_POSTS_DIR, CLIENT, EmbeddingService, LatencySummary, PRIECO_BLOBS,
-    SEARCH_WORK, Stage, TANTIVY_INDEX, get_domain, local_redirect,
+    SEARCH_WORK, Stage, TANTIVY_INDEX, get_datetime, get_domain, local_redirect,
     search::{
         decentralized::PROFILE_CACHE,
         ranking::goggles::{
@@ -1560,7 +1560,7 @@ pub async fn submit_roadmap_vote(vote: Json<RoadmapVote>) -> Status {
     let signal_bot_number = match std::env::var("SIGNAL_BOT_NUMBER") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: SIGNAL_BOT_NUMBER is missing!");
+            eprintln!("{} Warning: SIGNAL_BOT_NUMBER is missing!", get_datetime());
 
             return Status::InternalServerError;
         }
@@ -1569,7 +1569,10 @@ pub async fn submit_roadmap_vote(vote: Json<RoadmapVote>) -> Status {
     let signal_recipient_number = match std::env::var("SIGNAL_RECIPIENT_NUMBER") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: SIGNAL_RECIPIENT_NUMBER is missing!");
+            eprintln!(
+                "{} Warning: SIGNAL_RECIPIENT_NUMBER is missing!",
+                get_datetime()
+            );
 
             return Status::InternalServerError;
         }
@@ -1601,12 +1604,21 @@ pub async fn submit_roadmap_vote(vote: Json<RoadmapVote>) -> Status {
                 Status::Ok
             } else {
                 let error_text = response.text().await.unwrap_or_default();
-                println!("Signal API Error ({}): {}", status, error_text);
+                println!(
+                    "{} Signal API Error ({}): {}",
+                    get_datetime(),
+                    status,
+                    error_text
+                );
                 Status::InternalServerError
             }
         }
         Err(e) => {
-            println!("Failed to send vote to Signal (Timeout/Network): {}", e);
+            println!(
+                "{} Failed to send vote to Signal (Timeout/Network): {}",
+                get_datetime(),
+                e
+            );
             Status::InternalServerError
         }
     }
@@ -2307,6 +2319,7 @@ pub fn sitemap() -> (ContentType, String) {
         "stats",
         "architecture",
         "cse",
+        "api",
         "submit",
         "thanks",
         "privacy",

@@ -62,8 +62,8 @@ use zstd::stream::Encoder as ZstdEncoder;
 */
 use crate::{PriecoIndex, VECTOR_CENTROPOIDS, stem_text};
 use prieco_core_base::{
-    ID_SIZE, RECORD_SIZE, SKIP_MERGE_FILE, VECTOR_DIM, WebDocument, file_exists, get_dir_size,
-    icons, url_to_domain_id, url_to_id,
+    ID_SIZE, RECORD_SIZE, SKIP_MERGE_FILE, VECTOR_DIM, WebDocument, file_exists, get_datetime,
+    get_dir_size, icons, url_to_domain_id, url_to_id,
 };
 use prieco_core_meta::META_DICTIONARY;
 
@@ -198,7 +198,8 @@ pub fn run_in(
 
         if total_size >= max_storage_bytes {
             println!(
-                "{}: Storage limit reached ({:.2} GB / {} GB). Skipping insertion and discarding pending documents.",
+                "{} {}: Storage limit reached ({:.2} GB / {} GB). Skipping insertion and discarding pending documents.",
+                get_datetime(),
                 icons::DB_INSERT,
                 total_size as f64 / 1_073_741_824.0,
                 max_storage_gb
@@ -421,7 +422,12 @@ pub fn run_in(
         merge_pool.install(|| {
             staging_files.par_iter().for_each(|bucket_id| {
                 if let Err(e) = merge_bucket(*bucket_id, &index.vector_path) {
-                    println!("Failed to merge bucket {}! {}", bucket_id, e);
+                    println!(
+                        "{} Failed to merge bucket {}! {}",
+                        get_datetime(),
+                        bucket_id,
+                        e
+                    );
                 } else {
                     let current = merged_count.fetch_add(1, Ordering::Relaxed) + 1;
 
@@ -453,7 +459,8 @@ fn vector_process_retry(
             Ok(()) => return Ok(()),
             Err(e) => {
                 println!(
-                    "{}: Vector process failed ({}), retry!",
+                    "{} {}: Vector process failed ({}), retry!",
+                    get_datetime(),
                     icons::DB_INSERT,
                     e,
                 );
@@ -603,7 +610,7 @@ pub fn merge_tantivy(index: &PriecoIndex, writer: &Mutex<IndexWriter>) {
     );
     match writer.merge(&segment_ids).wait() {
         Ok(_) => println!("Merge completed successfully!"),
-        Err(e) => eprintln!("Merge failed: {}", e),
+        Err(e) => eprintln!("{} Merge failed: {}", get_datetime(), e),
     }
 }
 
@@ -675,7 +682,8 @@ pub fn merge_bucket(
             Ok(dec) => dec,
             Err(e) => {
                 println!(
-                    "{}: Bucket {} zst corrupted ({e}), rebuilding from staging only",
+                    "{} {}: Bucket {} zst corrupted ({e}), rebuilding from staging only",
+                    get_datetime(),
                     icons::DB_INSERT,
                     bucket_id
                 );

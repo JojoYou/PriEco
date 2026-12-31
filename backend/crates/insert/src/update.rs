@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-09-16
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -37,7 +37,8 @@ use ahash::RandomState;
 use serde::{Deserialize, Serialize};
 
 use prieco_core_base::{
-    INDEX_UPDATES_FILE, SEARCHED_K1, SEARCHED_K2, WebDocument, icons, url_to_domain_id,
+    INDEX_UPDATES_FILE, SEARCHED_K1, SEARCHED_K2, WebDocument, get_datetime, icons,
+    url_to_domain_id,
 };
 use prieco_core_index::{TANTIVY_INDEX, TANTIVY_WRITER, stem_text};
 use prieco_core_meta::{META_DECODER, META_DICTIONARY, PRIECO_BLOBS, PRIECO_META};
@@ -304,7 +305,8 @@ impl UpdateEngine {
                     Ok(kv) => kv,
                     Err(e) => {
                         println!(
-                            "{}: Failed to read DB key/value! Error: {}",
+                            "{} {}: Failed to read DB key/value! Error: {}",
+                            get_datetime(),
                             icons::INDEX_UPDATER,
                             e
                         );
@@ -360,7 +362,8 @@ impl UpdateEngine {
                             Ok(d) => final_document = Some(d),
                             Err(e) => {
                                 println!(
-                                    "{}: JSON decode failed for doc_id {}: {}",
+                                    "{} {}: JSON decode failed for doc_id {}: {}",
+                                    get_datetime(),
                                     icons::INDEX_UPDATER,
                                     doc_id,
                                     e
@@ -370,7 +373,8 @@ impl UpdateEngine {
                     }
                     Err(e) => {
                         println!(
-                            "{}: ZSTD decode failed for doc_id {}: {}",
+                            "{} {}: ZSTD decode failed for doc_id {}: {}",
+                            get_datetime(),
                             icons::INDEX_UPDATER,
                             doc_id,
                             e

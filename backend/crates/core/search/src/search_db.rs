@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -65,7 +65,7 @@ use crate::{
 };
 use prieco_core_analytics::{ANALYTICS, Stage};
 use prieco_core_base::{
-    SearchResult, WebDocument, colors, url_to_domain_id, url_to_id,
+    SearchResult, WebDocument, colors, get_datetime, url_to_domain_id, url_to_id,
     work::{self, Work, WorkMeter},
 };
 use prieco_core_base::{favicon_url, get_domain};
@@ -527,7 +527,7 @@ pub async fn run_json(
             match tokio::time::timeout(Duration::from_secs(10), search_future).await {
                 Ok(results) => results,
                 Err(_) => {
-                    println!("Decentralized search timed out!");
+                    println!("{} Decentralized search timed out!", get_datetime());
                     Vec::new()
                 }
             }
@@ -668,7 +668,13 @@ pub async fn run_json(
             .score_batch(query, &passages, meter.clone())
             .await
             .unwrap_or_else(|e| {
-                println!("{}Reranker failed: {}{}", colors::RED, e, colors::RESET);
+                println!(
+                    "{} {}Reranker failed: {}{}",
+                    get_datetime(),
+                    colors::RED,
+                    e,
+                    colors::RESET
+                );
                 vec![0.0; nn_candidates]
             });
         let coverage = rare_coverage(&index, query, &results[..nn_candidates]);
@@ -1273,7 +1279,8 @@ fn search_tantivy(
             Ok(doc) => doc,
             Err(e) => {
                 println!(
-                    "{}Tantivy: Failed to fetch document with ID {:?}: {}{}",
+                    "{} {}Tantivy: Failed to fetch document with ID {:?}: {}{}",
+                    get_datetime(),
                     colors::YELLOW,
                     doc_address,
                     colors::RESET,
@@ -1788,7 +1795,8 @@ fn fetch_documents(
                             Ok(buf) => buf,
                             Err(e) => {
                                 println!(
-                                    "{}ZSTD DECODE ERROR for ID {}: {}{}",
+                                    "{} {}ZSTD DECODE ERROR for ID {}: {}{}",
+                                    get_datetime(),
                                     colors::RED,
                                     id,
                                     e,
@@ -1802,7 +1810,8 @@ fn fetch_documents(
                     match serde_json::from_slice::<WebDocument>(&decompressed_buf) {
                         Ok(doc) => local_docs.push((id, doc)),
                         Err(e) => println!(
-                            "{}JSON ERROR for ID {}: {}{}",
+                            "{} {}JSON ERROR for ID {}: {}{}",
+                            get_datetime(),
                             colors::RED,
                             id,
                             e,

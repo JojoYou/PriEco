@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-06-16
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -15,6 +15,8 @@
 
 use primp::Client;
 use url::Url;
+
+use prieco_core_base::get_datetime;
 
 use std::time::Instant;
 
@@ -50,7 +52,8 @@ pub async fn download(client: &Client, url: &str) -> (String, u16, f64, String) 
         if parsed_url.set_host(Some(&new_host)).is_ok() {
             current_url = parsed_url.to_string();
             println!(
-                "🚀 Connection dropped! Retrying with apex fallback: {}",
+                "{} 🚀 Connection dropped! Retrying with apex fallback: {}",
+                get_datetime(),
                 current_url
             );
 

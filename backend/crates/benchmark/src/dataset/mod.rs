@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-04
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -48,7 +48,7 @@ use flate2::read::GzDecoder;
 /*
   Import own libraries
 */
-use prieco_core::{colors, icons, url_to_id};
+use prieco_core::{colors, get_datetime, icons, url_to_id};
 
 /*
   Constants
@@ -168,7 +168,8 @@ pub fn load_docids(dataset: &Dataset) -> HashMap<u64, String> {
         Ok(f) => f,
         Err(e) => {
             eprintln!(
-                "{}{}: Failed to open {}: {}{}",
+                "{} {}{}: Failed to open {}: {}{}",
+                get_datetime(),
                 icons::BENCHMARK,
                 colors::RED,
                 path.display(),
@@ -264,7 +265,8 @@ pub fn read_score_file(path: &Path, mut line_fn: impl FnMut(&[&str])) {
         Ok(reader) => reader,
         Err(e) => {
             eprintln!(
-                "{} {}Eval reading file{}: {:?} error: {}",
+                "{} {} {}Eval reading file{}: {:?} error: {}",
+                get_datetime(),
                 icons::BENCHMARK,
                 colors::RED,
                 colors::RESET,

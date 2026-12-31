@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-02-26
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -45,7 +45,9 @@ use zstd::{Decoder, Encoder};
   Import own libraries
 */
 use crate::import::{hashing, merge, translate};
-use prieco_core_base::{FINAL_SCORES, ID_MAP_FILE, colors, icons, read_file, write_file};
+use prieco_core_base::{
+    FINAL_SCORES, ID_MAP_FILE, colors, get_datetime, icons, read_file, write_file,
+};
 use prieco_core_index::{PAGERANK, PageRank};
 
 /*
@@ -153,7 +155,8 @@ pub fn run() {
     for dir in DIRS {
         if let Err(e) = create_dir_all(dir) {
             println!(
-                "{}: {}{}{}",
+                "{} {}: {}{}{}",
+                get_datetime(),
                 icons::PAGERANK_ICON,
                 colors::RED,
                 e,
@@ -190,7 +193,7 @@ pub fn run() {
         total_nodes = match import() {
             Ok(c) => c,
             Err(e) => {
-                println!("{}: {}", icons::PAGERANK_ICON, e);
+                println!("{} {}: {}", get_datetime(), icons::PAGERANK_ICON, e);
                 return;
             }
         };
@@ -205,7 +208,7 @@ pub fn run() {
         total_nodes = match import() {
             Ok(c) => c,
             Err(e) => {
-                println!("{}: {}", icons::PAGERANK_ICON, e);
+                println!("{} {}: {}", get_datetime(), icons::PAGERANK_ICON, e);
                 return;
             }
         };
@@ -215,7 +218,8 @@ pub fn run() {
             Ok(t) => t,
             Err(e) => {
                 println!(
-                    "{}Failed to read total nodes:{} {}",
+                    "{} {}Failed to read total nodes:{} {}",
+                    get_datetime(),
                     colors::RED,
                     colors::RESET,
                     e
@@ -257,7 +261,7 @@ pub fn run() {
         match crate::nodes::csr::run(total_nodes_usize) {
             Ok(_) => (),
             Err(e) => {
-                println!("{}: {}", icons::PAGERANK_ICON, e);
+                println!("{} {}: {}", get_datetime(), icons::PAGERANK_ICON, e);
                 return;
             }
         };
@@ -284,7 +288,7 @@ pub fn run() {
     let final_file: String = match crate::iter::iterate::run(total_nodes_usize) {
         Ok(file) => file,
         Err(e) => {
-            println!("{}: {}", icons::PAGERANK_ICON, e);
+            println!("{} {}: {}", get_datetime(), icons::PAGERANK_ICON, e);
             return;
         }
     };

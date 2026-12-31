@@ -16,7 +16,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -31,7 +31,8 @@ use std::{
 };
 
 use crate::{
-    CONFIG_FILE, DEFAULT_BLOB, DEFAULT_META, DEFAULT_VECTORS, colors, helpers::file_exists,
+    CONFIG_FILE, DEFAULT_BLOB, DEFAULT_META, DEFAULT_VECTORS, colors, get_datetime,
+    helpers::file_exists,
 };
 use crate::{DEFAULT_TANTIVY, globals::PriEcoConfig};
 
@@ -92,7 +93,7 @@ pub fn set_up_wizard() -> PriEcoConfig {
 ).parse::<IpAddr
 >() {
                Ok(ip) =>  ip.to_string(), // valid IP, exit loop
-               Err(_) => {println!("{}Error: Invalid IP address. Please enter a valid IPv4 or IPv6 address.{}", colors::RED, colors::RESET); exit(1)},
+               Err(_) => {println!("{} {}Error: Invalid IP address. Please enter a valid IPv4 or IPv6 address.{}", get_datetime(), colors::RED, colors::RESET); exit(1)},
            }
 
            ;
@@ -104,7 +105,7 @@ pub fn set_up_wizard() -> PriEcoConfig {
     .parse::<i32>()
     {
         Ok(num) => num,
-        Err(_) =>{println!("{}Error: Invalid PORT. Please enter a valid NUMBER.{}", colors::RED, colors::RESET); exit(1)},
+        Err(_) =>{println!("{} {}Error: Invalid PORT. Please enter a valid NUMBER.{}", get_datetime(), colors::RED, colors::RESET); exit(1)},
     };
 
     conf.tantivy_path = check_env(
@@ -157,7 +158,8 @@ pub fn set_up_wizard() -> PriEcoConfig {
         Ok(num) => num,
         Err(_) => {
             println!(
-                "{}Error: Invalid number of concurrent downloads. Please enter a valid NUMBER.{}",
+                "{} {}Error: Invalid number of concurrent downloads. Please enter a valid NUMBER.{}",
+                get_datetime(),
                 colors::RED,
                 colors::RESET
             );
@@ -173,7 +175,8 @@ pub fn set_up_wizard() -> PriEcoConfig {
         }
         Err(e) => {
             println!(
-                "{}Warning: Failed to save configuration file:{}{}",
+                "{} {}Warning: Failed to save configuration file:{}{}",
+                get_datetime(),
                 colors::YELLOW,
                 colors::RESET,
                 e
@@ -249,7 +252,8 @@ fn create_dirs(conf: &PriEcoConfig) {
     for path in paths {
         if let Err(e) = create_dir_all(path) {
             eprintln!(
-                "{}Warning: Failed to create directory '{}': {}{}",
+                "{} {}Warning: Failed to create directory '{}': {}{}",
+                get_datetime(),
                 colors::YELLOW,
                 path.display(),
                 e,

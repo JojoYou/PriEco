@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-11-21
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -18,7 +18,7 @@
 */
 use std::hash::Hasher;
 
-use prieco_core::colors;
+use prieco_core::{colors, get_datetime};
 /*
   Import external libraries
 */
@@ -111,7 +111,8 @@ pub async fn call_api_future_json(req: reqwest::RequestBuilder) -> Option<Value>
             Ok(text) => serde_json::from_str::<Value>(&text).ok(),
             Err(err) => {
                 println!(
-                    "{}Failed to read response text{}: {}",
+                    "{} {}Failed to read response text{}: {}",
+                    get_datetime(),
                     colors::RED,
                     colors::RESET,
                     err
@@ -120,7 +121,13 @@ pub async fn call_api_future_json(req: reqwest::RequestBuilder) -> Option<Value>
             }
         },
         Err(err) => {
-            println!("{}Request failed:{} {}", colors::RED, colors::RESET, err);
+            println!(
+                "{} {}Request failed:{} {}",
+                get_datetime(),
+                colors::RED,
+                colors::RESET,
+                err
+            );
             None
         }
     }

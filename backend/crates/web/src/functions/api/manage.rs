@@ -24,7 +24,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-12-22
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -44,7 +44,7 @@ use parking_lot::Mutex;
 /*
   Import own libraries
 */
-use prieco_core::{CLIENT, PRIECO_META, colors};
+use prieco_core::{CLIENT, PRIECO_META, colors, get_datetime};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tokio::time::sleep;
@@ -108,7 +108,13 @@ fn take(keys: &[Vec<u8>], max: u8) -> bool {
         );
     }
     if let Err(e) = batch.commit() {
-        eprintln!("{}Error inserting key:{} {}", colors::RED, colors::RESET, e);
+        eprintln!(
+            "{} {}Error inserting key:{} {}",
+            get_datetime(),
+            colors::RED,
+            colors::RESET,
+            e
+        );
     }
     true
 }
@@ -136,7 +142,8 @@ pub fn purge_free() {
 
     if let Err(e) = batch.commit() {
         eprintln!(
-            "{}Free API purge failed:{} {}",
+            "{} {}Free API purge failed:{} {}",
+            get_datetime(),
             colors::RED,
             colors::RESET,
             e
@@ -242,7 +249,7 @@ pub async fn customer(key: &str) -> Option<String> {
     let org_id = match std::env::var("POLAR_ORG_ID") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: POLAR_ORG_ID is missing!");
+            eprintln!("{} Warning: POLAR_ORG_ID is missing!", get_datetime());
             return None;
         }
     };
@@ -335,7 +342,7 @@ pub async fn customer(key: &str) -> Option<String> {
     let api_key = match std::env::var("POLAR_API_KEY") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: POLAR_API_KEY is missing!");
+            eprintln!("{} Warning: POLAR_API_KEY is missing!", get_datetime());
             return None;
         }
     };
@@ -420,7 +427,7 @@ pub async fn flush() {
     let api_key = match std::env::var("POLAR_API_KEY") {
         Ok(key) => key,
         Err(_) => {
-            eprintln!("Warning: POLAR_API_KEY is missing!");
+            eprintln!("{} Warning: POLAR_API_KEY is missing!", get_datetime());
             return;
         }
     };
@@ -467,7 +474,8 @@ pub async fn flush() {
                 } else if status.is_server_error() || matches!(status.as_u16(), 401 | 403 | 429) {
                     // 5xx or 429 Retry later
                     eprintln!(
-                        "Polar flush transient error ({}). Requeuing {} events.",
+                        "{} Polar flush transient error ({}). Requeuing {} events.",
+                        get_datetime(),
                         status,
                         chunk.len()
                     );
@@ -480,7 +488,8 @@ pub async fn flush() {
                         .unwrap_or_else(|_| "Could not read body".to_string());
 
                     eprintln!(
-                        "{}Polar rejected chunk{} with {}. Dropping {} events. Reason: {}",
+                        "{} {}Polar rejected chunk{} with {}. Dropping {} events. Reason: {}",
+                        get_datetime(),
                         colors::RED,
                         colors::RESET,
                         status,
@@ -491,7 +500,8 @@ pub async fn flush() {
             }
             Err(e) => {
                 eprintln!(
-                    "Polar network error: {}. Requeuing {} events.",
+                    "{} Polar network error: {}. Requeuing {} events.",
+                    get_datetime(),
                     e,
                     chunk.len()
                 );

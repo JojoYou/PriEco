@@ -15,7 +15,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-25
-//! * Last Modified: 2026-12-26
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -53,7 +53,7 @@ use urlencoding::encode;
   Import own libraries
 */
 use crate::{modules::settings, routes::pages::ClientIp};
-use prieco_core::{PRIECO_META, colors, favicon_url};
+use prieco_core::{PRIECO_META, colors, favicon_url, get_datetime};
 
 /*
   Constants
@@ -193,7 +193,8 @@ pub fn tier_index_post(
         )
     {
         eprintln!(
-            "{}Tier answer save failed:{} {}",
+            "{} {}Tier answer save failed:{} {}",
+            get_datetime(),
             colors::RED,
             colors::RESET,
             e
