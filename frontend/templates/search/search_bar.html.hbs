@@ -3,7 +3,7 @@
 
 <div class="div_search_bar">
   {{#if cse}}
-  <a href="/cse/{{ cse.slug }}"
+  <a href="/cse/{{ cse.slug }}{{#if cse.embed}}?embed=true{{/if}}"{{#if cse.embed}} target="_self"{{/if}}
     ><img src="{{#if cse.logo}}{{ cse.logo }}{{else}}static/img/prieco.webp{{/if}}" alt="{{ cse.name }} logo" class="logo"
   /></a>
   {{else}}
@@ -14,11 +14,12 @@
 
   <div class="div_search_type">
     <!-- Search bar -->
-<form action="{{#if cse}}/cse/{{ cse.slug }}{{else}}search{{/if}}" method="{{#if cse}}GET{{else}}{{#if check_post}}POST{{else}}GET{{/if}}{{/if}}" class="search_bar">
+<form action="{{#if cse}}/cse/{{ cse.slug }}{{else}}search{{/if}}" method="{{#if cse}}GET{{else}}{{#if check_post}}POST{{else}}GET{{/if}}{{/if}}"{{#if cse.embed}} target="_self"{{/if}} class="search_bar">
   <button class="search_button">
     <img src="static/img/icon/search.webp" alt="Search button icon" width="13px" />
   </button>
   <input type="hidden" name="t" value="{{ type }}">
+  {{#if cse.embed}}<input type="hidden" name="embed" value="true">{{/if}}
 
   <div class="search_input_wrapper">
     <div class="ghost_box search_box"></div>

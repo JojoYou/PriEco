@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><base href="/"><title>{{#if query}}{{query}} | {{/if}}{{cse.name}}</title><link rel="icon" href="/static/img/favicon.ico" type="image/x-icon"><link rel="preload" href="/static/font/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{{ css_path }}universal.css"><link rel="stylesheet" href="{{ css_theme }}universal.css"><link rel="stylesheet" href="{{ css_path }}search/results.css"><link rel="stylesheet" href="{{ css_theme }}search/results.css"><link rel="stylesheet" href="/static/css/cse.css"><link rel="stylesheet" href="{{ css_theme }}cse.css"><link rel="stylesheet" href="/cse/{{ cse.slug }}/theme.css"></head><body class="cse_body">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><base href="/"{{#if cse.embed}} target="_top"{{/if}}><title>{{#if query}}{{query}} | {{/if}}{{cse.name}}</title><link rel="icon" href="/static/img/favicon.ico" type="image/x-icon"><link rel="preload" href="/static/font/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{{ css_path }}universal.css"><link rel="stylesheet" href="{{ css_theme }}universal.css"><link rel="stylesheet" href="{{ css_path }}search/results.css"><link rel="stylesheet" href="{{ css_theme }}search/results.css"><link rel="stylesheet" href="/static/css/cse.css"><link rel="stylesheet" href="{{ css_theme }}cse.css"><link rel="stylesheet" href="/cse/{{ cse.slug }}/theme.css"></head><body class="cse_body">
 
 {{> search/search_bar }}
 
@@ -26,4 +26,5 @@
 </footer>
 
 <script src="/static/js/del_query.js"></script>
+{{#if cse.embed}}<script src="/static/js/cse_frame.js"></script>{{/if}}
 </body></html>

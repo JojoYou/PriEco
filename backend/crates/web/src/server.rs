@@ -7,7 +7,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-25
+//! * Last Modified: 2026-12-31
 
 /*
   Import external libraries
@@ -61,6 +61,7 @@ impl<'r> FromRequest<'r> for UserAgent<'r> {
 ///
 /// * **Request:** Sets 'lang' and 'loc' cookies from Accept-Language when they are missing. Not on '.onion'.
 /// * **Response:** CORS, CSP, no referrer, no cache. '/docs' gets a CSP that allows inline scripts for MkDocs.
+///   '/cse/' pages can be framed by any site.
 pub struct GlobalHeaders;
 #[rocket::async_trait]
 impl Fairing for GlobalHeaders {
@@ -125,6 +126,17 @@ impl Fairing for GlobalHeaders {
              frame-ancestors 'self'; \
              object-src 'none'; \
              base-uri 'self';"
+        } else if req.uri().path().as_str().starts_with("/cse/") {
+            "default-src 'self'; \
+             script-src 'self' 'inline-speculation-rules'; \
+             style-src 'self'; \
+             img-src 'self' data: https://proxy.prieco.net; \
+             connect-src 'self'; \
+             frame-src 'self' https://cartes.app; \
+             frame-ancestors *; \
+             form-action 'self' https:; \
+             object-src 'none'; \
+             base-uri 'self';"
         } else {
             "default-src 'self'; \
              script-src 'self' 'inline-speculation-rules'; \
@@ -139,7 +151,9 @@ impl Fairing for GlobalHeaders {
         };
         res.set_header(Header::new("Content-Security-Policy", csp));
 
-        res.set_header(Header::new("X-Frame-Options", "SAMEORIGIN"));
+        if !req.uri().path().as_str().starts_with("/cse/") {
+            res.set_header(Header::new("X-Frame-Options", "SAMEORIGIN"));
+        }
         res.set_header(Header::new("X-Content-Type-Options", "nosniff"));
         res.set_header(Header::new("Referrer-Policy", "no-referrer"));
         res.set_header(Header::new("Cache-Control", "no-store"));

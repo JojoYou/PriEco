@@ -29,6 +29,9 @@
   &lt;input type="search" name="q" placeholder="Search {{ site.name }}"&gt;
   &lt;button type="submit"&gt;Search&lt;/button&gt;
 &lt;/form&gt;</textarea>
+    <p>Or show the results on your own page. The page's <code>?q=</code> is searched, so the box above can point to it:</p>
+    <textarea class="cse_code" readonly rows="2">&lt;div data-prieco-cse="{{ site.slug }}"&gt;&lt;/div&gt;
+&lt;script src="{{ origin }}/static/js/cse_embed.js" async&gt;&lt;/script&gt;</textarea>
     <p>Or use API, <a href="{{ buy }}" class="link" target="_blank" rel="noopener">get a free API key</a> (no credit card) for 100 free searches a day:</p>
     <textarea class="cse_code" readonly rows="2">{{ origin }}/api?format=google&amp;cx={{ site.slug }}&amp;key=YOUR_KEY&amp;q=Wikipedia</textarea>
     <p>Searches today: <b>{{ searches_today }}</b>, last 30 days: <b>{{ searches_month }}</b></p>

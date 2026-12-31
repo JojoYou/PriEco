@@ -9,6 +9,7 @@
 //!     * New hosts are sent to the crawler.
 //! 2. [**Results**:][cse_search] `/cse/<slug>?q=`, PriEco page with the engine's logo, colors, rules and pins.
 //!     * Visitor cookies win over the engine's defaults.
+//!     * `embed=1` for the iframe of 'cse_embed.js' on other sites, links open in the top page.
 //! 3. [**Theme**:][cse_theme] `/cse/<slug>/theme.css`, custom colors.
 //!
 //! ## Metadata
@@ -16,7 +17,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-21
-//! * Last Modified: 2026-12-23
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -306,6 +307,7 @@ pub async fn cse_post(
 ///
 /// * `slug` - Engine.
 /// * `q` - Query, page without results when empty.
+/// * `embed` - Page is in an iframe on another site.
 /// * `client_ip`, `user_agent` - For analytics.
 /// * `cookie_jar` - Visitor settings.
 /// * `host` - Host of the request.
@@ -319,10 +321,11 @@ pub async fn cse_post(
 ///
 /// Only if system runs out of memory.
 #[allow(clippy::too_many_arguments)]
-#[get("/cse/<slug>?<q>")]
+#[get("/cse/<slug>?<q>&<embed>")]
 pub async fn cse_search(
     slug: &str,
     q: Option<&str>,
+    embed: Option<bool>,
     client_ip: ClientIp,
     user_agent: UserAgent<'_>,
     cookie_jar: &CookieJar<'_>,
@@ -346,7 +349,7 @@ pub async fn cse_search(
     context.insert(String::from("type"), json!("all"));
     context.insert(
         String::from("cse"),
-        json!({ "slug": site.slug, "name": site.name, "logo": logo }),
+        json!({ "slug": site.slug, "name": site.name, "logo": logo, "embed": embed.unwrap_or(false) }),
     );
 
     // Engine defaults
