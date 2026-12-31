@@ -1,14 +1,14 @@
 //! # Index
 //!
 //! [PRIECO_INDEX] = Tantivy ([TANTIVY_INDEX]) + meta + IVF vectors.
-//! [next_tantivy_schema] adds stemmed fields, filled with [stem_text].
+//! [tantivy_schema] has stemmed fields, filled with [stem_text].
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 
 /*
   Import system libraries
@@ -52,39 +52,11 @@ pub const TANTIVY_WRITER_THREADS: usize = 2;
 pub static TANTIVY_INDEX: Lazy<Arc<Index>> =
     Lazy::new(|| Arc::new(load_tantivy(&PRIECO_CONFIG.tantivy_path, tantivy_schema())));
 
-/// Schema of [TANTIVY_INDEX].
-fn tantivy_schema() -> Schema {
-    let mut builder = Schema::builder();
-
-    builder.add_u64_field("doc_id", STORED | INDEXED);
-    builder.add_u64_field("domain_id", INDEXED | FAST);
-
-    let multilingual = TextFieldIndexing::default()
-        .set_tokenizer("multilingual")
-        .set_index_option(IndexRecordOption::WithFreqsAndPositions);
-    let text_opts = TextOptions::default().set_indexing_options(multilingual);
-
-    builder.add_text_field("title", text_opts.clone());
-    builder.add_text_field("description", text_opts.clone());
-    builder.add_text_field("content", text_opts.clone());
-    builder.add_text_field("keywords", text_opts);
-
-    builder.add_text_field("lang", STRING | FAST);
-    builder.add_text_field("loc", STRING | FAST);
-    builder.add_i64_field("date", INDEXED | FAST);
-    builder.add_bool_field("safe_s", INDEXED | FAST);
-
-    builder.add_u64_field("intent", INDEXED | FAST);
-
-    builder.build()
-}
-
-/// Schema being tried, used by [PriecoIndex::open] (benchmark) and the reindex.
+/// Schema of [TANTIVY_INDEX], [PriecoIndex::open] (benchmark) and the reindex.
 ///
-/// Becomes [tantivy_schema] after the official index is reindexed with it.
-/// Adds fast `doc_id` and `title_stem`, `content_stem`,
+/// Fast `doc_id`, and `title_stem`, `content_stem`,
 /// text of [stem_text] with frequencies only, no positions.
-pub fn next_tantivy_schema() -> Schema {
+pub fn tantivy_schema() -> Schema {
     let mut builder = Schema::builder();
 
     builder.add_u64_field("doc_id", STORED | INDEXED | FAST);
@@ -124,7 +96,7 @@ pub fn next_tantivy_schema() -> Schema {
 /// # Arguments
 ///
 /// * `path` - Directory of the index. Must exist.
-/// * `schema` - [tantivy_schema] or [next_tantivy_schema], must match an existing index.
+/// * `schema` - [tantivy_schema], must match an existing index.
 ///
 /// # Returns
 ///
@@ -279,7 +251,7 @@ impl PriecoIndex {
         create_dir_all(&vector_path).expect("Failed to create vector directory");
 
         // Tantivy
-        let mut tantivy_index = load_tantivy(&tantivy_path, next_tantivy_schema());
+        let mut tantivy_index = load_tantivy(&tantivy_path, tantivy_schema());
         tantivy_index.set_executor(Executor::single_thread());
         let tantivy = Arc::new(tantivy_index);
         let reader = Arc::new(load_tantivy_reader(&tantivy));

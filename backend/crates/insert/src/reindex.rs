@@ -1,6 +1,6 @@
 //! # Reindex (temporary)
 //!
-//! Builds a new Tantivy index from meta storage, with [next_tantivy_schema].
+//! Builds a new Tantivy index from meta storage, with [tantivy_schema].
 //! Stemmed fields are filled with [stem_text] in the page's language.
 //!
 //! ## Architecture
@@ -15,7 +15,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-04
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -44,7 +44,7 @@ use tantivy::{
   Import own libraries
 */
 use prieco_core_base::{WebDocument, icons, url_to_domain_id};
-use prieco_core_index::{Multilingual, next_tantivy_schema, stem_text};
+use prieco_core_index::{Multilingual, stem_text, tantivy_schema};
 use prieco_core_meta::META_DECODER;
 
 /*
@@ -91,7 +91,7 @@ pub fn run(
         return Err(format!("{} is not empty", out_dir).into());
     }
 
-    let index = Index::create_in_dir(out_dir, next_tantivy_schema())?;
+    let index = Index::create_in_dir(out_dir, tantivy_schema())?;
     index
         .tokenizers()
         .register("multilingual", TextAnalyzer::from(Multilingual::new()));

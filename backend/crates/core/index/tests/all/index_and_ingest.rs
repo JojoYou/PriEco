@@ -1,4 +1,4 @@
-//! Tests for PriecoIndex, next_tantivy_schema, query_parser boosts, and ingest pipeline.
+//! Tests for PriecoIndex, tantivy_schema, query_parser boosts, and ingest pipeline.
 
 use std::{
     collections::HashMap,
@@ -11,7 +11,7 @@ use parking_lot::Mutex;
 use prieco_core_base::{
     ID_SIZE, RECORD_SIZE, VECTOR_DIM, WebDocument, url_to_domain_id, url_to_id,
 };
-use prieco_core_index::{PriecoIndex, ingest, next_tantivy_schema};
+use prieco_core_index::{PriecoIndex, ingest, tantivy_schema};
 use prieco_core_meta::META_DICTIONARY;
 use tantivy::{
     TantivyDocument,
@@ -95,8 +95,8 @@ fn decompress_meta(bytes: &[u8]) -> Vec<u8> {
 /* ───────────────────────────── schema & PriecoIndex::open ───────────────────────────── */
 
 #[test]
-fn next_tantivy_schema_defines_all_11_fields_with_expected_flags() {
-    let schema = next_tantivy_schema();
+fn tantivy_schema_defines_all_11_fields_with_expected_flags() {
+    let schema = tantivy_schema();
     assert_eq!(schema.fields().count(), 11);
 
     let check_u64 = |name: &str, stored: bool, indexed: bool, fast: bool| {

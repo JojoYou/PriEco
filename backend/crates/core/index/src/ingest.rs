@@ -29,7 +29,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-03-05
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
@@ -225,7 +225,7 @@ pub fn run_in(
     let safe_s_field = schema.get_field("safe_s").unwrap();
     let intent_field = schema.get_field("intent").unwrap();
 
-    // Stemmed fields, only in [crate::next_tantivy_schema]
+    // Stemmed fields, missing in indexes made before [crate::tantivy_schema] had them
     let stem_fields = match (
         schema.get_field("title_stem"),
         schema.get_field("content_stem"),
