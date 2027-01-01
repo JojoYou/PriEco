@@ -194,7 +194,7 @@ fn stages_have_unique_keys_and_names_with_total_first() {
 
 #[test]
 fn datasets_have_unique_names_dirs_and_query_sets() {
-    assert_eq!(DATASETS.len(), 14);
+    assert_eq!(DATASETS.len(), 44);
     assert!(no_setup(DATASETS[0]).is_ok());
 
     let mut ds_names = HashSet::new();

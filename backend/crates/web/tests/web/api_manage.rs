@@ -185,7 +185,12 @@ const KEY_LIMIT: usize = MAX_KEY_CALLS as usize;
 
 fn use_up_key(id: &str, ip: IpAddr) {
     for i in 0..KEY_LIMIT {
-        assert!(free_key(id, ip, true), "call {} of {} refused", i + 1, KEY_LIMIT);
+        assert!(
+            free_key(id, ip, true),
+            "call {} of {} refused",
+            i + 1,
+            KEY_LIMIT
+        );
     }
 }
 

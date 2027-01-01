@@ -8,7 +8,7 @@
 //!     * Built-in goggle URL returns the built-in goggle.
 //! 2. [**Refresh**:][refresh_stale_goggles] Goggles older than a day are downloaded and checked again.
 //!     * Unsafe URL, internal address, 404, 410, too big or failed check removes the goggle.
-//!     * Other errors keep it as it is.
+//!     * Other errors keep it as it is, next try in a day.
 //!
 //! ## Check
 //!
@@ -21,7 +21,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-07-12
-//! * Last Modified: 2026-12-31
+//! * Last Modified: 2027-01-01
 //!
 //! ## Planned Improvements
 //!
@@ -31,6 +31,7 @@ use crate::ranking::goggles::parse_goggle;
 
 use super::storage::{
     BUILTIN_GOGGLE_FILES, BUILTIN_GOGGLES, delete, get, list_all, list_public, put,
+    touch_fetched_at,
 };
 use super::types::Goggle;
 use prieco_core_base::{CLIENT, colors, get_datetime, public_url, url_to_id};
@@ -94,6 +95,7 @@ pub async fn refresh_stale_goggles() {
                     get_datetime(),
                     stored.id
                 );
+                touch_fetched_at(stored.id);
             }
         }
     }
@@ -157,6 +159,14 @@ async fn download(url: &str) -> Result<String, bool> {
         return Err(true);
     }
     if !response.status().is_success() {
+        println!(
+            "{} {}Goggle server error!{} {} {}",
+            get_datetime(),
+            colors::RED,
+            colors::RESET,
+            url,
+            response.status()
+        );
         return Err(false);
     }
 

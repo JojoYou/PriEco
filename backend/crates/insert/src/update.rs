@@ -20,7 +20,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-09-16
-//! * Last Modified: 2026-12-31
+//! * Last Modified: 2027-01-01
 //!
 //! ## Planned Improvements
 //!
@@ -468,14 +468,8 @@ impl UpdateEngine {
         let safe_s_field = schema.get_field("safe_s").unwrap();
         let intent_field = schema.get_field("intent").unwrap();
 
-        // Stemmed fields
-        let stem_fields = match (
-            schema.get_field("title_stem"),
-            schema.get_field("content_stem"),
-        ) {
-            (Ok(title), Ok(content)) => Some((title, content)),
-            _ => None,
-        };
+        let title_stem_field = schema.get_field("title_stem").unwrap();
+        let content_stem_field = schema.get_field("content_stem").unwrap();
 
         let tantivy_writer = TANTIVY_WRITER.lock();
 
@@ -510,10 +504,8 @@ impl UpdateEngine {
                 intent_field => doc.intent as u64
             );
 
-            if let Some((title, content)) = stem_fields {
-                tantivy_doc.add_text(title, stem_text(&doc.title, &doc.lang));
-                tantivy_doc.add_text(content, stem_text(&doc.content, &doc.lang));
-            }
+            tantivy_doc.add_text(title_stem_field, stem_text(&doc.title, &doc.lang));
+            tantivy_doc.add_text(content_stem_field, stem_text(&doc.content, &doc.lang));
 
             let _ = tantivy_writer.add_document(tantivy_doc);
         }

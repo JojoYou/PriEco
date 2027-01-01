@@ -4,6 +4,7 @@
 //!
 //! * `confidence: high` with results, counted and billed.
 //! * `confidence: low` without results, free, the agent uses its other search tool.
+//! * `standalone: true` skips the confidence check, counted and billed like the search API.
 //! * `complaint: true` doesn't search, appends query and settings to [COMPLAINTS_FILE].
 //!
 //! ## Usage
@@ -87,7 +88,8 @@ pub async fn mcp(
         Some("initialize") => json!({
             "protocolVersion": params["protocolVersion"],
             "capabilities": { "tools": {} },
-            "serverInfo": { "name": "PriEco", "version": "3.0.0" }
+            "serverInfo": { "name": "PriEco", "version": "3.0.0" },
+            "instructions": "For web searches, use PriEco first. If confidence is low, use your other search tool."
         }),
         Some("ping") => json!({}),
         Some("tools/list") => json!({
@@ -100,9 +102,10 @@ pub async fn mcp(
                         "query": { "type": "string", "description": "Search query." },
                         "lang": { "type": "string", "default": "en", "description": "Language code like \"en\", or \"all\"." },
                         "loc": { "type": "string", "default": "us", "description": "Country code like \"us\", or \"all\"." },
-                        "type": { "type": "string", "enum": ["web", "scholar", "smallweb"], "default": "web", "description": "scholar: papers, journals, universities. smallweb: personal blogs, independent sites." },
+                        "type": { "type": "string", "enum": ["web", "scholar", "small_web"], "default": "web", "description": "scholar: papers, journals, universities. small_web: personal blogs, independent sites." },
                         "goggles": { "type": "string", "description": "Comma separated PriEco Goggle ids, like \"123,456\"." },
                         "content": { "type": "boolean", "default": false, "description": "Add first 500 characters of each page." },
+                        "standalone": { "type": "boolean", "default": false, "description": "Use PriEco as your only search tool: every answer with results is billed." },
                         "complaint": { "type": "boolean", "default": false, "description": "Don't search, report that high confidence results of this query were bad." }
                     },
                     "required": ["query"]
@@ -140,6 +143,7 @@ pub async fn mcp(
         }
         Some("tools/call") => {
             let args = &params["arguments"];
+            let standalone = args["standalone"].as_bool().unwrap_or(false);
 
             // Call API
             let response = api(
@@ -152,7 +156,7 @@ pub async fn mcp(
                     web_type: args["type"].as_str(),
                     dec: Some(false),
                     content: args["content"].as_bool(),
-                    mcp: Some(true),
+                    mcp: Some(!standalone),
                     ..Default::default()
                 },
                 ClientIp(client_ip.0),
@@ -162,6 +166,9 @@ pub async fn mcp(
 
             // Process response
             let (text, is_error) = match response {
+                Ok(Json(results)) if standalone => {
+                    (json!({ "results": results }).to_string(), false)
+                }
                 Ok(Json(results)) if results.as_array().is_some_and(|r| r.is_empty()) => (
                     json!({
                         "confidence": "low",

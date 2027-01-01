@@ -31,7 +31,7 @@ use tantivy::schema::{
     FAST, INDEXED, IndexRecordOption, STORED, STRING, Schema, TextFieldIndexing, TextOptions,
 };
 use tantivy::tokenizer::{TextAnalyzer, Token, TokenStream, Tokenizer as TANTIVY_TOKENIZER};
-use tantivy::{Executor, Index, IndexReader, IndexSettings, IndexWriter, ReloadPolicy};
+use tantivy::{Executor, Index, IndexReader, IndexWriter, ReloadPolicy};
 
 /*
   Import own libraries
@@ -91,12 +91,12 @@ pub fn tantivy_schema() -> Schema {
     builder.build()
 }
 
-/// Opens a Tantivy index with its own schema, or creates it with `schema`.
+/// Opens or creates a Tantivy index.
 ///
 /// # Arguments
 ///
 /// * `path` - Directory of the index. Must exist.
-/// * `schema` - Schema of a new index, [tantivy_schema].
+/// * `schema` - [tantivy_schema], must match an existing index.
 ///
 /// # Returns
 ///
@@ -104,16 +104,11 @@ pub fn tantivy_schema() -> Schema {
 ///
 /// # Panics
 ///
-/// If the directory can't be opened or the index is corrupted. Start-up only.
+/// If the directory can't be opened, the index is corrupted or has another schema. Start-up only.
 fn load_tantivy(path: &str, schema: Schema) -> Index {
     // Open index
     let dir = MmapDirectory::open(Path::new(path)).expect("Failed to open Tantivy V2 directory");
-    let mut index = if Index::exists(&dir).expect("Failed to read Tantivy directory") {
-        Index::open(dir).expect("Failed to open Tantivy index")
-    } else {
-        Index::create(dir, schema, IndexSettings::default())
-            .expect("Failed to create Tantivy index")
-    };
+    let mut index = Index::open_or_create(dir, schema).expect("Failed to open Tantivy index");
     index
         .set_multithread_executor(6)
         .expect("Failed to set Tantivy executor");

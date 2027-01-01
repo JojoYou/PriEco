@@ -237,6 +237,7 @@ pub fn run(
     let mut metas = index.searchable_segment_metas()?;
     metas.sort_by_key(|meta| meta.num_docs());
     let mut segment_ids: Vec<SegmentId> = metas.iter().map(|meta| meta.id()).collect();
+    drop(metas);
     println!(
         "{}: Reindex merging {} segments into {}...",
         icons::DB_INSERT,
@@ -273,10 +274,11 @@ pub fn run(
             );
         }
         writer.garbage_collect_files().wait()?;
-        metas = index.searchable_segment_metas()?;
+        let mut metas = index.searchable_segment_metas()?;
         metas.sort_by_key(|meta| meta.num_docs());
         segment_ids = metas.iter().map(|meta| meta.id()).collect();
     }
+    writer.garbage_collect_files().wait()?;
     writer.wait_merging_threads()?;
 
     let searcher = index.reader()?.searcher();

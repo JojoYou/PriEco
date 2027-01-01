@@ -5,12 +5,11 @@
 
 <main class="b2b">
   <section class="b2b_hero">
-    <p class="b2b_eyebrow">PriEco MCP</p>
-    <h1>Keep Brave.<br>Pay for it less often.</h1>
+    <h1 aria-label="Keep Brave Search, Exa or Tavily results. Pay for it less often">Keep <span class="b2b_rotate" aria-hidden="true"><span>Brave Search</span><span>Exa</span><span>Tavily</span></span> results<br>Pay for it less often</h1>
     <p class="b2b_lead">Your agent asks PriEco first. A good answer costs $2 per 1,000. A weak one is free, and your agent asks its usual search tool as before.</p>
     <div class="b2b_actions">
       <a class="b2b_button" href="#setup">Set it up</a>
-      <a class="b2b_text_link" href="#savings">See your savings</a>
+      <a class="b2b_text_link" href="#pricing">Pricing</a>
     </div>
   </section>
 
@@ -54,62 +53,56 @@
         </div>
         <div class="b2b_item">
           <h3>Fewer tokens</h3>
-          <p>Results stop where their quality drops, so your model doesn't read 20 weak ones. Page text is added only when the agent asks for it.</p>
+          <p>PriEco results stop where their quality drops, so your model doesn't read 20 weak ones. Page text is added only when the agent asks for it.</p>
         </div>
         <div class="b2b_item">
           <h3>The catch</h3>
           <p>When PriEco has no good answer, your agent makes one extra call before its usual search. You don't pay for that call.</p>
         </div>
+        <div class="b2b_item">
+          <h3>Charged for a bad answer?</h3>
+          <p>The agent can report it with <code>complaint: true</code>.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>More than web</h3>
+          <p><code>type: scholar</code> keeps scholarly sites.</p>
+          <p><code>type: small_web</code> keeps personal blogs and independent sites.</p>
+          <p>Goggles re-rank with your own domain lists.</p>
+        </div>
       </div>
-    </div>
-  </section>
-
-  <section class="b2b_section" id="savings">
-    <div class="b2b_side">
-      <h2>Your savings</h2>
-      <p>Pick your search API, enter your searches a month and the share PriEco answers well. You can measure that share with a free key.</p>
-    </div>
-    <div class="b2b_main">
-      <form class="b2b_try b2b_calc">
-        <select class="b2b_select" name="price" aria-label="Your search API">
-          <option value="5">Brave, $5 / 1,000</option>
-          <option value="7">Exa, $7 / 1,000</option>
-          <option value="8">Tavily, $8 / 1,000</option>
-        </select>
-        <input class="b2b_input" type="number" name="searches" min="0" step="1000" value="100000" aria-label="Searches a month" title="Searches a month">
-        <input class="b2b_input" type="number" name="share" min="0" max="100" step="1" value="30" aria-label="Share PriEco answers well, in percent" title="Share PriEco answers well, in percent">
-      </form>
-      <p class="b2b_stat"><span class="b2b_stat_number b2b_calc_saving">{{#if no_js}}?{{/if}}</span> <span class="b2b_calc_text">{{#if no_js}}Saving = share answered × (their price − $2) ÷ their price.{{/if}}</span></p>
     </div>
   </section>
 
   <section class="b2b_section" id="setup">
     <div class="b2b_side">
       <h2>Set it up</h2>
-      <p>Nothing to install. Add the server, then paste one rule into your agent's instructions.</p>
     </div>
     <div class="b2b_main">
+      {{#unless no_js}}<form class="b2b_try b2b_setup">
+        <input class="b2b_input" type="text" name="key" placeholder="Your API key" aria-label="Your API key" autocomplete="off">
+        <label class="b2b_no_key"><input type="checkbox" name="no_key"> No key</label>
+      </form>{{/unless}}
       <div class="b2b_grid">
         <div class="b2b_item">
-          <h3>Add the server</h3>
-          <p>Any MCP client that connects over HTTP works with this address.</p>
-          <pre class="b2b_snippet">claude mcp add --transport http prieco \
-  "https://prieco.net/mcp?a=$KEY"</pre>
+          <h3>Claude Code</h3>
+          <pre class="b2b_snippet b2b_setup_command">claude mcp add --transport http prieco "https://prieco.net/mcp?a=YOUR_KEY"</pre>
         </div>
         <div class="b2b_item">
-          <h3>Paste the rule</h3>
-          <p>Keep your usual search tool connected next to it.</p>
-          <pre class="b2b_snippet">For web searches, use PriEco first.
-If confidence is low, use the other search tool.</pre>
+          <h3>Codex</h3>
+          <pre class="b2b_snippet b2b_setup_command">codex mcp add prieco --url "https://prieco.net/mcp?a=YOUR_KEY"</pre>
         </div>
         <div class="b2b_item">
-          <h3>Charged for a bad answer?</h3>
-          <p>The agent can report it with <code>complaint: true</code>. We read every report and fix the check that let it through.</p>
+          <h3>Gemini CLI</h3>
+          <pre class="b2b_snippet b2b_setup_command">gemini mcp add --transport http prieco "https://prieco.net/mcp?a=YOUR_KEY"</pre>
         </div>
         <div class="b2b_item">
-          <h3>More than web</h3>
-          <p><code>type: scholar</code> keeps scholarly sites, <code>type: smallweb</code> personal blogs and independent sites. Goggles re-rank with your own domain lists.</p>
-          <a class="b2b_plan_link" href="/api">Search API</a>
+          <h3>VS Code</h3>
+          <pre class="b2b_snippet b2b_setup_command">code --add-mcp '{"name":"prieco","type":"http","url":"https://prieco.net/mcp?a=YOUR_KEY"}'</pre>
+        </div>
+        <div class="b2b_item">
+          <h3>Cursor</h3>
+          <pre class="b2b_snippet b2b_setup_command">~/.cursor/mcp.json
+{"mcpServers":{"prieco":{"url":"https://prieco.net/mcp?a=YOUR_KEY"}}}</pre>
         </div>
       </div>
     </div>
@@ -118,7 +111,7 @@ If confidence is low, use the other search tool.</pre>
   <section class="b2b_section" id="pricing">
     <div class="b2b_side">
       <h2>Pricing</h2>
-      <p>Only answers with high confidence count. Weak ones never touch your limits or credits.</p>
+      <p>Only correct answers count!</p>
     </div>
     <div class="b2b_main">
       <div class="b2b_plans">
@@ -126,7 +119,7 @@ If confidence is low, use the other search tool.</pre>
           <h3>No key</h3>
           <p class="b2b_price">$0</p>
           <p class="b2b_amount">25 answers a day</p>
-          <p class="b2b_plan_text">Counted per IP address. Enough to see how often PriEco answers your agent.</p>
+          <p class="b2b_plan_text">Counted per IP address.</p>
         </div>
         <div class="b2b_plan">
           <h3>Free key</h3>
@@ -139,7 +132,6 @@ If confidence is low, use the other search tool.</pre>
           <h3>Paid key</h3>
           <p class="b2b_price">$2<span class="b2b_per"> / 1,000 answers</span></p>
           <p class="b2b_amount">First 100 a day still free</p>
-          <p class="b2b_plan_text">Only answers with high confidence past 100 a day are billed.</p>
           <a class="b2b_plan_link" href="{{ polar_url }}" target="_blank" rel="noopener">Buy credits</a>
         </div>
       </div>
@@ -148,7 +140,7 @@ If confidence is low, use the other search tool.</pre>
   </section>
 
   <section class="b2b_closing">
-    <h2>Ask PriEco first.<br>Pay only when it answers.</h2>
+    <h2>Ask PriEco first<br>Pay less for search</h2>
     <div class="b2b_actions">
       <a class="b2b_button" href="#setup">Set it up</a>
       <a class="b2b_text_link" href="{{ polar_url }}" target="_blank" rel="noopener">Get a free key</a>

@@ -1,25 +1,25 @@
-const CALC_FORM = document.querySelector(".b2b_calc");
-const CALC_SAVING = document.querySelector(".b2b_calc_saving");
-const CALC_TEXT = document.querySelector(".b2b_calc_text");
-const PRIECO_PRICE = 2;
+const SETUP_FORM = document.querySelector(".b2b_setup");
+const SETUP_COMMANDS = document.querySelectorAll(".b2b_setup_command");
+const SETUP_URL = "https://prieco.net/mcp?a=YOUR_KEY";
 
-// Monthly cost with and without PriEco in front
-function calculate() {
-  const data = new FormData(CALC_FORM);
-  const price = Number(data.get("price"));
-  const searches = Math.max(0, Number(data.get("searches")));
-  const share = Math.min(100, Math.max(0, Number(data.get("share")))) / 100;
+// Server address with the typed key, or without any key
+function fillCommands() {
+  const key = SETUP_FORM.elements.key.value.trim();
+  const noKey = SETUP_FORM.elements.no_key.checked;
+  const url = noKey
+    ? "https://prieco.net/mcp"
+    : "https://prieco.net/mcp?a=" + (key ? encodeURIComponent(key) : "YOUR_KEY");
+  SETUP_FORM.elements.key.disabled = noKey;
 
-  const before = (searches / 1000) * price;
-  const after = (searches / 1000) * (share * PRIECO_PRICE + (1 - share) * price);
-  const saving = before > 0 ? (before - after) / before : 0;
-
-  CALC_SAVING.textContent = Math.round(saving * 100) + "% less";
-  CALC_TEXT.textContent =
-    "$" + Math.round(after).toLocaleString() + " a month instead of $" + Math.round(before).toLocaleString();
+  SETUP_COMMANDS.forEach((command) => {
+    command.textContent = command.dataset.template.replace(SETUP_URL, url);
+  });
 }
 
-if (CALC_FORM) {
-  CALC_FORM.addEventListener("input", calculate);
-  calculate();
+if (SETUP_FORM) {
+  SETUP_COMMANDS.forEach((command) => {
+    command.dataset.template = command.textContent;
+  });
+  SETUP_FORM.addEventListener("input", fillCommands);
+  SETUP_FORM.addEventListener("submit", (event) => event.preventDefault());
 }

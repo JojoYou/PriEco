@@ -19,12 +19,12 @@
 
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
+use prieco_core_base::url_to_id;
 use prieco_core_meta::PRIECO_META;
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
 };
-use prieco_core_base::url_to_id;
 use time::OffsetDateTime;
 
 use super::parse::parse_goggle;

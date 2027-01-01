@@ -1568,7 +1568,7 @@ pub fn api_page(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
 #[get("/mcp", format = "text/html")]
 pub fn mcp_page(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut context: HashMap<String, RocketValue> = HashMap::from([
-        (String::from("title_query"), json!("MCP Search | ")),
+        (String::from("title_query"), json!("MCP | ")),
         (String::from("polar_url"), json!(POLAR_URL)),
         (String::from("no_js"), json!(cookie_jar.get("js").is_some())),
     ]);
@@ -2230,7 +2230,12 @@ pub fn blog(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
     let mut posts: Vec<BlogPost> = Vec::new();
     let mut dirs = vec![PathBuf::from(BLOG_POSTS_DIR)];
     while let Some(dir) = dirs.pop() {
-        for path in read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        for path in read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+        {
             if path.is_dir() {
                 dirs.push(path);
             } else if let Some(post) = path
@@ -2290,7 +2295,12 @@ pub fn rss_feed() -> (ContentType, String) {
     let mut posts: Vec<BlogPost> = Vec::new();
     let mut dirs = vec![PathBuf::from(BLOG_POSTS_DIR)];
     while let Some(dir) = dirs.pop() {
-        for path in read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        for path in read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+        {
             if path.is_dir() {
                 dirs.push(path);
             } else if let Some(post) = path
@@ -2381,7 +2391,12 @@ pub fn sitemap() -> (ContentType, String) {
     let mut posts: Vec<BlogPost> = Vec::new();
     let mut dirs = vec![PathBuf::from(BLOG_POSTS_DIR)];
     while let Some(dir) = dirs.pop() {
-        for path in read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        for path in read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+        {
             if path.is_dir() {
                 dirs.push(path);
             } else if let Some(post) = path

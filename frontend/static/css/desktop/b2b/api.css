@@ -19,10 +19,49 @@
     padding: 160px 0 140px;
 }
 
-.b2b_eyebrow {
-    margin-bottom: 28px;
-    font-size: 0.95rem;
-    font-weight: 600;
+.b2b_rotate {
+    display: inline-grid;
+}
+
+.b2b_rotate span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    animation: b2b_rotate 9s infinite;
+}
+
+.b2b_rotate span:nth-child(2) {
+    animation-delay: 3s;
+}
+
+.b2b_rotate span:nth-child(3) {
+    animation-delay: 6s;
+}
+
+@keyframes b2b_rotate {
+    0% {
+        opacity: 0;
+        transform: translateY(0.3em);
+    }
+    4%,
+    30% {
+        opacity: 1;
+        transform: none;
+    }
+    34%,
+    100% {
+        opacity: 0;
+        transform: translateY(-0.3em);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .b2b_rotate span {
+        animation: none;
+    }
+
+    .b2b_rotate span:first-child {
+        opacity: 1;
+    }
 }
 
 .b2b_hero h1 {
@@ -60,7 +99,8 @@
 }
 
 .b2b_button:hover {
-    background: #3edce2;
+    background: #03d781;
+    filter: brightness(0.92);
 }
 
 .b2b_text_link {
@@ -181,6 +221,17 @@
 .b2b_input {
     flex: 1;
     min-width: 0;
+}
+
+.b2b_no_key {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.b2b_setup {
+    margin-bottom: 40px;
 }
 
 .b2b_input:focus,

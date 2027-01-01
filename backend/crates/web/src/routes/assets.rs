@@ -90,7 +90,9 @@ pub async fn security() -> RawText<&'static str> {
 /// `GET /robots.txt`. Bots can access everything except '/search' and blog drafts, with the sitemap.
 #[get("/robots.txt")]
 pub async fn robots() -> RawText<&'static str> {
-    RawText("User-agent: *\nDisallow: /search\nDisallow: /blog/*_draft\nSitemap: https://prieco.net/sitemap.xml")
+    RawText(
+        "User-agent: *\nDisallow: /search\nDisallow: /blog/*_draft\nSitemap: https://prieco.net/sitemap.xml",
+    )
 }
 
 /// IndexNow key file, `GET /<file>`. Has to be on root to cover all URLs.

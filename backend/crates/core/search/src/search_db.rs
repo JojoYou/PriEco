@@ -12,7 +12,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2025-09-20
-//! * Last Modified: 2026-12-31
+//! * Last Modified: 2027-01-01
 //!
 //! ## Planned Improvements
 //!
@@ -49,7 +49,7 @@ use tantivy::{
     query::{
         BooleanQuery, BoostQuery, EnableScoring, Occur, PhraseQuery, Query, TermQuery, TermSetQuery,
     },
-    schema::{IndexRecordOption, Value},
+    schema::IndexRecordOption,
     tokenizer::TokenStream,
 };
 use time::{Date, macros::format_description};
@@ -1104,7 +1104,6 @@ fn search_tantivy(
     meter: Option<&WorkMeter>,
 ) -> Option<Vec<(u64, f32)>> {
     let schema = index.tantivy.schema();
-    let doc_id = schema.get_field("doc_id").ok()?;
     let domain_id_field = schema.get_field("domain_id").ok()?;
     let _lang_field = schema.get_field("lang").ok()?;
     let loc_field = schema.get_field("loc").ok()?;
@@ -1257,42 +1256,16 @@ fn search_tantivy(
 
     let mut id_score_vec: Vec<(u64, f32)> = Vec::with_capacity(top_docs.len());
 
-    if schema.get_field_entry(doc_id).is_fast() {
-        let mut columns: HashMap<u32, Option<Column<u64>>> = HashMap::new();
-        for (score, doc_address) in top_docs {
-            let column = columns.entry(doc_address.segment_ord).or_insert_with(|| {
-                searcher
-                    .segment_reader(doc_address.segment_ord)
-                    .fast_fields()
-                    .u64("doc_id")
-                    .ok()
-            });
-            if let Some(id) = column.as_ref().and_then(|c| c.first(doc_address.doc_id)) {
-                id_score_vec.push((id, score));
-            }
-        }
-        return Some(id_score_vec);
-    }
-
+    let mut columns: HashMap<u32, Option<Column<u64>>> = HashMap::new();
     for (score, doc_address) in top_docs {
-        let retrieved_doc: tantivy::TantivyDocument = match searcher.doc(doc_address) {
-            Ok(doc) => doc,
-            Err(e) => {
-                println!(
-                    "{} {}Tantivy: Failed to fetch document with ID {:?}: {}{}",
-                    get_datetime(),
-                    colors::YELLOW,
-                    doc_address,
-                    colors::RESET,
-                    e
-                );
-                continue;
-            }
-        };
-
-        if let Some(doc_id_value) = retrieved_doc.get_first(doc_id)
-            && let Some(id) = doc_id_value.as_u64()
-        {
+        let column = columns.entry(doc_address.segment_ord).or_insert_with(|| {
+            searcher
+                .segment_reader(doc_address.segment_ord)
+                .fast_fields()
+                .u64("doc_id")
+                .ok()
+        });
+        if let Some(id) = column.as_ref().and_then(|c| c.first(doc_address.doc_id)) {
             id_score_vec.push((id, score));
         }
     }
@@ -1324,6 +1297,8 @@ const COMPOUND_CHARS: usize = 7;
 const COMPOUND_PART: usize = 3;
 /// Least pages of a compound part, so parts are real words.
 const COMPOUND_DOCS: u64 = 1_000;
+/// Words in this many pages are words of their own, like 'framework', and aren't split.
+const COMPOUND_RARE: u64 = 1_000;
 /// Fields where both parts of a compound match the word, half of the exact boosts.
 const COMPOUND_FIELDS: [(&str, f32); 2] = [("title", 0.75), ("content", 0.5)];
 
@@ -1366,12 +1341,8 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
 
     // Stems
     // Stems of the whole query, so its language is detected once, split per word by token count
-    let content_stem = schema.get_field("content_stem").ok();
-    let stemmed = if content_stem.is_some() {
-        stem_text(text, lang)
-    } else {
-        String::new()
-    };
+    let content_stem = schema.get_field("content_stem").ok()?;
+    let stemmed = stem_text(text, lang);
     let stems: Vec<&str> = stemmed.split_whitespace().collect();
     let stem_counts: Vec<usize> = words
         .iter()
@@ -1424,10 +1395,11 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
         }
 
         // Compound
-        // Best split into two parts of at least COMPOUND_DOCS pages, a German linking 's' dropped,
-        // used when the parts' geometric mean of pages is above the word's own
+        // A word in under COMPOUND_RARE pages is split into two parts of at least COMPOUND_DOCS pages,
+        // a German linking 's' dropped, when the parts' geometric mean of pages is above the word's own
         if let Some(token) = content_token
             .filter(|token| token.chars().count() >= COMPOUND_CHARS)
+            .filter(|_| docs < COMPOUND_RARE)
             .filter(|_| words.len() <= LONG_QUERY_WORDS)
         {
             let bounds: Vec<usize> = token.char_indices().map(|(at, _)| at).collect();
@@ -1494,44 +1466,42 @@ fn flat_query(index: &PriecoIndex, text: &str, lang: &str) -> Option<Box<dyn Que
             }
         }
 
-        if let Some(content_stem) = content_stem {
-            let word_stems: Vec<String> = if stems_aligned {
-                stems[stem_start..stem_start + stem_counts[i]]
-                    .iter()
-                    .map(|stem| stem.to_string())
-                    .collect()
-            } else if stems.is_empty() {
-                Vec::new()
-            } else {
-                stem_text(word, lang)
-                    .split_whitespace()
-                    .map(String::from)
-                    .collect()
-            };
-            stem_start += stem_counts[i];
+        let word_stems: Vec<String> = if stems_aligned {
+            stems[stem_start..stem_start + stem_counts[i]]
+                .iter()
+                .map(|stem| stem.to_string())
+                .collect()
+        } else if stems.is_empty() {
+            Vec::new()
+        } else {
+            stem_text(word, lang)
+                .split_whitespace()
+                .map(String::from)
+                .collect()
+        };
+        stem_start += stem_counts[i];
 
-            for (name, boost) in STEM_FIELDS {
-                let field = schema.get_field(name).ok()?;
-                let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
-                for stem in &word_stems {
-                    let mut terms = Vec::new();
-                    analyzer
-                        .token_stream(stem)
-                        .process(&mut |token| terms.push(token.text.clone()));
+        for (name, boost) in STEM_FIELDS {
+            let field = schema.get_field(name).ok()?;
+            let mut analyzer = index.tantivy.tokenizer_for_field(field).ok()?;
+            for stem in &word_stems {
+                let mut terms = Vec::new();
+                analyzer
+                    .token_stream(stem)
+                    .process(&mut |token| terms.push(token.text.clone()));
 
-                    for term_text in terms {
-                        if docs == 0 && name == "content_stem" {
-                            docs = searcher
-                                .doc_freq(&Term::from_field_text(content_stem, &term_text))
-                                .unwrap_or(0);
-                        }
-                        let term_query: Box<dyn Query> = Box::new(TermQuery::new(
-                            Term::from_field_text(field, &term_text),
-                            IndexRecordOption::WithFreqs,
-                        ));
-                        alternatives
-                            .push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
+                for term_text in terms {
+                    if docs == 0 && name == "content_stem" {
+                        docs = searcher
+                            .doc_freq(&Term::from_field_text(content_stem, &term_text))
+                            .unwrap_or(0);
                     }
+                    let term_query: Box<dyn Query> = Box::new(TermQuery::new(
+                        Term::from_field_text(field, &term_text),
+                        IndexRecordOption::WithFreqs,
+                    ));
+                    alternatives
+                        .push((Occur::Should, Box::new(BoostQuery::new(term_query, boost))));
                 }
             }
         }

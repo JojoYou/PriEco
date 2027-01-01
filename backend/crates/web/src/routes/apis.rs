@@ -86,7 +86,7 @@ pub struct APIParams<'r> {
     pub q: &'r str,
     /// Goggle ids.
     pub goggles: Option<&'r str>,
-    /// Web search type: 'web' (default), 'scholar' or 'smallweb'.
+    /// Web search type: 'web' (default), 'scholar' or 'smallweb' (also 'small_web').
     #[field(name = "type")]
     pub web_type: Option<&'r str>,
     /// Ask other nodes too, default true.
@@ -179,10 +179,9 @@ pub async fn api(
 
     // Web search type
     let type_goggle: Option<u64> = match params.web_type.filter(|t| !t.is_empty() && *t != "web") {
-        Some(t) => match BUILTIN_GOGGLE_FILES
-            .iter()
-            .find(|(label, _, _)| label.to_lowercase().replace(' ', "") == t.to_lowercase())
-        {
+        Some(t) => match BUILTIN_GOGGLE_FILES.iter().find(|(label, _, _)| {
+            label.to_lowercase().replace(' ', "") == t.to_lowercase().replace('_', "")
+        }) {
             Some((_, url, _)) => Some(url_to_id(url)),
             None => {
                 return Err(api_error(
