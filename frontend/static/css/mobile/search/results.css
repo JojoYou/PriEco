@@ -199,7 +199,6 @@
 }
 
 [data-sxpr-top-bar] .sx-search-suggestions {
-    margin-top: 140px;
     width: calc(100% - 34px);
 }
 

@@ -8,14 +8,16 @@
 //! 1. [**Trigger**:][REINDEX_FILE] PriEco starts [run] when the file exists.
 //! 2. [**Read**:][run] Whole meta storage sequentially, documents decoded in parallel.
 //! 3. [**Insert**:][run] Into the new index, committed every [COMMIT_EVERY] documents.
-//! 4. [**Merge**:][run] All segments into one.
+//! 4. [**Merge**:][run] Into [MERGE_SEGMENTS] segments, in groups of [MERGE_GROUP],
+//!    [MERGE_PARALLEL] groups at a time.
+//!    An existing complete index is only merged, so a restart continues the merge.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-12-04
-//! * Last Modified: 2026-12-31
+//! * Last Modified: 2027-01-01
 //!
 //! ## Planned Improvements
 //!
@@ -28,6 +30,7 @@ use std::{
     error::Error,
     fs::{create_dir_all, read_dir},
     io::Read,
+    path::Path,
     time::Instant,
 };
 
@@ -37,7 +40,8 @@ use std::{
 use fjall::Keyspace;
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
 use tantivy::{
-    Index, IndexWriter, TantivyDocument, indexer::NoMergePolicy, tokenizer::TextAnalyzer,
+    Index, IndexWriter, TantivyDocument, index::SegmentId, indexer::NoMergePolicy,
+    tokenizer::TextAnalyzer,
 };
 
 /*
@@ -60,16 +64,23 @@ const WRITER_HEAP: usize = 1_000_000_000;
 const BATCH: usize = 20_000;
 /// Documents between commits.
 const COMMIT_EVERY: usize = 1_000_000;
+/// Most segments merged at once, more read too many files at once and thrash the page cache.
+const MERGE_GROUP: usize = 40;
+/// Segments left after the merge, one per Tantivy search thread.
+const MERGE_SEGMENTS: usize = 6;
+/// Groups merged at the same time, below the writer's 4 merge threads to leave CPU for search.
+const MERGE_PARALLEL: usize = 3;
 
-/// Builds a new Tantivy index in `out_dir` from `meta_ks`, merged into one segment.
+/// Builds a new Tantivy index in `out_dir` from `meta_ks`, merged into [MERGE_SEGMENTS] segments.
 ///
 /// Meta is read from a snapshot, pages inserted after the start are missing in the new index.
+/// When `out_dir` already has an index, it's only merged, it must hold every page.
 ///
 /// # Arguments
 ///
 /// * `meta_ks` - Meta storage to read.
-/// * `out_dir` - New index directory, created if missing, must be empty.
-/// * `stop` - Checked between batches, stops without merging when true.
+/// * `out_dir` - New index directory, created if missing, empty or with a complete index.
+/// * `stop` - Checked between batches and merges, stops when true, finished merges are kept.
 ///
 /// # Returns
 ///
@@ -77,7 +88,7 @@ const COMMIT_EVERY: usize = 1_000_000;
 ///
 /// # Errors
 ///
-/// * If `out_dir` isn't empty or can't be created.
+/// * If `out_dir` has files but no index, or can't be created.
 /// * If no document can be decoded.
 /// * If Tantivy insert, commit or merge fails.
 /// * If `stop` returned true.
@@ -87,11 +98,16 @@ pub fn run(
     stop: impl Fn() -> bool,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     create_dir_all(out_dir)?;
-    if read_dir(out_dir)?.next().is_some() {
+    let existing = Path::new(out_dir).join("meta.json").exists();
+    if !existing && read_dir(out_dir)?.next().is_some() {
         return Err(format!("{} is not empty", out_dir).into());
     }
 
-    let index = Index::create_in_dir(out_dir, tantivy_schema())?;
+    let index = if existing {
+        Index::open_in_dir(out_dir)?
+    } else {
+        Index::create_in_dir(out_dir, tantivy_schema())?
+    };
     index
         .tokenizers()
         .register("multilingual", TextAnalyzer::from(Multilingual::new()));
@@ -114,103 +130,152 @@ pub fn run(
     let mut writer: IndexWriter = index.writer_with_num_threads(WRITER_THREADS, WRITER_HEAP)?;
     writer.set_merge_policy(Box::new(NoMergePolicy));
 
-    println!("{}: Reindex to {} started", icons::DB_INSERT, out_dir);
+    // Insert
+    // Skipped for an existing index, its pages are already committed
     let start = Instant::now();
     let mut added = 0usize;
     let mut failed = 0usize;
-    let mut since_commit = 0usize;
-    let mut batch: Vec<(u64, Vec<u8>)> = Vec::with_capacity(BATCH);
-    let mut iter = meta_ks.iter();
+    if existing {
+        println!(
+            "{}: Reindex found {} docs in {}, merging only",
+            icons::DB_INSERT,
+            index.reader()?.searcher().num_docs(),
+            out_dir
+        );
+    } else {
+        println!("{}: Reindex to {} started", icons::DB_INSERT, out_dir);
+        let mut since_commit = 0usize;
+        let mut batch: Vec<(u64, Vec<u8>)> = Vec::with_capacity(BATCH);
+        let mut iter = meta_ks.iter();
 
-    loop {
-        if stop() {
-            return Err("stopped".into());
-        }
+        loop {
+            if stop() {
+                return Err("stopped".into());
+            }
 
-        batch.clear();
-        for guard in iter.by_ref() {
-            match guard.into_inner() {
-                Ok((key, value)) if key.len() == 8 => {
-                    let id = u64::from_be_bytes(key.as_ref().try_into()?);
-                    batch.push((id, value.to_vec()));
+            batch.clear();
+            for guard in iter.by_ref() {
+                match guard.into_inner() {
+                    Ok((key, value)) if key.len() == 8 => {
+                        let id = u64::from_be_bytes(key.as_ref().try_into()?);
+                        batch.push((id, value.to_vec()));
+                    }
+                    Ok(_) => failed += 1,
+                    Err(e) => {
+                        println!(
+                            "{} {}: Reindex meta read error: {}",
+                            get_datetime(),
+                            icons::DB_INSERT,
+                            e
+                        );
+                        failed += 1;
+                    }
                 }
-                Ok(_) => failed += 1,
-                Err(e) => {
-                    println!(
-                        "{} {}: Reindex meta read error: {}",
-                        get_datetime(),
-                        icons::DB_INSERT,
-                        e
-                    );
-                    failed += 1;
+                if batch.len() == BATCH {
+                    break;
                 }
             }
-            if batch.len() == BATCH {
+            if batch.is_empty() {
                 break;
             }
-        }
-        if batch.is_empty() {
-            break;
-        }
 
-        let docs: Vec<Option<TantivyDocument>> = std::mem::take(&mut batch)
-            .into_par_iter()
-            .map(|(id, value)| {
-                let doc = decode(&value)?;
-                Some(tantivy::doc!(
-                    doc_id_field => id,
-                    domain_id_field => url_to_domain_id(&doc.url),
-                    title_stem_field => stem_text(&doc.title, &doc.lang),
-                    content_stem_field => stem_text(&doc.content, &doc.lang),
-                    title_field => doc.title,
-                    description_field => doc.description,
-                    content_field => doc.content,
-                    keywords_field => doc.keywords,
-                    lang_field => doc.lang,
-                    loc_field => doc.loc,
-                    date_field => doc.date,
-                    safe_s_field => doc.safe_s,
-                    intent_field => doc.intent as u64
-                ))
-            })
-            .collect();
+            let docs: Vec<Option<TantivyDocument>> = std::mem::take(&mut batch)
+                .into_par_iter()
+                .map(|(id, value)| {
+                    let doc = decode(&value)?;
+                    Some(tantivy::doc!(
+                        doc_id_field => id,
+                        domain_id_field => url_to_domain_id(&doc.url),
+                        title_stem_field => stem_text(&doc.title, &doc.lang),
+                        content_stem_field => stem_text(&doc.content, &doc.lang),
+                        title_field => doc.title,
+                        description_field => doc.description,
+                        content_field => doc.content,
+                        keywords_field => doc.keywords,
+                        lang_field => doc.lang,
+                        loc_field => doc.loc,
+                        date_field => doc.date,
+                        safe_s_field => doc.safe_s,
+                        intent_field => doc.intent as u64
+                    ))
+                })
+                .collect();
 
-        for doc in docs {
-            match doc {
-                Some(doc) => {
-                    writer.add_document(doc)?;
-                    added += 1;
-                    since_commit += 1;
+            for doc in docs {
+                match doc {
+                    Some(doc) => {
+                        writer.add_document(doc)?;
+                        added += 1;
+                        since_commit += 1;
+                    }
+                    None => failed += 1,
                 }
-                None => failed += 1,
             }
-        }
-        if added == 0 && failed > 0 {
-            return Err("no document could be decoded".into());
+            if added == 0 && failed > 0 {
+                return Err("no document could be decoded".into());
+            }
+
+            if since_commit >= COMMIT_EVERY {
+                writer.commit()?;
+                since_commit = 0;
+            }
+            println!(
+                "{}: Reindexed {} | failed {} | {:.0} docs/s",
+                icons::DB_INSERT,
+                added,
+                failed,
+                added as f64 / start.elapsed().as_secs_f64()
+            );
         }
 
-        if since_commit >= COMMIT_EVERY {
-            writer.commit()?;
-            since_commit = 0;
-        }
-        println!(
-            "{}: Reindexed {} | failed {} | {:.0} docs/s",
-            icons::DB_INSERT,
-            added,
-            failed,
-            added as f64 / start.elapsed().as_secs_f64()
-        );
+        writer.commit()?;
     }
+    writer.garbage_collect_files().wait()?;
 
-    writer.commit()?;
-    let segment_ids = index.searchable_segment_ids()?;
+    // Merge
+    // Rounds of groups of at most MERGE_GROUP segments of similar size, until MERGE_SEGMENTS are left
+    let mut metas = index.searchable_segment_metas()?;
+    metas.sort_by_key(|meta| meta.num_docs());
+    let mut segment_ids: Vec<SegmentId> = metas.iter().map(|meta| meta.id()).collect();
     println!(
-        "{}: Reindex merging {} segments into one...",
+        "{}: Reindex merging {} segments into {}...",
         icons::DB_INSERT,
-        segment_ids.len()
+        segment_ids.len(),
+        MERGE_SEGMENTS
     );
-    if segment_ids.len() > 1 {
-        writer.merge(&segment_ids).wait()?;
+    while segment_ids.len() > MERGE_SEGMENTS {
+        let group = segment_ids
+            .len()
+            .div_ceil(MERGE_SEGMENTS)
+            .clamp(2, MERGE_GROUP);
+        let chunks: Vec<&[SegmentId]> = segment_ids
+            .chunks(group)
+            .filter(|chunk| chunk.len() > 1)
+            .collect();
+        let mut merged = 0usize;
+        for batch in chunks.chunks(MERGE_PARALLEL) {
+            if stop() {
+                return Err("stopped".into());
+            }
+
+            let merges: Vec<_> = batch.iter().map(|chunk| writer.merge(chunk)).collect();
+            for merge in merges {
+                merge.wait()?;
+            }
+            merged += batch.len();
+            println!(
+                "{}: Reindex merged group {}/{} of {} segments, {:.0}s",
+                icons::DB_INSERT,
+                merged,
+                chunks.len(),
+                group,
+                start.elapsed().as_secs_f64()
+            );
+        }
+        writer.garbage_collect_files().wait()?;
+        metas = index.searchable_segment_metas()?;
+        metas.sort_by_key(|meta| meta.num_docs());
+        segment_ids = metas.iter().map(|meta| meta.id()).collect();
     }
     writer.wait_merging_threads()?;
 
