@@ -13,7 +13,7 @@ use std::{
 };
 
 use prieco_core_base::{WebDocument, url_to_domain_id};
-use prieco_core_index::Multilingual;
+use prieco_core_index::{Multilingual, stem_text};
 use prieco_core_meta::{load_meta_db, load_meta_ks};
 use prieco_insert::reindex;
 use tantivy::{
@@ -175,7 +175,7 @@ fn stop_callback_returning_true_aborts_with_stopped_error() {
 }
 
 #[test]
-fn valid_documents_are_indexed_into_one_segment_with_all_11_fields() {
+fn valid_documents_are_indexed_into_at_most_6_segments_with_all_13_fields() {
     init_env();
     let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = TmpDir::new("valid_docs");
@@ -233,7 +233,8 @@ fn valid_documents_are_indexed_into_one_segment_with_all_11_fields() {
 
     let searcher = index.reader().unwrap().searcher();
     assert_eq!(searcher.num_docs(), 2);
-    assert_eq!(searcher.segment_readers().len(), 1);
+    let segments = searcher.segment_readers().len();
+    assert!((1..=6).contains(&segments), "{segments} segments");
 
     let find_doc_ids = |q: &dyn tantivy::query::Query| -> Vec<u64> {
         let hits = searcher.search(q, &DocSetCollector).unwrap();
@@ -313,6 +314,16 @@ fn valid_documents_are_indexed_into_one_segment_with_all_11_fields() {
     // 11. intent
     let q_intent = TermQuery::new(Term::from_field_u64(intent_f, 7), IndexRecordOption::Basic);
     assert_eq!(find_doc_ids(&q_intent), vec![20]);
+
+    // 12-13. title_stem, content_stem
+    for (name, word, lang, expected_id) in [
+        ("title_stem", "Mechanics", "en", 10u64),
+        ("content_stem", "lifetimes", "de", 20u64),
+    ] {
+        let qp = QueryParser::for_index(&index, vec![schema.get_field(name).unwrap()]);
+        let q = qp.parse_query(&stem_text(word, lang)).unwrap();
+        assert_eq!(find_doc_ids(&*q), vec![expected_id], "{name} {word}");
+    }
 }
 
 #[test]

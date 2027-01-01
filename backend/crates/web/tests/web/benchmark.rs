@@ -36,7 +36,7 @@ fn benchmark_empty_sandbox_renders_html_shell() {
     let html = r.into_string().unwrap();
     assert!(html.contains("<title>Benchmark</title>"), "{}", html);
     assert!(html.contains("<h1>Latency</h1>"), "{}", html);
-    assert!(!html.contains("<h1>msmarco</h1>"), "{}", html);
+    assert!(!html.contains("<h1>MS MARCO</h1>"), "{}", html);
 }
 
 #[test]
@@ -78,10 +78,17 @@ fn benchmark_renders_metrics_latency_and_work_units() {
     assert_eq!(r.content_type(), Some(ContentType::HTML));
     let html = r.into_string().unwrap();
 
-    assert!(html.contains("<h1>msmarco</h1>"), "{}", html);
+    assert!(html.contains("<h1>MS MARCO</h1>"), "{}", html);
     assert!(
         html.contains(
-            "<tr><td>trec_dl_2019</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(24,70%,88%)\">0.2000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td style=\"background:hsl(24,70%,88%)\">0.2000</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td>0.2129</td><td style=\"background:hsl(120,70%,88%)\">1.0000</td><td>1</td></tr>"
+            "<tr><td>final</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1</td></tr>"
+        ),
+        "{}",
+        html
+    );
+    assert!(
+        html.contains(
+            "<tr><td>trec_dl_2019</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>0.2000</td><td>0.1000</td><td>0.2129</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>0.2000</td><td>0.1000</td><td>1.0000</td><td>1.0000</td><td>1.0000</td><td>0.2000</td><td>1</td></tr>"
         ),
         "{}",
         html

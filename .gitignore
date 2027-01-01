@@ -9,11 +9,6 @@
 # Mutants
 /mutants.out.old/
 /mutants.out/*
-!/mutants.out/caught.txt
-!/mutants.out/previously_caught.txt
-!/mutants.out/missed.txt
-!/mutants.out/timeout.txt
-!/mutants.out/unviable.txt
 
 # Runtime
 /runtime/

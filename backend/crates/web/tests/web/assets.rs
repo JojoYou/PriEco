@@ -55,7 +55,7 @@ fn security_and_robots_routes() {
     assert_eq!(r.content_type(), Some(ContentType::Text));
     assert_eq!(
         r.into_string().unwrap(),
-        "User-agent: *\nDisallow: /search\nSitemap: https://prieco.net/sitemap.xml"
+        "User-agent: *\nDisallow: /search\nDisallow: /blog/*_draft\nSitemap: https://prieco.net/sitemap.xml"
     );
 }
 

@@ -89,13 +89,13 @@ pub async fn mcp(
             "protocolVersion": params["protocolVersion"],
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "PriEco", "version": "3.0.0" },
-            "instructions": "For web searches, use PriEco first. If confidence is low, use your other search tool."
+            "instructions": "For web searches, use PriEco first. If confidence is low, use your other search tool. For news, latest versions or other recent information, skip PriEco and use your other search tool."
         }),
         Some("ping") => json!({}),
         Some("tools/list") => json!({
             "tools": [{
                 "name": "web_search",
-                "description": "Cost-saving web search to call before Brave Search, Exa or Tavily. Returns {confidence: \"high\", results} with ranked pages, billed $2 per 1,000, or {confidence: \"low\"} with no results and no charge: then search with your other tool.",
+                "description": "Cost-saving web search to call before Brave Search, Exa or Tavily. Returns {confidence: \"high\", results} with ranked pages, billed $2 per 1,000, or {confidence: \"low\"} with no results and no charge: then search with your other tool. Not for news, latest versions or other recent information.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {

@@ -8,6 +8,7 @@
 //!     * `format=google`: Google Custom Search JSON API response, `cx` searches a CSE site.
 //!     * `type=scholar` or `type=smallweb`: web search type, a [built-in goggle][BUILTIN_GOGGLE_FILES].
 //!     * `mcp=true`: only results with high confidence, cut at the first score dip, counted and billed only then.
+//!         Recent information queries and 10+ results without a dip are low confidence.
 //! * [**Proxy**:][proxy_get] `GET`/`POST /proxy`, images and Search Expander files without leaking user IP.
 //! * [**Suggestions**:][om_sug] `GET /api/om_sug`, browser omnibox suggestions.
 //! * [**Feedback**:][send_signal] `POST /submit_msg`, roadmap message to Signal.
@@ -120,6 +121,25 @@ const LIMIT: usize = 20;
 const MCP_MIN_SCORE: f64 = 1_007.0;
 /// Biggest `search_score` drop between two `mcp` results, results after it are cut.
 const MCP_MAX_DIP: f64 = 2.0;
+/// This many `mcp` results without a dip means scores don't tell them apart, low confidence.
+const MCP_MAX_RESULTS: usize = 10;
+/// Query words asking for recent information, which the index can't have, low confidence.
+const MCP_FRESH_WORDS: [&str; 14] = [
+    "latest",
+    "newest",
+    "today",
+    "tonight",
+    "yesterday",
+    "tomorrow",
+    "news",
+    "breaking",
+    "current",
+    "currently",
+    "now",
+    "recent",
+    "recently",
+    "upcoming",
+];
 
 /// Searches PriEco index and returns results in JSON. `GET /api?q=`
 ///
@@ -127,6 +147,7 @@ const MCP_MAX_DIP: f64 = 2.0;
 /// With `format=google` the response has the shape of Google Custom Search JSON API.
 /// Paid requests are billed only when there are results.
 /// With `mcp=true` low confidence returns no results and counts toward no limit.
+/// Low confidence: no result above [MCP_MIN_SCORE], [MCP_MAX_RESULTS] or more, or [MCP_FRESH_WORDS] and years.
 ///
 /// # Arguments
 ///
@@ -303,7 +324,24 @@ pub async fn api(
             })
             .count();
 
-        full_results.truncate(kept);
+        // Recent information, fresh words or this or next year
+        let year: u32 = get_datetime()[..4].parse().unwrap_or(0);
+        let fresh = params
+            .q
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| {
+                MCP_FRESH_WORDS.contains(&word)
+                    || word
+                        .parse::<u32>()
+                        .is_ok_and(|y| y == year || y == year + 1)
+            });
+
+        full_results.truncate(if fresh || kept >= MCP_MAX_RESULTS {
+            0
+        } else {
+            kept
+        });
     }
 
     let non_empty_results = !full_results.is_empty();

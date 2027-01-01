@@ -95,9 +95,9 @@ fn decompress_meta(bytes: &[u8]) -> Vec<u8> {
 /* ───────────────────────────── schema & PriecoIndex::open ───────────────────────────── */
 
 #[test]
-fn tantivy_schema_defines_all_11_fields_with_expected_flags() {
+fn tantivy_schema_defines_all_13_fields_with_expected_flags() {
     let schema = tantivy_schema();
-    assert_eq!(schema.fields().count(), 11);
+    assert_eq!(schema.fields().count(), 13);
 
     let check_u64 = |name: &str, stored: bool, indexed: bool, fast: bool| {
         let field = schema.get_field(name).unwrap();
@@ -127,6 +127,22 @@ fn tantivy_schema_defines_all_11_fields_with_expected_flags() {
             IndexRecordOption::WithFreqsAndPositions,
             "{name} index option"
         );
+        assert!(!opts.is_fast(), "{name} should not be fast");
+    }
+
+    for name in ["title_stem", "content_stem"] {
+        let field = schema.get_field(name).unwrap();
+        let FieldType::Str(opts) = schema.get_field_entry(field).field_type() else {
+            panic!("expected Str for {name}");
+        };
+        let idx = opts.get_indexing_options().expect("must be indexed");
+        assert_eq!(idx.tokenizer(), "multilingual", "{name} tokenizer");
+        assert_eq!(
+            idx.index_option(),
+            IndexRecordOption::WithFreqs,
+            "{name} index option"
+        );
+        assert!(!opts.is_stored(), "{name} should not be stored");
         assert!(!opts.is_fast(), "{name} should not be fast");
     }
 
