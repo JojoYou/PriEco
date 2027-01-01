@@ -7,6 +7,7 @@
 //!     * API key: 100 free searches a day, then credits bought on Polar, see [manage][crate::functions::api::manage].
 //!     * `format=google`: Google Custom Search JSON API response, `cx` searches a CSE site.
 //!     * `type=scholar` or `type=smallweb`: web search type, a [built-in goggle][BUILTIN_GOGGLE_FILES].
+//!     * `mcp=true`: only results with high confidence, cut at the first score dip, counted and billed only then.
 //! * [**Proxy**:][proxy_get] `GET`/`POST /proxy`, images and Search Expander files without leaking user IP.
 //! * [**Suggestions**:][om_sug] `GET /api/om_sug`, browser omnibox suggestions.
 //! * [**Feedback**:][send_signal] `POST /submit_msg`, roadmap message to Signal.
@@ -17,7 +18,7 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-01-31
-//! * Last Modified: 2026-12-31
+//! * Last Modified: 2027-01-01
 //!
 //! ## Planned Improvements
 //!
@@ -109,16 +110,23 @@ pub struct APIParams<'r> {
     /// Only results of this site.
     #[field(name = "siteSearch")]
     pub site_search: Option<&'r str>,
+    /// Only results with high confidence, counted and billed only then, default false.
+    pub mcp: Option<bool>,
 }
 
 /// Results of one request, Google format pages through them.
 const LIMIT: usize = 20;
+/// Lowest `search_score` of an `mcp` result: reranked, logit 3 and all rare query words.
+const MCP_MIN_SCORE: f64 = 1_007.0;
+/// Biggest `search_score` drop between two `mcp` results, results after it are cut.
+const MCP_MAX_DIP: f64 = 2.0;
 
 /// Searches PriEco index and returns results in JSON. `GET /api?q=`
 ///
 /// Every result has url, title, description, lang, loc, safe_s, image and optional content.
 /// With `format=google` the response has the shape of Google Custom Search JSON API.
 /// Paid requests are billed only when there are results.
+/// With `mcp=true` low confidence returns no results and counts toward no limit.
 ///
 /// # Arguments
 ///
@@ -176,6 +184,7 @@ pub async fn api(
     };
 
     let api_key = params.a.filter(|k| !k.is_empty()).or(params.key);
+    let mcp = params.mcp.unwrap_or(false);
 
     // CSE site
     let site = match params.cx.filter(|cx| !cx.is_empty()) {
@@ -208,13 +217,13 @@ pub async fn api(
     };
 
     // Check legibility of the request
-    let polar_id: Option<String> = match api_key {
+    let mut polar_id: Option<String> = match api_key {
         // Resulti is unlimited AND Uruky is old (upcomming update)
         Some(key) if key == resulti_api_key || key == uruky_api_key => None,
         // Request doesn't have an API key, it's a free request
         // Check legibility
         None | Some("") => {
-            if !free(client_ip.0) {
+            if !free(client_ip.0, !mcp) {
                 return Err(api_error(
                     Status::TooManyRequests,
                     &format!(
@@ -228,7 +237,7 @@ pub async fn api(
             None
         }
         // Request has other API key
-        Some(key) => match keyed(key, client_ip.0).await {
+        Some(key) => match keyed(key, client_ip.0, !mcp).await {
             Access::Free => None,
             Access::Paid(id) => Some(id),
             Access::Denied => {
@@ -286,7 +295,7 @@ pub async fn api(
         query = format!("site:{} {}", host, query);
     }
 
-    let full_results = search_db::run_json(
+    let mut full_results = search_db::run_json(
         &query,
         &lang,
         &loc,
@@ -302,7 +311,36 @@ pub async fn api(
     )
     .await;
 
+    // MCP confidence
+    if mcp {
+        let kept = (0..full_results.len())
+            .take_while(|&i| {
+                let score = full_results[i]["search_score"].as_f64().unwrap_or(0.0);
+                score >= MCP_MIN_SCORE
+                    && (i == 0
+                        || full_results[i - 1]["search_score"].as_f64().unwrap_or(0.0) - score
+                            <= MCP_MAX_DIP)
+            })
+            .count();
+        full_results.truncate(kept);
+    }
+
     let non_empty_results = !full_results.is_empty();
+
+    // Count MCP request with high confidence
+    if mcp && non_empty_results {
+        polar_id = match api_key {
+            Some(key) if key == resulti_api_key || key == uruky_api_key => None,
+            None | Some("") => {
+                free(client_ip.0, true);
+                None
+            }
+            Some(key) => match keyed(key, client_ip.0, true).await {
+                Access::Paid(id) => Some(id),
+                _ => None,
+            },
+        };
+    }
 
     let response = if google {
         let total = full_results.len();
@@ -413,6 +451,7 @@ pub async fn api(
         && api_key == Some(uruky_api_key.as_str())
         && let Err(e) = CLIENT
             .post("https://api.polar.sh/v1/events/ingest")
+            .header("Polar-Version", "2026-10")
             .header("Authorization", format!("Bearer {}", polar_api_key))
             .header("Content-Type", "application/json")
             .json(&json!({

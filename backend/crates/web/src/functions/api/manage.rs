@@ -18,13 +18,14 @@
 //! ## Usage
 //!
 //! Call [free] or [keyed] before search, push customer id of [Access::Paid] to [API_BILLING_QUEUE] after it.
+//! MCP calls them with `count` false before search and true only for results with high confidence.
 //!
 //! ## Metadata
 //!
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-12-31
+//! * Last Modified: 2027-01-01
 //!
 //! ## Planned Improvements
 //!
@@ -61,19 +62,25 @@ const CACHE_EXPIRE: i64 = 300;
 /// Polar.sh product of unlimited subscription.
 const SUBSCRIPTION_ID: &str = "cd67ac3a-ad1c-4dd0-ab89-984698787e57";
 
-/// Counts one free request of `ip` for today. True if under [MAX_IP_CALLS].
-pub fn free(ip: IpAddr) -> bool {
-    take(&[[b"f:".as_slice(), &ip_bytes(ip)].concat()], MAX_IP_CALLS)
+/// Counts one free request of `ip` for today, only checks when `count` is false. True if under [MAX_IP_CALLS].
+pub fn free(ip: IpAddr, count: bool) -> bool {
+    take(
+        &[[b"f:".as_slice(), &ip_bytes(ip)].concat()],
+        MAX_IP_CALLS,
+        count,
+    )
 }
 
-/// Counts one free request of customer `id` and `ip` for today. True if both are under [MAX_KEY_CALLS].
-pub fn free_key(id: &str, ip: IpAddr) -> bool {
+/// Counts one free request of customer `id` and `ip` for today, only checks when `count` is false.
+/// True if both are under [MAX_KEY_CALLS].
+pub fn free_key(id: &str, ip: IpAddr, count: bool) -> bool {
     take(
         &[
             [b"k:".as_slice(), id.as_bytes()].concat(),
             [b"i:".as_slice(), &ip_bytes(ip)].concat(),
         ],
         MAX_KEY_CALLS,
+        count,
     )
 }
 
@@ -85,8 +92,8 @@ fn ip_bytes(ip: IpAddr) -> Vec<u8> {
     }
 }
 
-/// Adds one to today's counters of `keys` if all are under `max`.
-fn take(keys: &[Vec<u8>], max: u8) -> bool {
+/// Adds one to today's counters of `keys` if all are under `max`, nothing when `count` is false.
+fn take(keys: &[Vec<u8>], max: u8, count: bool) -> bool {
     let today = today_stamp();
     let used: Vec<u8> = keys
         .iter()
@@ -97,6 +104,9 @@ fn take(keys: &[Vec<u8>], max: u8) -> bool {
         .collect();
     if used.iter().any(|&n| n >= max) {
         return false;
+    }
+    if !count {
+        return true;
     }
 
     let mut batch = PRIECO_META.meta_db.batch();
@@ -211,17 +221,20 @@ pub enum Access {
 ///
 /// * `key` - Polar.sh license key.
 /// * `ip` - Request IP.
-pub async fn keyed(key: &str, ip: IpAddr) -> Access {
+/// * `count` - Count the free request or take the credit, false only checks.
+pub async fn keyed(key: &str, ip: IpAddr, count: bool) -> Access {
     let Some(id) = customer(key).await else {
         return Access::Denied;
     };
 
-    if free_key(&id, ip) {
+    if free_key(&id, ip, count) {
         return Access::Free;
     }
     match CACHE.lock().get_mut(key) {
         Some(c) if c.subscribed || c.balance > 0 => {
-            c.balance -= 1;
+            if count {
+                c.balance -= 1;
+            }
             Access::Paid(id)
         }
         _ => Access::Denied,
@@ -256,6 +269,7 @@ pub async fn customer(key: &str) -> Option<String> {
 
     let validate = CLIENT
         .post("https://api.polar.sh/v1/customer-portal/license-keys/validate")
+        .header("Polar-Version", "2026-10")
         .json(&json!({
             "key": key,
             "organization_id":  org_id
@@ -348,6 +362,7 @@ pub async fn customer(key: &str) -> Option<String> {
     };
     let state_request = CLIENT
         .get(format!("https://api.polar.sh/v1/customers/{}/state", id))
+        .header("Polar-Version", "2026-10")
         .header("Authorization", format!("Bearer {}", api_key))
         .send()
         .await;
@@ -459,6 +474,7 @@ pub async fn flush() {
 
         let result = CLIENT
             .post("https://api.polar.sh/v1/events/ingest")
+            .header("Polar-Version", "2026-10")
             .header("Authorization", format!("Bearer {}", api_key))
             .json(&payload)
             .send()
