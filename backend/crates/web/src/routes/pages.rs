@@ -12,6 +12,8 @@
 //! * [**Quick tune**:][update_qt] Boost, downrank or discard domains, [export][export_quick_tune] as goggle.
 //! * [**Stats**:][stats] `/stats`, index size and anonymous analytics.
 //! * [**Blog**:][blog] `/blog`, [posts][blog_post], [RSS][rss_feed].
+//! * [**API**:][api_page] `/api`, offer and pricing of the search API.
+//! * [**MCP**:][mcp_page] `/mcp` in browser, offer of the MCP server.
 //! * **Other:** [privacy], [ext_privacy], [submit], [IndexNow][indexnow_post], [roadmap], [thanks], [archive][view_blob].
 //!
 //! ## Metadata
@@ -75,6 +77,7 @@ use crate::{
         search_endpoint::{self, EndParams, UserQtPrefs, get_user_qt_prefs},
     },
     modules::settings,
+    routes::apis::POLAR_URL,
     server::UserAgent,
 };
 use prieco_core::{
@@ -1532,6 +1535,49 @@ pub async fn indexnow_get(url: String, key: String, keyLocation: Option<String>)
     .await
 }
 
+/// Search API offer, `GET /api` without `q`.
+#[get("/api", rank = 2)]
+pub fn api_page(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
+    let pages: u64 = match TANTIVY_INDEX.reader() {
+        Ok(reader) => reader.searcher().num_docs(),
+        Err(_) => 0,
+    };
+    let pages_display = if pages >= 1_000_000_000 {
+        format!("{:.1} billion", pages as f64 / 1_000_000_000.0)
+    } else if pages >= 1_000_000 {
+        format!("{} million", pages / 1_000_000)
+    } else if pages > 0 {
+        pages.to_string()
+    } else {
+        String::new()
+    };
+
+    let mut context: HashMap<String, RocketValue> = HashMap::from([
+        (String::from("title_query"), json!("Search API | ")),
+        (String::from("pages"), json!(pages_display)),
+        (String::from("polar_url"), json!(POLAR_URL)),
+        (String::from("no_js"), json!(cookie_jar.get("js").is_some())),
+    ]);
+
+    settings::run(&mut context, &None, cookie_jar, host);
+
+    Template::render("b2b/api", context)
+}
+
+/// MCP server offer, `GET /mcp` that accepts HTML. MCP clients get [crate::routes::mcp::mcp_get].
+#[get("/mcp", format = "text/html")]
+pub fn mcp_page(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
+    let mut context: HashMap<String, RocketValue> = HashMap::from([
+        (String::from("title_query"), json!("MCP Search | ")),
+        (String::from("polar_url"), json!(POLAR_URL)),
+        (String::from("no_js"), json!(cookie_jar.get("js").is_some())),
+    ]);
+
+    settings::run(&mut context, &None, cookie_jar, host);
+
+    Template::render("b2b/mcp", context)
+}
+
 /// PriEco roadmap, `GET /roadmap`.
 #[get("/roadmap")]
 pub fn roadmap(cookie_jar: &CookieJar<'_>, host: &Host) -> Template {
@@ -2320,6 +2366,7 @@ pub fn sitemap() -> (ContentType, String) {
         "architecture",
         "cse",
         "api",
+        "mcp",
         "submit",
         "thanks",
         "privacy",

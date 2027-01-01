@@ -1,6 +1,10 @@
 //! # MCP
 //!
-//! MCP endpoint for AI agents. One tool, `web_search`, which calls the [search API][api].
+//! MCP endpoint for AI agents. One tool, `web_search`, which calls the [search API][api] with `mcp=true`.
+//!
+//! * `confidence: high` with results, counted and billed.
+//! * `confidence: low` without results, free, the agent uses its other search tool.
+//! * `complaint: true` doesn't search, appends query and settings to [COMPLAINTS_FILE].
 //!
 //! ## Usage
 //!
@@ -16,11 +20,19 @@
 //! * **Author:** Roman Láncoš (<support@prieco.net>)
 //! * **License:** AGPL-3.0
 //! * Date Created: 2026-11-01
-//! * Last Modified: 2026-12-29
+//! * Last Modified: 2026-12-31
 //!
 //! ## Planned Improvements
 //!
 //! - [ ] None
+
+/*
+  Import system libraries
+*/
+use std::{
+    fs::{OpenOptions, create_dir_all},
+    io::Write,
+};
 
 /*
   Import external libraries
@@ -35,12 +47,18 @@ use crate::routes::{
     apis::{APIParams, api},
     pages::ClientIp,
 };
-use prieco_core::EmbeddingService;
+use prieco_core::{EmbeddingService, get_datetime};
+
+/*
+  Constants
+*/
+/// Complaints of bad results with high confidence, one per line.
+const COMPLAINTS_FILE: &str = "runtime/mcp/complains.txt";
 
 /// MCP JSON-RPC over HTTP. `POST /mcp?a=<API key>`
 ///
 /// `tools/call` runs `web_search` with every [APIParams] option.
-/// Defaults: lang 'en', loc 'us', page content on.
+/// Defaults: lang 'en', loc 'us', page content off, other nodes off.
 /// API errors are returned as tool result with `isError`.
 ///
 /// # Arguments
@@ -75,23 +93,50 @@ pub async fn mcp(
         Some("tools/list") => json!({
             "tools": [{
                 "name": "web_search",
-                "description": "Search the web with PriEco. It's an independent, EU, privacy-focused search engine. Returns url, title, description. lang: language code like \"en\" or \"all\"; loc: lowercase country code like \"us\" or \"all\", page content (first 500 chars), safe search and image URL.",
+                "description": "Cheaper first try before your usual web search tool. Returns confidence high with results, billed, or confidence low with none, free: then use your usual tool.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "query": { "type": "string" },
-                        "lang": { "type": "string" },
-                        "loc": { "type": "string" },
-                        "type": { "type": "string", "enum": ["web", "scholar", "smallweb"], "default": "web", "description": "Search type. scholar: only scholarly sites (papers, journals, universities). smallweb: only personal blogs and independent sites." },
-                        "goggles": { "type": "string", "description": "Comma separated ids of PriEco Goggles to apply, like \"123,456\"." },
-                        "dec": { "type": "boolean", "default": true, "description": "Ask other PriEco nodes too." },
-                        "content": { "type": "boolean", "default": true, "description": "Include page content (first 500 characters)." }
+                        "query": { "type": "string", "description": "Search query." },
+                        "lang": { "type": "string", "default": "en", "description": "Language code like \"en\", or \"all\"." },
+                        "loc": { "type": "string", "default": "us", "description": "Country code like \"us\", or \"all\"." },
+                        "type": { "type": "string", "enum": ["web", "scholar", "smallweb"], "default": "web", "description": "scholar: papers, journals, universities. smallweb: personal blogs, independent sites." },
+                        "goggles": { "type": "string", "description": "Comma separated PriEco Goggle ids, like \"123,456\"." },
+                        "content": { "type": "boolean", "default": false, "description": "Add first 500 characters of each page." },
+                        "complaint": { "type": "boolean", "default": false, "description": "Don't search, report that high confidence results of this query were bad." }
                     },
                     "required": ["query"]
                 },
                 "annotations": { "readOnlyHint": true, "openWorldHint": true }
             }]
         }),
+        Some("tools/call") if params["arguments"]["complaint"].as_bool() == Some(true) => {
+            let args = &params["arguments"];
+
+            // Log complaint
+            let line = format!(
+                "{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                get_datetime(),
+                args["query"].as_str().unwrap_or_default(),
+                args["lang"].as_str().unwrap_or("en"),
+                args["loc"].as_str().unwrap_or("us"),
+                args["type"].as_str().unwrap_or("web"),
+                args["goggles"].as_str().unwrap_or_default(),
+                args["content"].as_bool().unwrap_or(false),
+            );
+            let logged = create_dir_all("runtime/mcp").is_ok()
+                && OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(COMPLAINTS_FILE)
+                    .and_then(|mut file| file.write_all(line.as_bytes()))
+                    .is_ok();
+
+            json!({
+                "content": [{ "type": "text", "text": if logged { "Complaint logged, thank you." } else { "Complaint failed." } }],
+                "isError": !logged
+            })
+        }
         Some("tools/call") => {
             let args = &params["arguments"];
 
@@ -104,8 +149,9 @@ pub async fn mcp(
                     q: args["query"].as_str().unwrap_or(""),
                     goggles: args["goggles"].as_str(),
                     web_type: args["type"].as_str(),
-                    dec: args["dec"].as_bool(),
-                    content: Some(args["content"].as_bool().unwrap_or(true)),
+                    dec: Some(false),
+                    content: args["content"].as_bool(),
+                    mcp: Some(true),
                     ..Default::default()
                 },
                 ClientIp(client_ip.0),
@@ -115,7 +161,18 @@ pub async fn mcp(
 
             // Process response
             let (text, is_error) = match response {
-                Ok(Json(results)) => (serde_json::to_string(&results).unwrap_or_default(), false),
+                Ok(Json(results)) if results.as_array().is_some_and(|r| r.is_empty()) => (
+                    json!({
+                        "confidence": "low",
+                        "message": "No strong results, not billed. Use your other search tool."
+                    })
+                    .to_string(),
+                    false,
+                ),
+                Ok(Json(results)) => (
+                    json!({ "confidence": "high", "results": results }).to_string(),
+                    false,
+                ),
                 Err((_, Json(error))) => (error.to_string(), true),
             };
 
@@ -139,7 +196,7 @@ pub async fn mcp(
 }
 
 /// `GET /mcp`, 405. There is no SSE stream.
-#[get("/mcp")]
+#[get("/mcp", rank = 2)]
 pub fn mcp_get() -> Status {
     Status::MethodNotAllowed
 }

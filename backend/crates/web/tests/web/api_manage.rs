@@ -50,7 +50,7 @@ fn stored(ip: IpAddr) -> Option<Vec<u8>> {
 
 fn use_up(ip: IpAddr) {
     for i in 0..LIMIT {
-        assert!(free(ip), "call {} of {} refused", i + 1, LIMIT);
+        assert!(free(ip, true), "call {} of {} refused", i + 1, LIMIT);
     }
 }
 
@@ -62,8 +62,8 @@ fn allows_25_then_refuses() {
     let ip = fresh_v4();
 
     use_up(ip);
-    assert!(!free(ip));
-    assert!(!free(ip));
+    assert!(!free(ip, true));
+    assert!(!free(ip, true));
 }
 
 #[test]
@@ -71,8 +71,8 @@ fn stores_today_and_count() {
     init();
     let ip = fresh_v4();
 
-    assert!(free(ip));
-    assert!(free(ip));
+    assert!(free(ip, true));
+    assert!(free(ip, true));
 
     let mut expected = today().to_le_bytes().to_vec();
     expected.push(2);
@@ -86,7 +86,7 @@ fn refused_calls_do_not_increase_count() {
 
     use_up(ip);
     for _ in 0..10 {
-        assert!(!free(ip));
+        assert!(!free(ip, true));
     }
 
     let v = stored(ip).unwrap();
@@ -104,7 +104,7 @@ fn new_day_resets_count() {
     yesterday.push(LIMIT as u8);
     PRIECO_META.api_ks.insert(key(ip), yesterday).unwrap();
 
-    assert!(free(ip));
+    assert!(free(ip, true));
 
     let mut expected = today().to_le_bytes().to_vec();
     expected.push(1);
@@ -119,7 +119,7 @@ fn malformed_value_counts_as_zero() {
     PRIECO_META.api_ks.insert(key(ip), vec![1u8, 2, 3]).unwrap();
 
     use_up(ip);
-    assert!(!free(ip));
+    assert!(!free(ip, true));
 }
 
 #[test]
@@ -129,8 +129,8 @@ fn ipv4_addresses_are_counted_separately() {
     let b = fresh_v4();
 
     use_up(a);
-    assert!(!free(a));
-    assert!(free(b));
+    assert!(!free(a, true));
+    assert!(free(b, true));
 }
 
 #[test]
@@ -140,8 +140,8 @@ fn ipv6_same_64_shares_counter() {
 
     use_up(v6(net, 1));
     // Different address, same /64
-    assert!(!free(v6(net, 2)));
-    assert!(!free(v6(net, 0xffff)));
+    assert!(!free(v6(net, 2), true));
+    assert!(!free(v6(net, 0xffff), true));
 }
 
 #[test]
@@ -151,8 +151,8 @@ fn ipv6_different_64_has_own_counter() {
     let b = fresh_v6_net();
 
     use_up(v6(a, 1));
-    assert!(!free(v6(a, 1)));
-    assert!(free(v6(b, 1)));
+    assert!(!free(v6(a, 1), true));
+    assert!(free(v6(b, 1), true));
 }
 
 #[test]
@@ -175,8 +175,8 @@ fn ipv4_and_ipv6_do_not_collide() {
     ));
 
     use_up(ip4);
-    assert!(!free(ip4));
-    assert!(free(ip6));
+    assert!(!free(ip4, true));
+    assert!(free(ip6, true));
 }
 
 /* ───────────────────────────── free key tier ───────────────────────────── */
@@ -185,7 +185,7 @@ const KEY_LIMIT: usize = MAX_KEY_CALLS as usize;
 
 fn use_up_key(id: &str, ip: IpAddr) {
     for i in 0..KEY_LIMIT {
-        assert!(free_key(id, ip), "call {} of {} refused", i + 1, KEY_LIMIT);
+        assert!(free_key(id, ip, true), "call {} of {} refused", i + 1, KEY_LIMIT);
     }
 }
 
@@ -201,7 +201,7 @@ fn key_allows_limit_then_refuses() {
     let ip = fresh_v4();
 
     use_up_key(&id, ip);
-    assert!(!free_key(&id, ip));
+    assert!(!free_key(&id, ip, true));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn key_limit_follows_customer_across_ips() {
     let id = unique("customer");
 
     use_up_key(&id, fresh_v4());
-    assert!(!free_key(&id, fresh_v4()));
+    assert!(!free_key(&id, fresh_v4(), true));
 }
 
 #[test]
@@ -219,7 +219,7 @@ fn one_ip_cannot_add_up_more_keys() {
     let ip = fresh_v4();
 
     use_up_key(&unique("customer"), ip);
-    assert!(!free_key(&unique("customer"), ip));
+    assert!(!free_key(&unique("customer"), ip, true));
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn ipv6_same_64_shares_key_ip_counter() {
     let net = fresh_v6_net();
 
     use_up_key(&unique("customer"), v6(net, 1));
-    assert!(!free_key(&unique("customer"), v6(net, 2)));
+    assert!(!free_key(&unique("customer"), v6(net, 2), true));
 }
 
 #[test]
@@ -237,8 +237,8 @@ fn key_tier_and_keyless_tier_are_separate() {
     let ip = fresh_v4();
 
     use_up(ip);
-    assert!(!free(ip));
-    assert!(free_key(&unique("customer"), ip));
+    assert!(!free(ip, true));
+    assert!(free_key(&unique("customer"), ip, true));
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn refused_key_calls_do_not_increase_counts() {
 
     use_up_key(&id, ip);
     for _ in 0..10 {
-        assert!(!free_key(&id, ip));
+        assert!(!free_key(&id, ip, true));
     }
 
     let mut key_id = b"k:".to_vec();
@@ -270,7 +270,7 @@ fn purge_removes_old_key_counters_only() {
     yesterday.push(5);
     PRIECO_META.api_ks.insert(&old_key, yesterday).unwrap();
 
-    assert!(free_key(&new_id, fresh_v4()));
+    assert!(free_key(&new_id, fresh_v4(), true));
     let mut new_key = b"k:".to_vec();
     new_key.extend_from_slice(new_id.as_bytes());
 
@@ -285,7 +285,7 @@ async fn keyed_without_polar_env_denies() {
     init();
 
     assert_eq!(
-        keyed(&unique("prieco_test"), fresh_v4()).await,
+        keyed(&unique("prieco_test"), fresh_v4(), true).await,
         Access::Denied
     );
 }

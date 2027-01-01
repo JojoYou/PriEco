@@ -1,0 +1,238 @@
+{{> shared/header }}
+
+<link rel="stylesheet" href="{{ css_path }}b2b/api.css">
+<link rel="stylesheet" href="{{ css_theme }}b2b/api.css">
+
+<main class="b2b">
+  <section class="b2b_hero">
+    <p class="b2b_eyebrow">PriEco Search API</p>
+    <h1>Search the web<br>from your own code.</h1>
+    <p class="b2b_lead">One GET request, up to 20 ranked results in plain JSON. They come from an independent index, not from a reseller of Google or Bing.</p>
+    <div class="b2b_actions">
+      <a class="b2b_button" href="#try">Try it now</a>
+      <a class="b2b_text_link" href="#pricing">Pricing</a>
+    </div>
+  </section>
+
+  <figure class="b2b_showcase">
+    <div class="b2b_showcase_code">
+      <p class="b2b_showcase_label">Your request</p>
+      <pre class="b2b_code">curl "https://prieco.net/api?q=rust+web+framework&amp;a=$KEY"</pre>
+      <p class="b2b_showcase_label">What comes back</p>
+      <pre class="b2b_code">[
+  {
+    "url": "https://rocket.rs/",
+    "title": "Rocket - Simple, Fast, Type-Safe Web Framework for Rust",
+    "description": "Rocket is a web framework for Rust that makes it simple...",
+    "lang": "en",
+    "loc": "all",
+    "safe_s": true,
+    "image": ""
+  },
+  ...
+]</pre>
+    </div>
+    <div class="b2b_showcase_app">
+      <p class="b2b_showcase_label">Rendered in your app</p>
+      <div class="b2b_mock">
+        <div class="b2b_mock_bar">
+          <span class="b2b_mock_query">rust web framework</span>
+          <span class="b2b_mock_go">Search</span>
+        </div>
+        <div class="b2b_mock_result">
+          <p class="b2b_mock_url">rocket.rs</p>
+          <p class="b2b_mock_title">Rocket - Simple, Fast, Type-Safe Web Framework for Rust</p>
+          <p class="b2b_mock_text">Rocket is a web framework for Rust that makes it simple to write fast, secure web applications.</p>
+        </div>
+        <div class="b2b_mock_result">
+          <p class="b2b_mock_url">actix.rs</p>
+          <p class="b2b_mock_title">Actix Web</p>
+          <p class="b2b_mock_text">A powerful, pragmatic, and extremely fast web framework for Rust.</p>
+        </div>
+        <div class="b2b_mock_result">
+          <p class="b2b_mock_url">docs.rs</p>
+          <p class="b2b_mock_title">axum - Rust</p>
+          <p class="b2b_mock_text">axum is a web application framework that focuses on ergonomics and modularity.</p>
+        </div>
+      </div>
+    </div>
+    <figcaption class="b2b_caption">Example. Titles, links and snippets are yours to style however you like.</figcaption>
+  </figure>
+
+  <section class="b2b_section" id="try">
+    <div class="b2b_side">
+      <h2>Try now</h2>
+      <p>No sign-up, no key. Searches here count toward the 25 free calls your IP gets today.</p>
+    </div>
+    <div class="b2b_main">
+      <div class="b2b_try_box">
+        <form class="b2b_try" action="/api" method="GET">
+          <input class="b2b_input" type="search" name="q" placeholder="open source search engines" aria-label="Query" required>
+          <select class="b2b_select" name="type" aria-label="Type">
+            <option value="web">Web</option>
+            <option value="scholar">Scholar</option>
+            <option value="smallweb">Small web</option>
+          </select>
+          <button class="b2b_button" type="submit">Search</button>
+        </form>
+        <div class="b2b_menu" hidden>
+          <div class="b2b_menu_head">
+            <span class="b2b_menu_status"></span>
+            <button class="b2b_menu_close" type="button" aria-label="Close">Close</button>
+          </div>
+          <pre class="b2b_output"></pre>
+        </div>
+      </div>
+      <p class="b2b_request"><span class="b2b_method">GET</span> <code class="b2b_url">https://prieco.net/api?q=open+source+search+engines</code></p>
+    </div>
+  </section>
+
+  <section class="b2b_section">
+    <div class="b2b_side">
+      <h2>Where people use it</h2>
+      <p>Most of these need one extra parameter, nothing more.</p>
+    </div>
+    <div class="b2b_main">
+      <div class="b2b_grid">
+        <div class="b2b_item">
+          <h3>AI agents and RAG</h3>
+          <p>Give your model fresh pages to answer from. <code>content=true</code> adds the start of each page's text, and there is an MCP server for agents that speak it.</p>
+          <pre class="b2b_snippet">claude mcp add --transport http prieco \
+  "https://prieco.net/mcp?a=$KEY"</pre>
+        </div>
+        <div class="b2b_item">
+          <h3>Leaving Google Custom Search</h3>
+          <p>Google's Custom Search JSON API closes on January 1, 2027. Add <code>format=google</code> and your existing parser keeps working, <code>cx</code>, <code>start</code> and <code>num</code> included.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Search box for your site</h3>
+          <p>Limit results to your own domain with <code>siteSearch=example.com</code>, or set up a hosted search page with your logo and colors.</p>
+          <a class="b2b_plan_link" href="/cse">Hosted site search</a>
+        </div>
+        <div class="b2b_item">
+          <h3>Research tools</h3>
+          <p><code>type=scholar</code> keeps only scholarly sites. Useful for reading lists, citation helpers and literature search.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Small web discovery</h3>
+          <p><code>type=smallweb</code> keeps only personal blogs and independent sites. Good for feed readers, blogrolls and "random site" buttons.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Your own search engine</h3>
+          <p>Build on our index and rank it your way with Goggles: boost, push down or drop whole domains with a few lines of rules.</p>
+          <a class="b2b_plan_link" href="/goggles">Browse Goggles</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="b2b_section">
+    <div class="b2b_side">
+      <h2>Why PriEco</h2>
+      <p>A small, independent search engine with its own crawler, its own index and its own ranking.</p>
+      {{#if pages}}<p class="b2b_stat"><span class="b2b_stat_number">{{ pages }}</span> pages in the index right now</p>{{/if}}
+    </div>
+    <div class="b2b_main">
+      <svg class="b2b_diagram" viewBox="0 0 760 260" role="img" aria-label="Your app sends a GET request to prieco.net/api. PriEco searches its own index with keyword search, embeddings and a reranker, and returns JSON. Google and Bing are never asked.">
+        <defs>
+          <marker id="b2b_arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="b2b_svg_arrow" d="M0 0L10 5L0 10z"/>
+          </marker>
+        </defs>
+        <rect class="b2b_svg_bg" x="0" y="0" width="760" height="260" rx="20"/>
+        <rect class="b2b_svg_box" x="28" y="62" width="150" height="76" rx="14"/>
+        <text class="b2b_svg_title" x="103" y="96" text-anchor="middle">Your app</text>
+        <text class="b2b_svg_muted" x="103" y="118" text-anchor="middle">website, tool, service</text>
+        <line class="b2b_svg_line" x1="184" y1="88" x2="268" y2="88" marker-end="url(#b2b_arrow)"/>
+        <text class="b2b_svg_small" x="226" y="78" text-anchor="middle">GET</text>
+        <line class="b2b_svg_line" x1="268" y1="114" x2="184" y2="114" marker-end="url(#b2b_arrow)"/>
+        <text class="b2b_svg_small" x="226" y="132" text-anchor="middle">JSON</text>
+        <rect class="b2b_svg_box" x="274" y="62" width="160" height="76" rx="14"/>
+        <text class="b2b_svg_title" x="354" y="96" text-anchor="middle">prieco.net/api</text>
+        <text class="b2b_svg_muted" x="354" y="118" text-anchor="middle">key, limits, Goggles</text>
+        <line class="b2b_svg_line" x1="440" y1="100" x2="500" y2="100" marker-end="url(#b2b_arrow)"/>
+        <rect class="b2b_svg_box b2b_svg_index" x="506" y="28" width="226" height="144" rx="14"/>
+        <text class="b2b_svg_title b2b_svg_accent" x="619" y="56" text-anchor="middle">PriEco's own index</text>
+        <text class="b2b_svg_text" x="530" y="86">1  Keyword search</text>
+        <text class="b2b_svg_text" x="530" y="110">2  Embeddings</text>
+        <text class="b2b_svg_text" x="530" y="134">3  Reranker</text>
+        <text class="b2b_svg_small" x="530" y="158">Pages from PriEco's own crawler</text>
+        <rect class="b2b_svg_dashed" x="506" y="200" width="226" height="40" rx="14"/>
+        <text class="b2b_svg_faint" x="619" y="225" text-anchor="middle">Google or Bing: never asked</text>
+        <line class="b2b_svg_cross" x1="619" y1="178" x2="619" y2="196"/>
+        <line class="b2b_svg_cross" x1="609" y1="182" x2="629" y2="194"/>
+        <line class="b2b_svg_cross" x1="629" y1="182" x2="609" y2="194"/>
+      </svg>
+      <div class="b2b_grid">
+        <div class="b2b_item">
+          <h3>No Google, no Bing</h3>
+          <p>Every result comes from pages PriEco crawled itself. Nothing is passed on to another search engine when the index has no answer.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Ranking you can see into</h3>
+          <p>Keyword search, embeddings and a reranker work together on each query. The whole engine is open source under AGPL-3.0.</p>
+          <a class="b2b_plan_link" href="https://codeberg.org/JojoYou/PriEco/" target="_blank" rel="noopener">Read the source</a>
+        </div>
+        <div class="b2b_item">
+          <h3>Your rules on top</h3>
+          <p>Goggles re-rank results with your own domain lists. Filter by language with <code>lang</code>, by country with <code>loc</code>, and turn safe search off with <code>safe=off</code>.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Pay for results, not for nothing</h3>
+          <p>A paid call that finds no results is not billed. Credits are prepaid, so there is no subscription and no surprise invoice.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Counts, not queries</h3>
+          <p>For billing we store how many calls a key made today. What you searched for is not stored.</p>
+        </div>
+        <div class="b2b_item">
+          <h3>Access that stays</h3>
+          <p>Bing's Search API is retired and Google's is closing. An independent index can't be switched off by either of them.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="b2b_section" id="pricing">
+    <div class="b2b_side">
+      <h2>Pricing</h2>
+      <p>Every key gets 100 free calls a day, paid keys too. You pay only for what goes past that.</p>
+    </div>
+    <div class="b2b_main">
+      <div class="b2b_plans">
+        <div class="b2b_plan">
+          <h3>No key</h3>
+          <p class="b2b_price">$0</p>
+          <p class="b2b_amount">25 calls a day</p>
+          <p class="b2b_plan_text">Counted per IP address. Enough to try it or to power a small side project.</p>
+        </div>
+        <div class="b2b_plan">
+          <h3>Free key</h3>
+          <p class="b2b_price">$0</p>
+          <p class="b2b_amount">100 calls a day</p>
+          <p class="b2b_plan_text">Add <code>a=YOUR_KEY</code> to the request and the limit goes up four times.</p>
+          <a class="b2b_plan_link" href="{{ polar_url }}" target="_blank" rel="noopener">Get a free key</a>
+        </div>
+        <div class="b2b_plan">
+          <h3>Paid key</h3>
+          <p class="b2b_price">$2<span class="b2b_per"> / 1,000 calls</span></p>
+          <p class="b2b_amount">First 100 a day still free</p>
+          <p class="b2b_plan_text">Only calls past 100 a day are billed, and only when they return results.</p>
+          <a class="b2b_plan_link" href="{{ polar_url }}" target="_blank" rel="noopener">Buy credits</a>
+        </div>
+      </div>
+      <p class="b2b_note">Daily limits reset at midnight UTC.</p>
+    </div>
+  </section>
+
+  <section class="b2b_closing">
+    <h2>Start with 25 free calls.<br>No sign-up needed.</h2>
+    <div class="b2b_actions">
+      <a class="b2b_button" href="#try">Try it now</a>
+      <a class="b2b_text_link" href="{{ polar_url }}" target="_blank" rel="noopener">Get a free key</a>
+    </div>
+  </section>
+</main>
+
+{{#unless no_js}}<script src="/static/js/b2b_api.js"></script>{{/unless}}
+{{> shared/footer }}

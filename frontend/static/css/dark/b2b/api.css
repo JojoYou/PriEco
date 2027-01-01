@@ -1,0 +1,104 @@
+.b2b,
+.b2b_input,
+.b2b_select,
+.b2b_menu_close {
+    color: #fff;
+}
+
+.b2b_lead,
+.b2b_side p,
+.b2b_item p,
+.b2b_plan h3,
+.b2b_per,
+.b2b_plan_text,
+.b2b_mock_text,
+.b2b_menu_head,
+.b2b_request {
+    color: #9aa0a6;
+}
+
+.b2b_showcase_label,
+.b2b_caption,
+.b2b_note {
+    color: #80868b;
+}
+
+.b2b_eyebrow,
+.b2b_method,
+.b2b_mock_url,
+.b2b_plan_link {
+    color: #03d781;
+}
+
+.b2b_text_link {
+    border-color: #5f6368;
+}
+
+.b2b p code,
+.b2b_code,
+.b2b_snippet,
+.b2b_mock,
+.b2b_input,
+.b2b_select,
+.b2b_menu {
+    background: #202124;
+}
+
+.b2b_menu {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+}
+
+.b2b_mock_bar,
+.b2b_input,
+.b2b_select {
+    border: 1px solid #3c4043;
+}
+
+.b2b_section,
+.b2b_plan,
+.b2b_closing,
+.b2b_menu,
+.b2b_menu_head {
+    border-color: #2c2e31;
+}
+
+.b2b_menu_close {
+    background: #2c2e31;
+}
+
+.b2b_svg_bg {
+    fill: #202124;
+}
+
+.b2b_svg_box {
+    fill: #181a1b;
+    stroke: #3c4043;
+}
+
+.b2b_svg_title,
+.b2b_svg_text,
+.b2b_svg_arrow {
+    fill: #fff;
+}
+
+.b2b_svg_accent {
+    fill: #03d781;
+}
+
+.b2b_svg_muted,
+.b2b_svg_small {
+    fill: #9aa0a6;
+}
+
+.b2b_svg_faint {
+    fill: #80868b;
+}
+
+.b2b_svg_line {
+    stroke: #fff;
+}
+
+.b2b_svg_dashed,
+.b2b_svg_cross {
+    stroke: #5f6368;
+}

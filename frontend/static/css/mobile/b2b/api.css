@@ -1,0 +1,80 @@
+@import url("../../desktop/b2b/api.css");
+
+.b2b {
+    padding: 0 22px 96px;
+}
+
+.b2b_hero {
+    padding: 88px 0 80px;
+}
+
+.b2b_hero h1 {
+    font-size: 3rem;
+}
+
+.b2b_lead {
+    margin-top: 28px;
+    font-size: 1.1rem;
+}
+
+.b2b_showcase {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    margin-bottom: 64px;
+}
+
+.b2b_section {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding: 64px 0;
+}
+
+.b2b_try {
+    flex-wrap: wrap;
+}
+
+.b2b_input {
+    flex-basis: 100%;
+}
+
+.b2b_select,
+.b2b_try .b2b_button {
+    flex: 1;
+}
+
+.b2b_grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+}
+
+.b2b_diagram {
+    margin-bottom: 40px;
+}
+
+.b2b_plans {
+    grid-template-columns: 1fr;
+}
+
+.b2b_plan,
+.b2b_plan:first-child {
+    padding: 32px 0;
+    border-left: none;
+    border-top: 1px solid;
+}
+
+.b2b_plan:first-child {
+    padding-top: 0;
+    border-top: none;
+}
+
+.b2b_note {
+    margin-top: 8px;
+}
+
+.b2b_closing {
+    padding-top: 64px;
+}
+
+.b2b_closing h2 {
+    font-size: 2rem;
+}
