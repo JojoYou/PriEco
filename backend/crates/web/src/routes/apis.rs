@@ -56,8 +56,8 @@ use crate::{
     routes::pages::ClientIp,
 };
 use prieco_core::{
-    ANALYTICS, CACHE_VERSION_FILE, CLIENT, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT,
-    STATIC_DIR, colors, get_datetime, local_redirect, public_url,
+    ANALYTICS, CACHE_VERSION_FILE, EmbeddingService, PRIECO_INDEX, PROXY_CLIENT, STATIC_DIR,
+    get_datetime, local_redirect, public_url,
     search::{
         ranking::goggles::{BUILTIN_GOGGLE_FILES, load_goggles, parse_goggle},
         search_db,
@@ -154,31 +154,10 @@ pub async fn api(
     let google = params.format == Some("google");
 
     // Get env data
-    let polar_api_key = match std::env::var("POLAR_API_KEY") {
-        Ok(key) => key,
-        Err(_) => {
-            eprintln!("{} Warning: POLAR_API_KEY is missing!", get_datetime());
-            return Ok(Json(json!([])));
-        }
-    };
     let resulti_api_key = match std::env::var("RESULTI_API_KEY") {
         Ok(key) => key,
         Err(_) => {
             eprintln!("{} Warning: RESULTI_API_KEY is missing!", get_datetime());
-            return Ok(Json(json!([])));
-        }
-    };
-    let uruky_api_key = match std::env::var("URUKY_API_KEY") {
-        Ok(key) => key,
-        Err(_) => {
-            eprintln!("{} Warning: URUKY_API_KEY is missing!", get_datetime());
-            return Ok(Json(json!([])));
-        }
-    };
-    let uruky_id = match std::env::var("URUKY_ID") {
-        Ok(key) => key,
-        Err(_) => {
-            eprintln!("{} Warning: URUKY_ID is missing!", get_datetime());
             return Ok(Json(json!([])));
         }
     };
@@ -218,8 +197,9 @@ pub async fn api(
 
     // Check legibility of the request
     let mut polar_id: Option<String> = match api_key {
-        // Resulti is unlimited AND Uruky is old (upcomming update)
-        Some(key) if key == resulti_api_key || key == uruky_api_key => None,
+        // Resulti is unlimited
+        Some(key) if key == resulti_api_key => None,
+
         // Request doesn't have an API key, it's a free request
         // Check legibility
         None | Some("") => {
@@ -236,6 +216,7 @@ pub async fn api(
 
             None
         }
+
         // Request has other API key
         Some(key) => match keyed(key, client_ip.0, !mcp).await {
             Access::Free => None,
@@ -322,6 +303,7 @@ pub async fn api(
                             <= MCP_MAX_DIP)
             })
             .count();
+
         full_results.truncate(kept);
     }
 
@@ -330,9 +312,10 @@ pub async fn api(
     // Count MCP request with high confidence
     if mcp && non_empty_results {
         polar_id = match api_key {
-            Some(key) if key == resulti_api_key || key == uruky_api_key => None,
+            Some(key) if key == resulti_api_key => None,
             None | Some("") => {
                 free(client_ip.0, true);
+
                 None
             }
             Some(key) => match keyed(key, client_ip.0, true).await {
@@ -446,33 +429,6 @@ pub async fn api(
             .collect();
         json!(results)
     };
-
-    if non_empty_results
-        && api_key == Some(uruky_api_key.as_str())
-        && let Err(e) = CLIENT
-            .post("https://api.polar.sh/v1/events/ingest")
-            .header("Polar-Version", "2026-10")
-            .header("Authorization", format!("Bearer {}", polar_api_key))
-            .header("Content-Type", "application/json")
-            .json(&json!({
-                "events": [
-                    {
-                        "name": "api_call",
-                        "external_customer_id": uruky_id
-                    }
-                ]
-            }))
-            .send()
-            .await
-    {
-        println!(
-            "{} {}API charging failed!{} {}",
-            get_datetime(),
-            colors::RED,
-            colors::RESET,
-            e
-        );
-    }
 
     // Bill customer
     if let Some(id) = polar_id.filter(|_| non_empty_results) {

@@ -93,7 +93,7 @@ pub async fn mcp(
         Some("tools/list") => json!({
             "tools": [{
                 "name": "web_search",
-                "description": "Cheaper first try before your usual web search tool. Returns confidence high with results, billed, or confidence low with none, free: then use your usual tool.",
+                "description": "A zero-risk, cost-saving search layer in front of Brave Search, Exa, and Tavily. PriEco answers your query for less and if it misses, doesn't charge you.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -124,6 +124,7 @@ pub async fn mcp(
                 args["goggles"].as_str().unwrap_or_default(),
                 args["content"].as_bool().unwrap_or(false),
             );
+
             let logged = create_dir_all("runtime/mcp").is_ok()
                 && OpenOptions::new()
                     .create(true)
@@ -181,6 +182,7 @@ pub async fn mcp(
                 "isError": is_error
             })
         }
+
         _ => {
             return Ok(Json(json!({
                 "jsonrpc": "2.0",

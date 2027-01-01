@@ -230,6 +230,7 @@ pub async fn keyed(key: &str, ip: IpAddr, count: bool) -> Access {
     if free_key(&id, ip, count) {
         return Access::Free;
     }
+
     match CACHE.lock().get_mut(key) {
         Some(c) if c.subscribed || c.balance > 0 => {
             if count {
