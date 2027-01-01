@@ -9,7 +9,7 @@
 }
 
 .b2b_hero h1 {
-    font-size: 3rem;
+    font-size: 2.5rem;
 }
 
 .b2b_lead {
@@ -48,7 +48,7 @@
 }
 
 .b2b_diagram {
-    margin-bottom: 40px;
+    display: none;
 }
 
 .b2b_plans {

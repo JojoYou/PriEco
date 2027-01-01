@@ -95,18 +95,18 @@ pub async fn mcp(
         Some("tools/list") => json!({
             "tools": [{
                 "name": "web_search",
-                "description": "A zero-risk, cost-saving search layer in front of Brave Search, Exa, and Tavily. PriEco answers your query for less and if it misses, doesn't charge you.",
+                "description": "Cost-saving web search to call before Brave Search, Exa or Tavily. Returns {confidence: \"high\", results} with ranked pages, billed $2 per 1,000, or {confidence: \"low\"} with no results and no charge: then search with your other tool.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "query": { "type": "string", "description": "Search query." },
-                        "lang": { "type": "string", "default": "en", "description": "Language code like \"en\", or \"all\"." },
-                        "loc": { "type": "string", "default": "us", "description": "Country code like \"us\", or \"all\"." },
-                        "type": { "type": "string", "enum": ["web", "scholar", "small_web"], "default": "web", "description": "scholar: papers, journals, universities. small_web: personal blogs, independent sites." },
-                        "goggles": { "type": "string", "description": "Comma separated PriEco Goggle ids, like \"123,456\"." },
-                        "content": { "type": "boolean", "default": false, "description": "Add first 500 characters of each page." },
+                        "query": { "type": "string", "description": "Search query, keywords or a question." },
+                        "lang": { "type": "string", "default": "en", "description": "ISO 639-1 language of the pages, like \"en\", or \"all\"." },
+                        "loc": { "type": "string", "default": "us", "description": "ISO 3166-1 country to prefer, like \"us\", or \"all\"." },
+                        "type": { "type": "string", "enum": ["web", "scholar", "small_web"], "default": "web", "description": "web: whole web. scholar: papers, journals, universities. small_web: personal blogs, independent sites." },
+                        "goggles": { "type": "string", "description": "Comma separated ids of PriEco Goggles, domain lists that re-rank results, like \"123,456\"." },
+                        "content": { "type": "boolean", "default": false, "description": "Add the first 500 characters of each page, uses more tokens." },
                         "standalone": { "type": "boolean", "default": false, "description": "Use PriEco as your only search tool: every answer with results is billed." },
-                        "complaint": { "type": "boolean", "default": false, "description": "Don't search, report that high confidence results of this query were bad." }
+                        "complaint": { "type": "boolean", "default": false, "description": "Instead of searching, report that high confidence results of this query were bad. Logged, not billed." }
                     },
                     "required": ["query"]
                 },
